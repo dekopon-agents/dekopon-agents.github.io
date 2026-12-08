@@ -150,7 +150,7 @@ gh attestation verify --repo dekopon-agents/dekopon-provider-gh \
 <section id="slack">
 <h2>5. One Slack app with two tokens</h2>
 <ol>
-<li>At <a href="https://api.slack.com/apps">api.slack.com/apps</a>, choose <strong>Create New App → From a manifest</strong>, pick the workspace and paste <a href="{{ release.sourceUrl }}/examples/slack/manifest-agent.yaml"><code>manifest-agent.yaml</code> ↗</a>.</li>
+<li>At <a href="https://api.slack.com/apps">api.slack.com/apps</a>, choose <strong>Create New App → From a manifest</strong>, pick the workspace and paste <a href="{{ release.sourceUrl }}/examples/slack/manifest.yaml"><code>manifest.yaml</code> ↗</a>.</li>
 <li>Under <strong>Basic Information → App-Level Tokens → Generate Token and Scopes</strong>, name it <code>dekopon</code> with scope <code>connections:write</code>. Copy the <code>xapp-…</code> token.</li>
 <li>Choose <strong>Install App → Install to Workspace → Allow</strong>. Copy the <strong>Bot User OAuth Token</strong> (<code>xoxb-…</code>) from <strong>OAuth &amp; Permissions</strong>.</li>
 <li>In the review channel, send <code>/invite @dekopon</code>.</li>
