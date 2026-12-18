@@ -209,9 +209,6 @@ fragments are fine. Sentences opening with "And" or "So" are fine. What does
 not belong on a page strangers land on: emoji, a shrugging `🙂`, or
 deliberately lowercase sentences. Those are Slack, not the site.
 
-*(This reverses an earlier rule in this file that said "use contractions
-sparingly." That rule was wrong.)*
-
 ### 9. First person is rare, and only defends a judgment call
 
 Institutional by default — Dekopon and its components are the actors. "I"
