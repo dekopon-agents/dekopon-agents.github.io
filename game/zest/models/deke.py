@@ -326,8 +326,8 @@ def limb_field(side):
     straight = tube([(s * 0.140, 0, 0.735), (s * 0.300, 0, 0.592), (s * 0.420, -0.010, 0.480)], [0.080, 0.072, 0.069], k=0.03)
     arm = both(arm, lambda p: straight(settled(p)), k=0.008)
     palm = ellipsoid((s * 0.434, -0.012, 0.458), (0.060, 0.075, 0.070))
-    fingers = [cone((s * 0.446, y, 0.436), (s * (0.448 + (y + 0.012) * 0.17), y * 1.02 + 0.002, 0.389 + abs(y + 0.012) * 0.22), 0.0325, 0.0310) for y in (-0.059, -0.012, 0.035)]
-    thumb = cone((s * 0.396, -0.050, 0.482), (s * 0.363, -0.066, 0.430), 0.029, 0.0265)
+    fingers = [cone((s * 0.446, y, 0.436), (s * 0.450, y * 1.08 - 0.001, 0.395 + abs(y + 0.012) * 0.30), 0.0315, 0.0295) for y in (-0.061, -0.012, 0.037)]
+    thumb = cone((s * 0.396, -0.050, 0.480), (s * 0.362, -0.067, 0.429), 0.029, 0.0265)
     return warp(union(union(union(arm, palm, k=0.05), union(*fingers, k=0.004), k=0.022), thumb, k=0.010), 0.0008, 9)
 
 
@@ -488,14 +488,14 @@ def shoe(side):
     s = 1 if side == "L" else -1
     at = (s * 0.172, 0, 0)
 
-    wide = CubicLine([-0.24, -0.18, -0.11, -0.03, 0.05, 0.14], [0.094, 0.096, 0.095, 0.086, 0.081, 0.082])
+    wide = CubicLine([-0.24, -0.18, -0.11, -0.03, 0.05, 0.14], [0.082, 0.094, 0.096, 0.087, 0.081, 0.082])
     tall = CubicLine([-0.24, -0.20, -0.155, -0.10, -0.05, 0.14], [0.060, 0.086, 0.117, 0.150, 0.172, 0.176])
     line = CubicLine([-0.100, -0.082, -0.045, 0.005, 0.055, 0.100, 0.140], [0.152, 0.147, 0.126, 0.110, 0.115, 0.133, 0.138])
 
     def upper(p, shrink=0.0):
         x, y, z = np.abs(p[..., 0] - at[0]), p[..., 1], np.maximum(p[..., 2] - 0.035, 0)
         w, h, t = wide(y) - shrink, tall(y) - 0.035 - shrink, np.abs(y + 0.051) / (0.185 - shrink)
-        return ((t ** 3.0 + (x / w) ** 2.0) ** 1.25 + (z / h) ** 2.5) ** (1 / 2.5) - 1
+        return ((t ** 2.6 + (x / w) ** 2.0) ** 1.25 + (z / h) ** 2.5) ** (1 / 2.5) - 1
     upper = evened(upper)
     hole = lambda p: np.maximum(np.maximum(upper(p) + 0.0085, -0.092 - p[..., 1]), 0.032 - p[..., 2])
     canvas = both(cut(upper, hole, k=0.004), lambda p: (p[..., 2] - line(p[..., 1])) * 0.9, plane((0, 0, 0.026), (0, 0, -1)), k=0.004)
@@ -503,7 +503,7 @@ def shoe(side):
 
     def flat(p, grow=0.0055):
         t = np.abs(p[..., 1] + 0.051) / (0.185 + grow)
-        return (t ** 3.0 + (np.abs(p[..., 0] - at[0]) / (wide(p[..., 1]) + grow)) ** 2.0) ** 0.5 - 1
+        return (t ** 2.6 + (np.abs(p[..., 0] - at[0]) / (wide(p[..., 1]) + grow)) ** 2.0) ** 0.5 - 1
     flat = evened(flat)
 
     def slab(p):
@@ -513,8 +513,9 @@ def shoe(side):
 
     def sole(p):
         # A groove under the rim, and shallow slots cut up from the ground.
-        y, z = p[..., 1], p[..., 2] - spring(p[..., 1])
-        slots = np.exp(-((((y + 0.004) / 0.030) % 1 - 0.5) / 0.09) ** 2) * smooth(z, 0.016, 0.010)
+        z = p[..., 2] - spring(p[..., 1])
+        around = np.arctan2((p[..., 0] - at[0]) / 0.090, (p[..., 1] + 0.051) / 0.185) / (2 * math.pi)
+        slots = np.exp(-(((around * 38) % 1 - 0.5) / 0.12) ** 2) * smooth(z, 0.017, 0.011)
         return slab(p) + 0.0026 * np.exp(-((z - 0.0265) / 0.0030) ** 2) + 0.0024 * slots
     cloth = material("cloth:shoe", "#eef1fa", mottled(0.95, 9), rough=0.62, bump=mesh_bump)
     rubber = material("rubber:sole", "#eceff8", mottled(0.95, 7), rough=0.50)
@@ -522,7 +523,7 @@ def shoe(side):
     # The opening's bound edge, down one side from the tongue, round the heel and back up the other.
     def open_to(y):
         level = np.clip((line(y) - 0.035) / (tall(y) - 0.035), 0, 1)
-        return (1 - level ** 2.5) ** 0.8 - (np.abs(y + 0.051) / 0.185) ** 3.0
+        return (1 - level ** 2.5) ** 0.8 - (np.abs(y + 0.051) / 0.185) ** 2.6
     ys = np.linspace(-0.0915, 0.134, 400)
     heel = ys[open_to(ys) > 0].max()
     ys = heel - (heel + 0.0915) * (1 - np.sin(np.linspace(0, math.pi / 2, 30)))
@@ -549,10 +550,10 @@ def shoe(side):
     parts = [top, sculpt(f"sole{side}", sole, bounds, 0.0030, rubber)]
     parts.append(ribbon(f"cap{side}", cap[cap[:, 2] > 0.034], upper, 0.0034, 0.0030, rubber, 14))
     plain = LIGHT[parts[-1].name]
-    LIGHT[parts[-1].name] = lambda: turn_out(plain(), at, s * 14)
-    LIGHT[parts[1].name] = lambda: turn_out(light(slab, bounds, 0.0045, 900, rubber), at, s * 14)
+    LIGHT[parts[-1].name] = lambda: turn_out(plain(), at, s * 20)
+    LIGHT[parts[1].name] = lambda: turn_out(light(slab, bounds, 0.0045, 900, rubber), at, s * 20)
     for obj in parts:
-        turn_out(obj, at, s * 14)
+        turn_out(obj, at, s * 20)
     return parts
 
 
@@ -600,9 +601,9 @@ def body_parts():
     for side in "LR":
         s = 1 if side == "L" else -1
         low, high = sorted((s * 0.10, s * 0.53))
-        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0036, peel(part=".limb", scale=60, depth=0.0038))
+        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0036, peel(part=".limb", scale=78, depth=0.0032))
         low, high = sorted((s * 0.02, s * 0.27))
-        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel(part=".limb", scale=60, depth=0.0038))
+        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel(part=".limb", scale=78, depth=0.0032))
     return parts
 
 

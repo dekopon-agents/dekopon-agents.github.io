@@ -445,7 +445,7 @@ def sunglasses():
 
     def dusk(n):
         """The painting, dimmed, under a slanted pane of sky in the same corner of each lens."""
-        far = multiply(n, painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215))(n), (*grey(0.22), 1))
+        far = multiply(n, painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215))(n), (*grey(0.12), 1))
         x, _, z = n("ShaderNodeSeparateXYZ", {0: n("ShaderNodeTexCoord").outputs["Object"]}).outputs
         across = n.math("SUBTRACT", x, n.math("MULTIPLY", n.math("SIGN", x), 0.164))
         slant = n.math("SUBTRACT", across, n.math("MULTIPLY", n.math("SUBTRACT", z, 1.115), 0.55))
