@@ -472,9 +472,11 @@ def reduce(obj, faces):
     return low
 
 
-def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004):
-    """Bake (high, low) pairs into one shared set of maps and return the joined low mesh."""
+def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004, weights=None):
+    """Bake (high, low) pairs into one shared set of maps and return the joined low mesh.
+    weights give some pairs more texture per metre than others."""
     scene = bpy.context.scene
+    margin = min(margin, int(spacing * size))  # a bleed wider than the gap paints over the neighbours
     lows = [low for _, low in pairs]
     for low in lows:
         if "uv" not in low.data.uv_layers:
@@ -484,6 +486,14 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.0, area_weight=0.4, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.average_islands_scale()
+    if weights:
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for low, weight in zip(lows, weights):
+            layer = low.data.uv_layers.active.uv
+            uv = np.empty(len(layer) * 2, dtype=np.float32)
+            layer.foreach_get("vector", uv)
+            layer.foreach_set("vector", uv * weight)
+        bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.pack_islands(margin=spacing, rotate=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -510,7 +520,7 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004):
     scene.render.bake.margin = margin
     scene.render.bake.use_clear = False
     scene.cycles.use_denoising = False
-    sources = {m for materials in originals for m in materials if m}
+    sources = {m for materials in originals for m in materials if m} | {m for high, _ in pairs for m in high.data.materials if m}
 
     def emit(pick):
         links = {}
@@ -541,7 +551,7 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004):
                 other_high.hide_render = hide and other_high is not high
             low.hide_render = False
             only(low, high)
-            reach = max(low.dimensions) * 0.02 + 0.004
+            reach = low.get("reach", max(low.dimensions) * 0.02 + 0.004)
             bpy.ops.object.bake(type=kind, cage_extrusion=reach, max_ray_distance=reach * 2.5, use_selected_to_active=True, margin=margin, use_clear=False)
 
     links = emit(lambda mat, tree: tree.nodes["detail"].outputs[mat["detail_socket"]])
@@ -614,13 +624,13 @@ def join(name, objects):
     return joined
 
 
-def export(name, objects, animations=False, compress=True):
+def export(name, objects, animations=False, compress=True, quality=88):
     """Write assets/<name>.glb with WebP textures and meshopt-compressed geometry."""
     ASSETS.mkdir(parents=True, exist_ok=True)
     only(objects[0], *objects)
     raw = Path(bpy.app.tempdir) / f"{Path(name).name}.glb"
     bpy.ops.export_scene.gltf(filepath=str(raw), use_selection=True, export_format="GLB", export_image_format="WEBP",
-                              export_image_quality=88, export_yup=True, export_apply=False, export_animations=animations,
+                              export_image_quality=quality, export_yup=True, export_apply=False, export_animations=animations,
                               export_extras=True, export_tangents=False, export_morph_normal=True)
     out = ASSETS / f"{name}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -721,3 +731,44 @@ def shoot(path, target=(0, 0, 0.78), distance=6.0, yaw=0.0, height=0.25, lens=85
     scene.cycles.use_denoising = True
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
+
+
+def card(name, objects, yaw=24, pitch=14, size=256):
+    """A picture of the real model for menus: assets/cards/<name>.webp, transparent, filling the frame."""
+    from mathutils import Vector
+    scene = bpy.context.scene
+    others = [o for o in bpy.data.objects if o.type == "MESH" and o not in objects and not o.hide_render]
+    for o in others:
+        o.hide_render = True
+    if not scene.world or scene.world.name != "studio":
+        stage(ground=False)
+    a, b = math.radians(yaw), math.radians(pitch)
+    toward = Vector((math.sin(a) * math.cos(b), -math.cos(a) * math.cos(b), math.sin(b)))
+    turn = toward.to_track_quat("Z", "Y").to_matrix()
+    points = np.concatenate([np.array([v.co for v in o.data.vertices]) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3] for o in objects])
+    flat = points @ np.array(turn)
+    middle = (flat.min(0) + flat.max(0)) / 2
+    span = float(max(np.ptp(flat[:, 0]), np.ptp(flat[:, 1])))
+    data = bpy.data.cameras.new("card")
+    data.type, data.ortho_scale = "ORTHO", span * 1.08
+    camera = bpy.data.objects.new("card", data)
+    bpy.context.collection.objects.link(camera)
+    camera.location = Vector(np.array(turn) @ middle) + toward * 8
+    camera.rotation_euler = toward.to_track_quat("Z", "Y").to_euler()
+    scene.camera = camera
+    scene.render.resolution_x = scene.render.resolution_y = size
+    scene.cycles.samples = 64
+    scene.cycles.use_denoising = True
+    scene.render.image_settings.file_format = "WEBP"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.quality = 88
+    path = ASSETS / "cards" / f"{name}.webp"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+    scene.render.image_settings.file_format = "PNG"
+    scene.camera = None
+    bpy.data.objects.remove(camera)
+    for o in others:
+        o.hide_render = False
+    print(f"cards/{name}.webp {path.stat().st_size / 1024:.0f} KB")

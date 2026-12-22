@@ -12,6 +12,9 @@ BONES = {
     "coatL": ((0.15, -0.08, 0.68), (0.25, -0.15, 0.46), "chest"),
     "coatR": ((-0.15, -0.08, 0.68), (-0.25, -0.15, 0.46), "chest"),
     "coatB": ((0, 0.17, 0.68), (0, 0.30, 0.46), "chest"),
+    "tacheL": ((0.012, -0.375, 1.030), (0.165, -0.335, 1.040), "head"),
+    "tacheR": ((-0.012, -0.375, 1.030), (-0.165, -0.335, 1.040), "head"),
+    "top": ((0, 0, 1.46), (0, 0, 1.62), "head"),
     "leaf1": ((0.035, 0, 1.56), (0.15, 0, 1.63), "head"),
     "leaf2": ((0.15, 0, 1.63), (0.28, 0, 1.58), "leaf1"),
     "leaf3": ((0.28, 0, 1.58), (0.41, 0, 1.40), "leaf2"),
@@ -317,3 +320,69 @@ def body_parts():
         low, high = sorted((s * 0.02, s * 0.27))
         parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel())
     return parts
+
+
+# --- export ------------------------------------------------------------------------------------
+
+GROUPS = {
+    "leaf": ["leaf1", "leaf2", "leaf3"],
+    "torso": ["hips", "chest", "armL", "armR", "foreL", "foreR"],
+    "shorts": ["hips", "thighL", "thighR"],
+}
+
+
+def body():
+    """Bare Deke: peel, leaf and every face he can pull."""
+    parts = body_parts()
+    budget = {"head": 7000, "armL": 2600, "armR": 2600, "legL": 700, "legR": 700}
+    pairs, bones = [], []
+    for name, high in parts.items():
+        pairs.append((high, reduce(high, budget[name])))
+        side = name[-1]
+        bones.append(["head"] if name == "head" else [f"arm{side}", f"fore{side}", f"hand{side}"] if name.startswith("arm") else [f"thigh{side}", f"shin{side}"])
+    for high in leaf_parts():
+        pairs.append((high, reduce(high, 1300 if high.name.startswith("leaf") else 300)))
+        bones.append(["head"] if high.name.startswith("stem") else GROUPS["leaf"])
+    lows = bake("body", pairs, 2048)
+    armature = rig("deke", BONES)
+    for low, allowed in zip(lows, bones):
+        skin(low, armature, BONES, allowed)
+    skin_mesh = join("body", lows)
+    face = face_parts()
+    pieces = [skin_mesh]
+    for side in "LR":
+        pieces += [face[f"eye{side}"], join(f"brow{side}", [face[f"brow{side}"]])]
+    pieces.append(join("rims", [face["rimL"], face["rimR"]]))
+    pieces.append(smile())
+    pieces.append(join("laugh", laugh()))
+    pieces.append(join("oh", laugh(0.042, 1.015, 0.915, "oh")))
+    for piece in pieces[1:]:
+        skin(piece, armature, BONES, ["head"])
+    export("deke", [armature, *pieces])
+
+
+def dress(name, pieces, size=512, limit=None, view=(24, 14)):
+    """Publish something Deke wears: assets/wear/<name>.glb on his rig, plus its picture for the
+    wardrobe. pieces: (mesh, triangle budget or a light mesh in a tuple, bones it may follow)."""
+    card(name, [high for high, _, _ in pieces], *view)
+    lows = bake(name, [(high, budget[0] if isinstance(budget, tuple) else reduce(high, budget)) for high, budget, _ in pieces], size)
+    armature = rig("deke", BONES)
+    for low, (_, _, bones) in zip(lows, pieces):
+        skin(low, armature, BONES, bones, limit=limit)
+    export(f"wear/{name}", [armature, join(name, lows)])
+
+
+def cloth(solid, cords, faces, bones):
+    return [(solid, faces, bones)] + [(c, 100000, bones) for c in cords]
+
+
+def shoes():
+    return [(part, faces, [f"foot{side}"]) for side in "LR" for part, faces in zip(shoe(side), (1800, 2200, 400))]
+
+
+TARGETS = {
+    "deke": body,
+    "rash-guard": lambda: dress("rash-guard", cloth(*rash_guard(), 4200, GROUPS["torso"]), 1024, sleeve_limit),
+    "board-shorts": lambda: dress("board-shorts", cloth(*shorts(), 3000, GROUPS["shorts"])),
+    "water-shoes": lambda: dress("water-shoes", shoes(), view=(38, 22)),
+}

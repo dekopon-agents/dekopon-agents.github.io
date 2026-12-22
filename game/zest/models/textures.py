@@ -1,6 +1,6 @@
 """Tileable water, foam and caustic maps all computed; clouds and spray are packed from painted cutouts.
 
-uv run --no-project --with numpy --with pillow python game/zest/models/textures.py <folder of painted art>
+uv run --no-project --with numpy --with pillow python game/zest/models/textures.py <folder of painted art> [step ...]
 """
 import sys
 from pathlib import Path
@@ -125,6 +125,15 @@ def spray(folder):
     print(path.name, path.stat().st_size // 1024, "KB")
 
 
+def wall(folder):
+    """Water drawn up the inside of the breaker, repeating both ways."""
+    pixels = np.asarray(Image.open(Path(folder) / "wall.png").convert("RGB").resize((N, N), Image.LANCZOS)) / 255
+    keep = np.clip(np.minimum(np.arange(N), np.arange(N)[::-1]) / (N * 0.12), 0, 1)
+    keep = np.minimum.outer(np.ones(N), keep)[..., None]
+    pixels = pixels * keep + np.roll(pixels, N // 2, 1) * (1 - keep)
+    save("wall", pixels, 84)
+
+
 def clouds(folder):
     """Trim each cutout and stack four per time of day into one sheet."""
     for time in ("day", "dusk"):
@@ -143,10 +152,40 @@ def clouds(folder):
         print(path.name, path.stat().st_size // 1024, "KB")
 
 
+def ground(folder):
+    """Sand, seabed, grass, rock and leaf swatches: flattened so repeats don't show, then made to tile."""
+    for name in ("sand", "seabed", "grass", "rock", "canopy"):
+        pixels = np.asarray(Image.open(Path(folder) / f"{name}.png").convert("RGB").resize((N, N), Image.LANCZOS)) / 255
+        soft = np.stack([blur(pixels[..., c], 60) for c in range(3)], -1)
+        pixels = pixels - (soft - pixels.mean((0, 1))) * 0.85
+        keep = np.clip(np.minimum(np.arange(N), np.arange(N)[::-1]) / (N * 0.16), 0, 1)
+        keep = np.minimum.outer(keep, keep)[..., None]
+        save(name, pixels * keep + np.roll(pixels, (N // 2, N // 2), (0, 1)) * (1 - keep), 82)
+
+
+def pictures(art, out):
+    """The logo and the two opening panels."""
+    logo = Image.open(art / "logo" / "zest-coast.png").convert("RGBA")
+    logo = logo.crop(logo.getchannel("A").point(lambda a: 255 if a > 10 else 0).getbbox())
+    logo.thumbnail((1000, 1000), Image.LANCZOS)
+    out.mkdir(parents=True, exist_ok=True)
+    logo.save(out / "logo.webp", quality=86, method=6)
+    for i in (1, 2):
+        panel = Image.open(art / "story" / f"panel-{i}.png").convert("RGB")
+        panel.thumbnail((1280, 1280), Image.LANCZOS)
+        panel.save(out / f"story-{i}.webp", quality=78, method=6)
+    poster = Image.open(art.parent / "concept" / "a2-keyart.png").convert("RGB")
+    poster.save(out / "poster.webp", quality=82, method=6)
+    garage = Image.open(art / "garage" / "garage.png").convert("RGB")
+    garage.save(out / "garage.webp", quality=84, method=6)
+    for path in sorted(out.glob("*.webp")):
+        print(path.name, path.stat().st_size // 1024, "KB")
+
+
 art = Path(sys.argv[1])
-water()
-caustics()
-foam(art / "water")
-lip(art / "water")
-spray(art / "water")
-clouds(art / "clouds")
+steps = {
+    "water": water, "caustics": caustics, "foam": lambda: foam(art / "water"), "lip": lambda: lip(art / "water"), "spray": lambda: spray(art / "froth"), "wall": lambda: wall(art / "froth"),
+    "clouds": lambda: clouds(art / "clouds"), "ground": lambda: ground(art / "land"), "pictures": lambda: pictures(art, OUT.parent / "art")
+}
+for step in sys.argv[2:] or steps:
+    steps[step]()
