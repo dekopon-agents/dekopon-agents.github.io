@@ -67,9 +67,10 @@ def corners(pattern, around):
     return np.stack([a, b, c, d], 2).reshape(-1, 2)
 
 
-def cloth(name, grid, light, bones, mats, around=True, thick=0.0, rows=None, pattern=None):
+def cloth(name, grid, light, bones, mats, around=True, thick=0.0, rows=None, pattern=None, trim=0):
     """One garment piece with its light twin. light: (rows, columns) to keep; thick makes a closed
-    sheet with mats[0] outside and mats[1] inside; rows gives a material per row of a single layer."""
+    sheet with mats[0] outside, mats[1] inside and mats[trim] on its edges; rows gives a material per
+    row of a single layer."""
     def build(label, g, row_mats, printed):
         n, m = g.shape[:2]
         if not thick:
@@ -86,7 +87,7 @@ def cloth(name, grid, light, bones, mats, around=True, thick=0.0, rows=None, pat
             rim = np.stack([a, a + n * m, b + n * m, b], 1)
             rims.append(rim if way > 0 else rim[:, ::-1])
         rims = np.concatenate(rims)
-        slots = np.concatenate([np.zeros(len(front)), np.full(len(back), len(mats) - 1), np.zeros(len(rims))])
+        slots = np.concatenate([np.zeros(len(front)), np.full(len(back), len(mats) - 1), np.full(len(rims), trim)])
         if printed is not None:
             printed = np.concatenate([printed, printed.reshape(-1, 4, 2)[:, ::-1].reshape(-1, 2), np.zeros((len(rims) * 4, 2))])
         return weave_mesh(label, verts, np.concatenate([front, back, rims]), mats, slots, printed)
@@ -150,14 +151,34 @@ def relax(path, rounds=3, closed=False):
     return path
 
 
-def shirtsleeve(name, sign, path, profile, light, bones=None, mats=(), rows=None, folds=0.003, turns=96, printed=None, steps=130, closed=True):
+def settled(p):
+    """Where the game ends up drawing a point of his arms or clothes: drape() in render/materials.js
+    slopes his shoulders as it loads them. The two must agree."""
+    x, y, z = np.moveaxis(np.asarray(p, dtype=float), -1, 0)
+    far, near = np.abs(x), 1 - smooth(np.abs(y), 0.23, 0.30)
+    slim = 0.026 * smooth(far, 0.05, 0.21) * smooth(z, 0.42, 0.56) * (1 - smooth(far, 0.36, 0.44))
+    drop = 0.048 * smooth(far, 0.11, 0.25) * smooth(z, 0.50, 0.70) * (1 - smooth(far, 0.37, 0.45))
+    return np.stack([x - np.sign(x) * slim * near, y, z - drop * near], -1)
+
+
+def unsettled(p):
+    """The point that settles at p."""
+    p = np.asarray(p, dtype=float)
+    q = p.copy()
+    for _ in range(60):
+        q += (p - settled(q)) * 0.6
+    return q
+
+
+def shirtsleeve(name, sign, path, profile, light, bones=None, mats=(), rows=None, folds=0.003, turns=96, printed=None, steps=130, closed=True, dome=0.8, worn=False):
     """A tube along the arm from a round cap on the shoulder joint. profile: (distance along the
-    path, radius) points; distances may run backwards to turn the cuff inside. closed=False is an open cuff."""
+    path, radius) points; distances may run backwards to turn the cuff inside. closed=False is an open cuff;
+    dome is how far the cap bulges into the body, in radii. worn: path and profile are what the game will show."""
     path = even(curve(path, 80), 0.002) * vec(sign, 1, 1)
     along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     ahead = unit(np.gradient(path, axis=0))
     s0, r0 = profile[0]
-    cap = [(s0 - r0 * math.cos(a) * 0.8, r0 * math.sin(a)) for a in np.linspace(0.012, math.pi / 2, 14)[:-1]] if closed else profile[:1]
+    cap = [(s0 - r0 * math.cos(a) * dome, r0 * math.sin(a)) for a in np.linspace(0.012, math.pi / 2, 14)[:-1]] if closed else profile[:1]
     line = even(np.concatenate([cap, profile]), 1e-4)
     line = line[np.linspace(0, len(line) - 1, steps).round().astype(int)]
     angles = np.linspace(0, 2 * math.pi, turns, endpoint=False)
@@ -174,6 +195,8 @@ def shirtsleeve(name, sign, path, profile, light, bones=None, mats=(), rows=None
     here = centers[:, None] + ring * radius[..., None]
     radius = radius + folds * body * (np.sin(line[:, :1] * 115 + 2.6 * noise((here * 9).astype(np.float32)) + 1.1 * np.sin(angles + 0.5)) * 0.7 + noise((here * 15).astype(np.float32)))
     grid = centers[:, None] + ring * radius[..., None]
+    if worn:
+        grid = unsettled(grid)
     pattern = None
     if printed:
         wrap = np.append(angles, 2 * math.pi)
@@ -512,11 +535,12 @@ def printed(name, image, period, rough=0.7, bump=None, wear=0.90):
 # --- citrus-peel jacket --------------------------------------------------------------------------
 
 ARM = [(0.150, 0, 0.742), (0.235, 0, 0.703), (0.335, 0, 0.602), (0.400, -0.004, 0.520)]
+COAT_ARM = ARM + [(0.426, -0.013, 0.472)]
 
 COAT = Trunk((0.44, 0.52, 0.60, 0.68, 0.74, 0.775, 0.800, 0.822),
-             (0.318, 0.300, 0.284, 0.268, 0.246, 0.220, 0.190, 0.158),
-             (0.292, 0.274, 0.256, 0.236, 0.212, 0.190, 0.168, 0.142),
-             (0.020, 0.014, 0.008, 0.004, 0.002, 0.002, 0.002, 0.002),
+             (0.300, 0.306, 0.299, 0.282, 0.254, 0.224, 0.190, 0.158),
+             (0.272, 0.279, 0.268, 0.248, 0.219, 0.193, 0.168, 0.142),
+             (0.012, 0.010, 0.006, 0.004, 0.002, 0.002, 0.002, 0.002),
              lambda angle, z: 0.009 * np.sin(angle * 7 + 0.6) * smooth(z, 0.66, 0.46) + 0.003 * rumple(angle, z))
 
 
@@ -545,43 +569,48 @@ def edges(body):
 
 
 def peel_jacket():
-    """Peel outside, lime pith inside, and an unzipped collar that falls open over the shoulders."""
-    rind = material("peel:jacket", "#ffa308", deke.peel_color, rough=0.40, bump=pebbles(30, 0.0115, 0.0006), coat=0.25)
-    lining = material("cloth:lining", "#b4d140", mottled(0.80, 6), rough=0.6, bump=weave(260, 0.0008))
+    """Orange outside, soft lime pith inside: turned back along the front, open at the collar, rolled at the wrist."""
+    rind = material("cloth:jacket", "#f6901f", deke.peel_color, rough=0.52, bump=pebbles(30, 0.0095, 0.0006))
+    lining = material("cloth:lining", "#babd55", mottled(0.82, 6), rough=0.7, bump=weave(260, 0.0008))
     steel = material("metal:zip", "#e2d2b0", rough=0.32, metal=0.7)
-    half = lambda z: np.interp(z, (0.44, 0.50, 0.60, 0.70, 0.78), (0.128, 0.118, 0.112, 0.118, 0.132))
+    half = lambda z: np.interp(z, (0.44, 0.50, 0.60, 0.70, 0.765, 0.79, 0.812), (0.122, 0.116, 0.112, 0.114, 0.120, 0.128, 0.142))
     body = COAT.at(*open_front(COAT, half, lambda e: 0.462 - 0.010 * smooth(e, 0, 0.2) + 0.020 * np.exp(-(e / 0.012) ** 2),
-                               lambda e: 0.780 + 0.024 * smooth(e, 0, 0.16)))
-    pieces = [cloth("coat", body, (11, 44), FLAPS, [rind, lining], False, 0.013)]
+                               lambda e: 0.812 - 0.018 * np.exp(-(e / 0.022) ** 2)))
+    pieces = [cloth("coat", body, (11, 44), FLAPS, [rind, lining], False, 0.013, trim=1)]
 
-    shape = union(COAT.field, sheath(ARM, 0.127), k=0.05)
-    wing = lambda g: np.exp(-((g - 1.055) / np.where(g < 1.055, 0.030, 0.085)) ** 2)
-    width = lambda g: np.interp(g, (0, 0.25, 0.50, 0.75, 0.90, 1.0, 1.05, 1.10, 1.20, 1.5), (0.020, 0.024, 0.032, 0.052, 0.098, 0.188, 0.238, 0.176, 0.124, 0.115))
-    height = lambda a, g, w: (0.004 + 0.016 * smooth(a, 0, 0.12) + w * 0.16 * np.sin(math.pi * a ** 0.8) + wing(g) * 0.060 * a ** 1.6
-                              + smooth(g, 1.05, 1.25) * 0.052 * np.sin(math.pi * np.clip(a * 0.86, 0, 1)))
-    rise = lambda a, g: (wing(g) * a ** 1.5)[..., None] * np.array([0, -0.010, 0.105])
-    collar, edge, normals = turnover("collar", *edges(body), shape, width, height, (8, 78), FLAPS, [lining, rind], 0.011, lift=rise)
+    shape = union(COAT.field, sheath(COAT_ARM, 0.122), k=0.05)
+    point = lambda g: np.exp(-((g - 1.02) / np.where(g < 1.02, 0.045, 0.09)) ** 2)
+    width = lambda g: np.interp(g, (0, 0.22, 0.42, 0.60, 0.76, 0.90, 0.98, 1.03, 1.08, 1.15, 1.25, 1.5), (0.036, 0.040, 0.052, 0.072, 0.097, 0.127, 0.154, 0.170, 0.150, 0.110, 0.088, 0.084))
+    height = lambda a, g, w: 0.004 + 0.012 * smooth(a, 0, 0.18) + w * 0.035 * np.sin(math.pi * a ** 0.8) + point(g) * 0.026 * a ** 1.6 + smooth(g, 1.08, 1.25) * 0.030 * np.sin(math.pi * np.clip(a * 0.86, 0, 1))
+    rise = lambda a, g: (point(g) * a ** 1.5)[..., None] * np.array([0, -0.006, 0.066])
+    collar, edge, normals = turnover("collar", *edges(body), shape, width, height, (7, 78), FLAPS, [lining, rind], 0.011, lift=rise, smoothing=800)
     pieces.append(collar)
-    pieces.append(zipper("zip", edge, nearest(edge, normals), FLAPS))
-    pieces.append(zipper("hem", body[0], nearest(body[0], facing(body)[0]), FLAPS))
+    pieces.append(zipper("zip", edge, nearest(edge, normals), FLAPS, 0.0115, size=0.60, tape="#98a24a"))
+    pieces.append(strap("hem", body[3, ::3], 0.0170, 0.0110, COAT.field, 40, FLAPS, lining)[0])
 
     for sign in (1, -1):
-        cuff = [(0.0, 0.126), (0.10, 0.131), (0.205, 0.130), (0.217, 0.136), (0.223, 0.144), (0.250, 0.149), (0.288, 0.146), (0.299, 0.137), (0.297, 0.127), (0.280, 0.121), (0.18, 0.119)]
-        pieces.append(shirtsleeve("sleeve", sign, ARM, cuff, (15, 20), mats=[rind, lining], rows=lambda t, at: int(t > 0.815 or t < 0.185), folds=0.0028))
+        profile = [(0.025, 0.120), (0.09, 0.125), (0.16, 0.125), (0.215, 0.119), (0.262, 0.104), (0.280, 0.090), (0.286, 0.099), (0.294, 0.106), (0.312, 0.108), (0.330, 0.106), (0.339, 0.099), (0.341, 0.091), (0.336, 0.086), (0.322, 0.084), (0.27, 0.083)]
+        lines = [0, 8, 18, 34, 52, 68, 80, 86, 90, 94, 99, 103, 107, 112, 129]
+        pieces.append(shirtsleeve("sleeve", sign, settled(COAT_ARM), profile, (lines, 20), mats=[rind, lining], rows=lambda t, at: int(at[0] > 0.3385 or (t > 0.8 and at[1] < 0.1)), folds=0.0036, dome=0.3, worn=True))
 
-    corner = edge[0] + np.array([0.002, -0.014, -0.008])
-    tab = union(box((0, 0, 0), (0.0100, 0.0055, 0.014), 0.004), cut(box((0, -0.002, -0.036), (0.0125, 0.0038, 0.022), 0.0035), box((0, -0.002, -0.041), (0.0062, 0.02, 0.0105), 0.003), k=0.002), k=0.004)
-    pieces.append((sculpt("pull", lambda p: tab(p - vec(*corner)), (tuple(corner - vec(0.02, 0.015, 0.065)), tuple(corner + vec(0.02, 0.015, 0.02))), 0.0016, steel), 260, ["coatL"]))
+    corner = edge[0] + np.array([0.002, -0.010, -0.006])
+    tab = union(box((0, 0, 0), (0.0080, 0.0045, 0.011), 0.0035), cut(box((0, -0.002, -0.029), (0.0100, 0.0032, 0.018), 0.003), box((0, -0.002, -0.033), (0.0050, 0.02, 0.0085), 0.0025), k=0.002), k=0.004)
+    pieces.append((sculpt("pull", lambda p: tab(p - vec(*corner)), (tuple(corner - vec(0.02, 0.015, 0.055)), tuple(corner + vec(0.02, 0.015, 0.02))), 0.0016, steel), 200, ["coatL"]))
 
     pieces += emblem("badge", "round", aim(180, 0.625, 0.118, 0.118), COAT.field, 8, ["chest", "coatB"])
     for sign, bone in ((1, "coatL"), (-1, "coatR")):
-        pieces += emblem(f"patch{sign}", "", aim(sign * 46, 0.530, 0.108, 0.108, sign * 24), COAT.field, 2, ["chest", bone], light=22, **pie(100, 2))
+        bones = ["chest", bone]
+        pieces.append(pad(f"pocket{sign}", COAT.field, sign * 48, 0.548, lambda q: rounded((0.052, 0.050), 0.014)(q), 0.015, rind, 220, bones, soft=0.010))
+        pieces.append(pad(f"flap{sign}", COAT.field, sign * 48, 0.590, lambda q: rounded((0.057, 0.021), 0.010)(q), 0.024, rind, 200, bones, soft=0.010))
+    pieces += emblem("patch", "", aim(48, 0.537, 0.066, 0.056), lambda p: COAT.field(p) - 0.013, 3, ["chest", "coatL"], light=20, **pie(86, 3))
     return pieces
 
 
 # --- shirts --------------------------------------------------------------------------------------
 
 SLEEVE = [(0.150, 0, 0.760), (0.228, 0, 0.710), (0.335, 0, 0.602), (0.405, -0.004, 0.512)]
+# Rows of a sleeve's fine mesh to keep when it ends in a roll: few down the arm, close together round the cuff.
+ROLLED = (0, 7, 16, 32, 50, 66, 78, 83, 86, 90, 97, 103, 108, 112, 117, 129)
 
 SHIRT = Trunk((0.44, 0.50, 0.56, 0.64, 0.70, 0.74, 0.77, 0.80, 0.822),
               (0.238, 0.242, 0.247, 0.238, 0.224, 0.214, 0.202, 0.174, 0.142),
@@ -682,8 +711,8 @@ def plaid_shirt():
     collar, _, _ = turnover("collar", fold, progress, shape, width, height, (6, 34), ["chest"], [flannel], 0.008, printed=True)
     pieces.append(collar)
     for sign in (1, -1):
-        cuff = [(0.0, 0.093), (0.08, 0.102), (0.195, 0.106), (0.203, 0.111), (0.208, 0.121), (0.235, 0.127), (0.268, 0.124), (0.280, 0.114), (0.277, 0.104), (0.255, 0.098), (0.16, 0.096)]
-        pieces.append(shirtsleeve("sleeve", sign, SLEEVE, cuff, (17, 26), mats=[flannel], folds=0.0032, printed=8 * period / (2 * math.pi)))
+        cuff = [(0.010, 0.099), (0.07, 0.108), (0.15, 0.109), (0.205, 0.102), (0.226, 0.094), (0.230, 0.102), (0.237, 0.111), (0.256, 0.1145), (0.282, 0.113), (0.296, 0.107), (0.299, 0.098), (0.290, 0.091), (0.24, 0.088)]
+        pieces.append(shirtsleeve("sleeve", sign, settled(SLEEVE), cuff, (ROLLED, 26), mats=[flannel], folds=0.0032, printed=8 * period / (2 * math.pi), worn=True))
     pieces.append(buttons(trunk, (0.735, 0.665, 0.595, 0.525), 0.0115, horn, plain))
     return pieces
 
@@ -848,8 +877,8 @@ def disco_jacket():
     for sign in (1, -1):
         pieces.append(cord(f"trim{sign}", even(chest[chest[:, 0] * sign > 0], 0.008), 0.0050, cream, FLAPS, sides=4))
     for sign in (1, -1):
-        cuff = [(0.0, 0.124), (0.10, 0.130), (0.24, 0.136), (0.292, 0.142), (0.301, 0.138), (0.298, 0.131), (0.27, 0.126), (0.18, 0.121)]
-        pieces.append(shirtsleeve("sleeve", sign, ARM, cuff, (13, 20), mats=[gold, satin], rows=lambda t, at: int(t > 0.83 or t < 0.12), folds=0.0024))
+        cuff = [(0.025, 0.121), (0.09, 0.126), (0.16, 0.124), (0.23, 0.115), (0.29, 0.107), (0.325, 0.104), (0.333, 0.100), (0.331, 0.094), (0.31, 0.090), (0.25, 0.088)]
+        pieces.append(shirtsleeve("sleeve", sign, settled(COAT_ARM), cuff, ((0, 8, 18, 34, 52, 68, 82, 92, 97, 101, 106, 112, 129), 20), mats=[gold, satin], rows=lambda t, at: int(t > 0.78 and at[1] < 0.097), folds=0.0024, dome=0.3, worn=True))
 
     # The blouse covers whatever shirt is worn underneath.
     angle = np.linspace(-0.85, 0.85, 90)[None]
@@ -878,8 +907,8 @@ def disco_jacket():
     pieces.append(discs("buttons", spots, 0.0150, 0.010, brass, brass, FLAPS, holes=0, dish=0.2))
 
     for sign in (1, -1):
-        for i, (at, heading, length, wide, lift) in enumerate(((20, (0.52, 0.05, -0.85), 0.220, 0.068, 0.020), (62, (0.93, -0.12, -0.36), 0.250, 0.068, 0.050),
-                                                               (112, (0.90, 0.42, -0.30), 0.225, 0.066, 0.045), (160, (0.42, 0.25, -0.80), 0.205, 0.068, 0.024))):
+        for i, (at, heading, length, wide, lift) in enumerate(((26, (0.55, 0.05, -0.80), 0.170, 0.068, 0.020), (66, (0.97, -0.12, -0.14), 0.195, 0.066, 0.085),
+                                                               (112, (0.90, 0.42, -0.14), 0.180, 0.064, 0.070), (160, (0.42, 0.25, -0.80), 0.165, 0.064, 0.020))):
             a = math.radians(at)
             root = DISCO.at(np.array(a), np.array(0.806), -0.034) * vec(sign, 1, 1)
             t = np.linspace(0, 1, 46)[:, None]
@@ -889,7 +918,8 @@ def disco_jacket():
                 guess -= gradient(shape, guess) * (shape(guess) - height)[:, None] * 0.6
             spine = relax(guess.astype(float), 6)
             # Front leaves ride on the shoulder, so a reaching arm lifts them instead of cutting through.
-            pieces.append(blade(f"leaf{sign}{i}", spine, gradient(shape, spine).astype(float), wide, ["chest", "armL" if sign > 0 else "armR"] if i < 2 else ["chest"]))
+            # They turn their faces a little to the front, where they are looked at.
+            pieces.append(blade(f"leaf{sign}{i}", spine, gradient(shape, spine) + vec(0, -0.8 if i < 2 else 0, 0), wide, ["chest", "armL" if sign > 0 else "armR"] if i < 2 else ["chest"]))
     return pieces
 
 
@@ -1018,8 +1048,9 @@ def explorer_vest():
     pieces.append(discs("snaps", snaps, 0.0085, 0.005, flat("gloss:snap", "#c49a5c", 0.4), flat("gloss:snap", "#c49a5c", 0.4), bones, holes=0))
     cream = canvas("cloth:cuff", "#f2e8da", 0.86)
     for sign in (1, -1):
-        roll = [(0.176, 0.086), (0.162, 0.118), (0.158, 0.128), (0.166, 0.135), (0.190, 0.137), (0.214, 0.135), (0.222, 0.128), (0.219, 0.1175), (0.204, 0.086)]
-        pieces.append(shirtsleeve("cuff", sign, ARM, roll, (9, 22), mats=[cream], folds=0.0015, steps=60, closed=False))
+        # It takes over where the shirt's sleeve ends, no wider than the sleeve, so it can't stand off the arm.
+        roll = [(0.168, 0.078), (0.150, 0.084), (0.143, 0.092), (0.143, 0.099), (0.150, 0.104), (0.168, 0.106), (0.188, 0.105), (0.202, 0.101), (0.207, 0.094), (0.203, 0.086), (0.186, 0.078)]
+        pieces.append(shirtsleeve("cuff", sign, [(0.190, 0, 0.694), (0.275, 0, 0.613), (0.360, 0, 0.532)], roll, (12, 22), mats=[cream], folds=0.0012, steps=60, closed=False, worn=True))
     return pieces
 
 
@@ -1041,7 +1072,7 @@ def star(points=5, inner=0.52, soft=0.10):
 def fringe_vest():
     """Brown suede, a long fringe, a sheriff's star and a big buckle."""
     suede = flat("cloth:suede", "#7a4a26", 0.9, lambda n: mottled(0.62, 13)(n), bump=lambda n: (n("ShaderNodeTexNoise", {"Vector": coords(n), "Scale": 90.0, "Detail": 3.0}).outputs[0], 0.0016))
-    strip = flat("cloth:fringe", "#a8713a", 0.85, mottled(0.66, 20))
+    strip = flat("cloth:fringe", "#b57f48", 0.85, mottled(0.70, 20))
     thread = flat("cloth:thread", "#cf9a5a", 0.7)
     gold = material("metal:gold", "#ffc62b", mottled(0.86, 14), rough=0.24, metal=0.65)
     leather = flat("cloth:leather", "#5d3820", 0.55, mottled(0.70, 16))
@@ -1078,22 +1109,25 @@ def fringe_vest():
         wide = np.cross(face, down)
         for store, index, rows, belly in ((verts, faces, 9, 1), (thin, thin_faces, 3, 0)):
             t = np.linspace(0, 1, rows)
-            half_wide = 0.0150 + 0.0018 * t
-            ringlet = np.array([(-1, -1), (-0.55, 1), (0.55, 1), (1, -1)]) if not belly else np.array([(-1, -0.6), (-0.9, 0.6), (-0.4, 1), (0.4, 1), (0.9, 0.6), (1, -0.6), (0, -1)])
+            half_wide = 0.0155 - 0.0035 * t ** 2
+            ringlet = np.array([(1, -1), (0.8, 1), (-0.8, 1), (-1, -1)]) if not belly else np.array([(0, -1), (1, -0.6), (0.9, 0.6), (0.4, 1), (-0.4, 1), (-0.9, 0.6), (-1, -0.6)])
             m = len(ringlet)
             base = len(store) and sum(len(v) for v in store)
             curl = 0.010 * np.sin(t * 2.4 + i) * t
             grid = top[i] + out[i] * 0.0045 + down * (t * length_of[i])[:, None, None] + wide * (half_wide[:, None] * ringlet[:, 0])[..., None] + face * (0.0042 * ringlet[:, 1] + curl[:, None])[..., None]
             store.append(grid.reshape(-1, 3))
             index.append(quads(rows, m, True, base))
-            index.append(np.array([[base + (rows - 1) * m + k for k in (0, 1, m // 2 + (m > 4), m - 1)]]))
+            index.append(np.array([[base + (rows - 1) * m + k for k in (m - 1, m // 2 + (m > 4), 1, 0)]]))
     pieces.append((weave_mesh("fringe", np.concatenate(verts), np.concatenate(faces), [strip]), (weave_mesh("fringe.low", np.concatenate(thin), np.concatenate(thin_faces), [strip]),), FLAPS))
 
-    at, axes = frame_at(solid, 41, 0.655, tilt=-8)
-    puffed = lambda p: both(lambda q: star()(q[..., :2] / 0.066) * 0.066, lambda q: np.abs(q[..., 2] - 0.004) - 0.0085 + 0.16 * np.hypot(q[..., 0], q[..., 1]), k=0.006)(p)
-    ridge = lambda p: puffed(p) - 0.0
-    badge = union(ridge, *[sphere((0.057 * math.sin(k * 2 * math.pi / 5), 0.057 * math.cos(k * 2 * math.pi / 5), 0.004), 0.0070) for k in range(5)], k=0.006)
-    pieces.append((placed("star", badge, ((-0.08, -0.08, -0.012), (0.08, 0.08, 0.02)), 0.0024, gold, at + axes[2] * 0.004, axes), 420, FLAPS))
+    # Turned halfway to the front, so its points don't foreshorten; the thick back fills the gap that leaves.
+    at, axes = frame_at(solid, 38, 0.640)
+    out = unit(axes[2] + vec(0, -0.9, 0))
+    right = unit(np.cross(np.array([0, 0, 1.0]), out))
+    axes = np.stack([right, np.cross(out, right), out])
+    puffed = lambda p: both(lambda q: star(inner=0.54)(q[..., :2] / 0.068) * 0.068, lambda q: q[..., 2] - 0.0175 + 0.15 * np.hypot(q[..., 0], q[..., 1]), lambda q: -q[..., 2] - 0.024, k=0.007)(p)
+    badge = union(puffed, *[sphere((0.059 * math.sin(k * 2 * math.pi / 5), 0.059 * math.cos(k * 2 * math.pi / 5), 0.003), 0.0085) for k in range(5)], k=0.007)
+    pieces.append((placed("star", badge, ((-0.085, -0.085, -0.032), (0.085, 0.085, 0.030)), 0.0026, gold, at + axes[2] * 0.006, axes), 460, FLAPS))
 
     ringed = Trunk((0.42, 0.455, 0.475, 0.51), (0.262, 0.264, 0.264, 0.262), (0.222, 0.224, 0.225, 0.223), (0.0,) * 4)
     a = np.linspace(0, 2 * math.pi, 160, endpoint=False)
@@ -1469,12 +1503,15 @@ def cargo_shorts():
     seat = Trunk((0.30, 0.34, 0.38, 0.42, 0.45, 0.475, 0.52), (0.120, 0.172, 0.215, 0.244, 0.260, 0.266, 0.266), (0.100, 0.140, 0.172, 0.200, 0.218, 0.227, 0.227), (0.0,) * 7)
     base = union(leg, both(seat.field, plane((0, 0, 0.335), (0, 0, -1)), k=0.02), GUSSET, k=0.045)
     fly = lambda p: 0.0030 * smooth(np.abs(p[..., 0] - 0.012), 0.0225, 0.0195) * (p[..., 1] < 0) * smooth(p[..., 2], 0.385, 0.395)
+    # The waist is drawn in under the belt: the game bends the two by different amounts, and khaki must not come through.
+    waist = lambda p: 0.0075 * smooth(p[..., 2], 0.450, 0.466)
     solid = lambda p: base(p) - crumple(p, 4.0) * smooth(p[..., 2], 0.47, 0.43) - fly(p)
-    body = sculpt("shorts", hide(solid, 0.262, 0.516), ((-0.34, -0.27, 0.23), (0.34, 0.27, 0.53)), 0.0042, khaki)
+    worn = lambda p: solid(p) + waist(p)
+    body = sculpt("shorts", hide(worn, 0.262, 0.516), ((-0.34, -0.27, 0.23), (0.34, 0.27, 0.53)), 0.0042, khaki)
     outer = grow(solid, 0.008)
     seams = [stitches("fly-thread", surface(outer, [(0.030, -0.6, z) for z in np.linspace(0.392, 0.455, 12)], (0, 1, 0))[0], outer, thread)]
     seams.append(stitches("rise", surface(outer, [(0.0, -0.6, z) for z in np.linspace(0.335, 0.385, 8)], (0, 1, 0))[0], outer, thread))
-    pieces = [adorn((body, stand_in("shorts", tub(lambda p: base(p) - fly(p), 0.262, 0.516), ((-0.34, -0.27, 0.23), (0.34, 0.27, 0.53)), 0.0065, 3000, khaki), HIPS), *seams)]
+    pieces = [adorn((body, stand_in("shorts", tub(lambda p: base(p) - fly(p) + waist(p), 0.262, 0.516), ((-0.34, -0.27, 0.23), (0.34, 0.27, 0.53)), 0.0065, 3000, khaki), HIPS), *seams)]
     for sign in (1, -1):
         turn_up = both(grow(leg, 0.0170), lambda p: -leg(p) + 0.004, lambda p: np.abs(p[..., 2] - 0.272) - 0.021, lambda p: 0.0015 - sign * p[..., 0], k=0.008)
         low, high = sorted((sign * -0.002, sign * 0.34))
