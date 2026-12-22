@@ -445,12 +445,12 @@ def sunglasses():
 
     def dusk(n):
         """The painting, dimmed, under a slanted pane of sky in the same corner of each lens."""
-        far = multiply(n, painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215))(n), (*grey(0.26), 1))
+        far = multiply(n, painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215))(n), (*grey(0.22), 1))
         x, _, z = n("ShaderNodeSeparateXYZ", {0: n("ShaderNodeTexCoord").outputs["Object"]}).outputs
         across = n.math("SUBTRACT", x, n.math("MULTIPLY", n.math("SIGN", x), 0.164))
         slant = n.math("SUBTRACT", across, n.math("MULTIPLY", n.math("SUBTRACT", z, 1.115), 0.55))
-        pane = n.ramp(n.math("ADD", n.math("MULTIPLY", slant, 5.0), 0.5), (0.075, grey(0.0)), (0.085, grey(1.0)), (0.27, grey(0.75)), (0.28, grey(0.0)), (0.325, grey(0.0)), (0.333, grey(0.5)), (0.375, grey(0.5)), (0.383, grey(0.0)))
-        fall = n.ramp(n.math("DIVIDE", n.math("SUBTRACT", z, 1.04), 0.15), (0.35, grey(0.0)), (0.95, grey(0.75)))
+        pane = n.ramp(n.math("ADD", n.math("MULTIPLY", slant, 5.0), 0.5), (0.020, grey(0.0)), (0.030, grey(1.0)), (0.19, grey(0.7)), (0.20, grey(0.0)), (0.235, grey(0.0)), (0.243, grey(0.4)), (0.275, grey(0.4)), (0.283, grey(0.0)))
+        fall = n.ramp(n.math("DIVIDE", n.math("SUBTRACT", z, 1.04), 0.15), (0.40, grey(0.0)), (0.95, grey(0.80)))
         return n("ShaderNodeMix", {6: far, 7: multiply(n, pane, fall), 0: 1.0}, data_type="RGBA", blend_type="SCREEN").outputs[2]
     view = material("lens:lens", "#ffffff", dusk, rough=0.05, coat=1.0)
 

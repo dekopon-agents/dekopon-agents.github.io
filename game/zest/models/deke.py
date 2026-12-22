@@ -108,7 +108,7 @@ def cells(n, scale):
     return n("ShaderNodeTexVoronoi", {"Vector": moved, "Scale": scale, "Smoothness": 0.35}, feature="SMOOTH_F1").outputs["Distance"], moved
 
 
-def rind(scale=46, depth=0.0066):
+def rind(scale=54, depth=0.0058):
     """Fine, even pebbles with a wet unevenness that breaks up the highlights."""
     def build(n):
         distance, moved = cells(n, scale)
@@ -118,7 +118,7 @@ def rind(scale=46, depth=0.0066):
     return build
 
 
-def rind_color(scale=46):
+def rind_color(scale=54):
     """Golden on the pebbles, deep orange between them and in every crease."""
     def detail(n):
         distance, _ = cells(n, scale)
@@ -129,7 +129,7 @@ def rind_color(scale=46):
     return detail
 
 
-def peel(tint="#a67000", part="", scale=46, depth=0.0066):
+def peel(tint="#a67000", part="", scale=54, depth=0.0058):
     """part names a second peel, with its own grain, that takes the same tint."""
     return material("peel:peel" + part, tint, rind_color(scale), rough=0.30, bump=rind(scale, depth), coat=0.35)
 
@@ -142,7 +142,7 @@ def build_head():
 def leaf_parts():
     """A broad cupped blade with a pale midrib and side veins, on its own stalk beside the cut stem."""
     rows, across = 121, np.linspace(-1, 1, 49)
-    spine = curve([(0.102, 0.012, 1.562), (0.170, 0.026, 1.581), (0.250, 0.042, 1.572), (0.332, 0.058, 1.534), (0.412, 0.072, 1.470)], rows)
+    spine = curve([(0.102, 0.016, 1.560), (0.170, 0.040, 1.578), (0.250, 0.068, 1.567), (0.332, 0.094, 1.526), (0.408, 0.116, 1.458)], rows)
     along = np.linspace(0, 1, rows)
     width = np.sin(math.pi * np.clip(along, 0, 1) ** 0.80) ** 0.80 * (1 - 0.25 * along ** 3) + 0.004
     ahead = np.gradient(spine, axis=0)
@@ -157,7 +157,7 @@ def leaf_parts():
             up *= np.sign(up[2]) or 1
             for v in across:
                 far = abs(v)
-                half = width[i] * (0.100 if v > 0 else 0.084)
+                half = width[i] * (0.108 if v > 0 else 0.095)
                 # Seven veins a side, sweeping forward as they near the edge.
                 phase = (along[i] - 0.17 * far ** 1.2) * 8.5
                 line = math.exp(-((phase - round(phase)) / 0.085) ** 2) * min(1, far * 5) * (1 - far ** 4) * (0.5 < phase < 7.6)
@@ -184,7 +184,7 @@ def leaf_parts():
     blade = add("leaf", verts, faces, material("leaf:leaf", "#849f1c", green, rough=0.42, coat=0.2))
     blade.data.attributes.new("vein", "FLOAT", "POINT").data.foreach_set("value", np.array(veins, dtype=np.float32))
     modify(blade, "WELD", merge_threshold=0.0004)
-    stalk = curve([(0.034, 0.002, 1.492), (0.054, 0.004, 1.533), (0.102, 0.012, 1.562)], 14)
+    stalk = curve([(0.034, 0.002, 1.492), (0.054, 0.005, 1.532), (0.102, 0.016, 1.560)], 14)
     line = np.concatenate([stalk[:-1], spine[:-4:3]])
     rib = sweep("rib", line + np.array([0, -0.0012, 0.0022]), np.interp(np.arange(len(line)), [0, 9, 16, len(line) - 1], [0.0100, 0.0085, 0.0058, 0.0016]), material("leaf:rib", "#a4c23e", rough=0.45), sides=8)
     bark = material("leaf:stem", "#7d8f22", mottled(0.72, 14), rough=0.6)
@@ -209,13 +209,13 @@ def eye_image(size=256):
     soft = lambda d, w=0.03: np.clip(0.5 - d / w, 0, 1)[..., None]
     halves = []
     for inward in (1, -1):
-        color = np.ones((size, size, 3)) * (1.0, 0.985, 0.955)
+        color = np.ones((size, size, 3)) * (1.0, 0.978, 0.962)
         color = color * (1 - 0.22 * np.clip((y - 0.62 + 0.25 * x * x) / 0.38, 0, 1)[..., None])
         u, v = x - 0.34 * inward, y + 0.05
         iris = np.hypot(u / 0.63, v / 0.73)
-        brown = np.array([0.235, 0.085, 0.030]) * (0.45 + 1.15 * np.clip(-v * 1.1 + 0.05, 0, 1))[..., None] * (1 - 0.65 * np.clip((iris - 0.84) / 0.16, 0, 1))[..., None]
+        brown = np.array([0.300, 0.105, 0.034]) * (0.55 + 1.25 * np.clip(-v * 1.1 + 0.05, 0, 1))[..., None] * (1 - 0.65 * np.clip((iris - 0.84) / 0.16, 0, 1))[..., None]
         color = color * (1 - soft(iris - 1)) + brown * soft(iris - 1)
-        pupil = soft(np.hypot(u / 0.44, (v - 0.05) / 0.53) - 1, 0.16)
+        pupil = soft(np.hypot(u / 0.41, (v - 0.06) / 0.48) - 1, 0.16)
         color = color * (1 - pupil) + np.array([0.016, 0.009, 0.008]) * pupil
         for cx, cy, r, a in ((0.22, 0.38, 0.145, 1.0), (-0.20, -0.36, 0.07, 0.28)):
             dot = soft(np.hypot(u - cx, (v - cy) * 0.86) - r, 0.05) * a
@@ -407,7 +407,7 @@ def rash_guard():
     outer = grow(folds, half)
     around = np.linspace(0, 2 * math.pi, 72, endpoint=False)
     cloth = material("cloth:primary", "#06b6c6", mottled(0.88, 5), rough=0.62, bump=weave())
-    sleeve_end = lambda p: np.minimum(mirror(plane(CUFF, CUFF_WAY))(p), np.abs(p[..., 0]) - 0.215)
+    sleeve_end = lambda p: np.minimum(mirror(plane(CUFF, CUFF_WAY))(p), np.abs(p[..., 0]) - 0.215 - 0.022 * smooth(p[..., 2], 0.550, 0.505))
     top = both(shell(folds, half), plane((0, 0, 0.446), (0, 0, -1)), sleeve_end, k=0.007)
     collar, _ = surface(outer, np.stack([0.151 * np.cos(around), 0.146 * np.sin(around), np.full(72, 1.0)], 1), (0, 0, -1))
     band = tube([*collar, collar[0]], 0.0070, k=0.002)
@@ -451,7 +451,7 @@ def shorts_hem(p):
 
 
 def shorts():
-    outside = CubicLine([0.18, 0.27, 0.36, 0.42, 0.45, 0.50], [0.254, 0.251, 0.242, 0.222, 0.198, 0.190])
+    outside = CubicLine([0.18, 0.27, 0.32, 0.37, 0.42, 0.45, 0.50], [0.259, 0.259, 0.257, 0.249, 0.231, 0.203, 0.190])
     inside = CubicLine([0.18, 0.27, 0.32, 0.36, 0.50], [0.036, 0.027, 0.012, -0.020, -0.060])
 
     def leg(p):
@@ -541,8 +541,8 @@ def shoe(side):
     top.data.vertices.foreach_get("co", p)
     p = p.reshape(-1, 3)
     # Open knit over the instep, smooth at the toe and heel.
-    toe = lambda x: -0.192 + 1.9 * (x - at[0]) ** 2 / 0.09
-    knit = smooth(p[:, 1] - toe(p[:, 0]), 0.000, 0.004) * smooth(-0.030 - p[:, 1] - 0.35 * (p[:, 2] - 0.03), 0.0, 0.004)
+    toe = lambda x: -0.163 - 0.040 * ((x - at[0]) / 0.084) ** 2
+    knit = smooth(p[:, 1] - toe(p[:, 0]), 0.000, 0.004) * smooth(-0.004 - p[:, 1] - 0.45 * (p[:, 2] - 0.03), 0.0, 0.004)
     top.data.attributes.new("knit", "FLOAT", "POINT").data.foreach_set("value", knit.astype(np.float32))
     x = np.linspace(-0.084, 0.084, 36)
     cap, _ = surface(upper, np.stack([at[0] + x, toe(at[0] + x), np.full(36, 0.4)], 1), (0, 0, -1))
@@ -600,9 +600,9 @@ def body_parts():
     for side in "LR":
         s = 1 if side == "L" else -1
         low, high = sorted((s * 0.10, s * 0.53))
-        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0036, peel(part=".limb", scale=50, depth=0.0026))
+        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0036, peel(part=".limb", scale=60, depth=0.0038))
         low, high = sorted((s * 0.02, s * 0.27))
-        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel(part=".limb", scale=50, depth=0.0026))
+        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel(part=".limb", scale=60, depth=0.0038))
     return parts
 
 
@@ -642,7 +642,7 @@ def body():
     pieces.append(join("oh", laugh(0.042, 1.015, 0.915, "oh")))
     for piece in pieces[1:]:
         skin(piece, armature, BONES, ["head"])
-    export("deke", [armature, *pieces])
+    export("deke", [armature, *pieces], quality=80)
 
 
 def dress(name, pieces, size=512, limit=None, view=(24, 14), as_seen=False):
