@@ -48,7 +48,8 @@ export class Deke {
         this.worn.delete(slot);
         if (!gltf) return;
         const meshes = [];
-        drape(gltf).scene.traverse(o => {
+        // Clothes take his shape; a rubber ring or a board keeps its own.
+        (/ring$|surfboard/.test(id) || slot === "hand" ? fuse(gltf) : drape(gltf)).scene.traverse(o => {
             if (!o.isSkinnedMesh) return;
             const mesh = o.clone();
             mesh.bind(new THREE.Skeleton(o.skeleton.bones.map(bone => this.bones[bone.name]), o.skeleton.boneInverses), o.bindMatrix);

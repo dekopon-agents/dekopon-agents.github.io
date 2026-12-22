@@ -12,13 +12,13 @@ export const GOLDEN = {
 };
 export const DUSK = {
     zenith: "#6a57ad", middle: "#c07fb8", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffc78a", sunPower: 3.3,
-    toward: 14, up: 8, light: { toward: -34, up: 30 }, disc: 1.0, big: 0.00085, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.80, ground: "#a88a86"
+    toward: 14, up: 8, light: { toward: -34, up: 30 }, disc: 0.62, big: 0.0010, core: "#ffc93c", drifts: 22, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.80, ground: "#a88a86"
 };
 
 /** Even, warm light for the wardrobe screen and the turnaround boards. */
 export const STUDIO = {
-    zenith: "#fff6ea", middle: "#fdeedd", horizon: "#f6dfc6", glow: "#ffffff", sun: "#fff4e2", sunPower: 1.9,
-    toward: -32, up: 42, disc: 0, warmth: 0, clouds: "day", cloudTint: "#ffffff", ambient: 0.46, ground: "#d8bfa6"
+    zenith: "#fffaf4", middle: "#fbf4ec", horizon: "#f3e9df", glow: "#ffffff", sun: "#fff8ee", sunPower: 2.1,
+    toward: -32, up: 42, disc: 0, warmth: 0, clouds: "day", cloudTint: "#ffffff", ambient: 0.50, ground: "#dccdbf"
 };
 
 const direction = (toward, up) => {
@@ -31,7 +31,7 @@ export class Sky {
         this.scene = scene;
         const color = () => uniform(new THREE.Color());
         this.uniforms = {
-            zenith: color(), middle: color(), horizon: color(), glow: color(),
+            zenith: color(), middle: color(), horizon: color(), glow: color(), core: color(),
             sun: uniform(new THREE.Vector3(0, 1, 0)), disc: uniform(1), big: uniform(0.0002), warmth: uniform(1)
         };
         const u = this.uniforms;
@@ -52,7 +52,7 @@ export class Sky {
             return smoothstep(u.big.mul(1.3), u.big.mul(0.9), float(1).sub(toSun)).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
         });
         const look = normalize(normalWorldGeometry);
-        scene.backgroundNode = vec4(this.color(look).add(vec3(1.0, 0.93, 0.74).mul(this.sunDisc(look))), 1);
+        scene.backgroundNode = vec4(this.color(look).add(u.core.mul(this.sunDisc(look))), 1);
 
         this.light = new THREE.DirectionalLight(0xffffff, 3);
         this.light.castShadow = true;
@@ -75,6 +75,7 @@ export class Sky {
     apply(look, sheets, renderer) {
         this.look = look;
         for (const key of ["zenith", "middle", "horizon", "glow"]) this.uniforms[key].value.set(look[key]);
+        this.uniforms.core.value.set(look.core ?? "#fff7e0");
         this.uniforms.sun.value.copy(direction(look.toward, look.up));
         this.uniforms.disc.value = look.disc;
         this.uniforms.big.value = look.big ?? 0.0002;
@@ -83,12 +84,12 @@ export class Sky {
         this.sunward = direction(lamp.toward, lamp.up);
         this.light.color.set(look.sun);
         this.light.intensity = look.sunPower;
-        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint));
+        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint), look.drifts ?? 0);
         this.bakeEnvironment(renderer, look);
     }
 
-    /** A ring of painted cutouts far behind everything. */
-    placeClouds(sheet, tint) {
+    /** A ring of painted cutouts far behind everything, with drifts of long flat ones above. */
+    placeClouds(sheet, tint, drifts) {
         this.clouds.clear();
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
         const cell = attribute("cell", "vec2");
@@ -109,15 +110,19 @@ export class Sky {
             const wide = (kind === 1 ? 210 : 330) * (0.55 + random() * 0.85);
             plane.push({ kind, around, wide, y: 40 + random() ** 2.2 * 240 * (kind === 3 ? 1.2 : 0.7) });
         }
+        for (let i = 0; i < drifts; i++) {
+            const y = 230 + random() * 620;
+            plane.push({ kind: 3, around: (i + random() * 0.8) / drifts * Math.PI * 2 * 3, wide: 420 + random() * 520, y, flat: 0.30 + random() * 0.25 });
+        }
         plane.sort((a, b) => b.y - a.y);
         const position = [], at = [], cells = [], index = [], corner = new THREE.Vector3(), stand = new THREE.Object3D();
-        for (const { kind, around, wide, y } of plane) {
+        for (const { kind, around, wide, y, flat = 1 } of plane) {
             stand.position.set(Math.sin(around) * 1500, y, Math.cos(around) * 1500);
             stand.lookAt(0, y * 0.6, 0);
             stand.updateMatrix();
             const first = position.length / 3;
             for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-                position.push(...corner.set((u - 0.5) * wide, (v - 0.5) * wide / 2, 0).applyMatrix4(stand.matrix));
+                position.push(...corner.set((u - 0.5) * wide, (v - 0.5) * wide / 2 * flat, 0).applyMatrix4(stand.matrix));
                 at.push(u, v);
                 cells.push(kind % 2 * 0.5, kind < 2 ? 0.5 : 0);
             }

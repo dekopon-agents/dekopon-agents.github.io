@@ -14,7 +14,7 @@ const ROWS = 32;
 // coat: varnish and its roughness; lit: colour that glows by itself, evenly and at the rim;
 // own: how much of its own colour it gives off; warm: 1 for fruit skin; shine: specular strength.
 const KINDS = {
-    peel: { coat: [0.30, 0.24], bump: 1.25, warm: 1, shine: 0.55, lit: c => ["#ff7a00", c.r > 0.5 ? 0.075 : 0.015, c.r > 0.5 ? 0.30 : 0.06] },
+    peel: { coat: [0.30, 0.24], bump: 1.25, warm: 1, shine: 0.40, lit: c => ["#ff7a00", c.r > 0.5 ? 0.075 : 0.015, c.r > 0.5 ? 0.30 : 0.06] },
     fruit: { coat: [0.22, 0.30], shine: 0.7 },
     hair: { coat: [0.25, 0.4], own: 0.10 },
     leaf: { coat: [0.35, 0.3], own: 0.16, lit: () => ["#6fae0c", 0.10, 0] },
@@ -59,7 +59,7 @@ export function build(parts, maps) {
     const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
     m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.30, 1.02, 0.64)), warm);
     const lit = table.lit.element(at);
-    let glow = lit.rgb.mul(more.x).add(base.mul(more.y));
+    let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14))));
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
         m.clearcoatNode = skin.z;
@@ -189,7 +189,7 @@ const TRUNK = new Set(["hips", "chest", "armL", "armR", "foreL", "foreR", "coatL
 function slope(x, y, out) {
     const far = Math.abs(x), in01 = ease(far, 0.05, 0.21) * ease(y, 0.42, 0.56) * (1 - ease(far, 0.36, 0.44));
     out[0] = x - Math.sign(x) * 0.026 * in01;
-    out[1] = y - 0.048 * ease(far, 0.07, 0.24) * ease(y, 0.50, 0.70) * (1 - ease(far, 0.37, 0.45));
+    out[1] = y - 0.048 * ease(far, 0.11, 0.25) * ease(y, 0.50, 0.70) * (1 - ease(far, 0.37, 0.45));
     return out;
 }
 
@@ -211,6 +211,8 @@ export function drape(gltf, draw = 0) {
             for (let k = 0; k < 4; k++) if (trunk[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);
             if (share < 0.01) continue;
             p.fromBufferAttribute(position, i).applyMatrix4(rest);
+            // What hangs off his back or floats in front keeps its shape.
+            share *= 1 - ease(Math.abs(p.z), 0.23, 0.30);
             n.fromBufferAttribute(normal, i).transformDirection(rest);
             p.addScaledVector(n, -draw * share * ease(p.y, 0.44, 0.52) * (1 - ease(Math.abs(p.x), 0.25, 0.33)));
             slope(p.x, p.y, here); slope(p.x + E, p.y, right); slope(p.x, p.y + E, above);

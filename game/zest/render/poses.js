@@ -1,7 +1,7 @@
 // Scenes that match a concept picture's framing, for tests/shots.mjs.
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
-import { GOLDEN, STUDIO } from "./sky.js";
+import { DAY, GOLDEN, STUDIO } from "./sky.js";
 import { WATERS } from "./water.js";
 import { Crowd } from "./crowd.js";
 import { RacerView } from "./racer.js";
@@ -9,8 +9,9 @@ import { Sea } from "../sim/waves.js";
 import { World } from "../sim/world.js";
 
 export function plain(game, color) {
-    const { r, g, b } = new THREE.Color(color);
-    game.view.stage.scene.backgroundNode = vec4(r, g, b, 1);
+    // Undo the tone curve, which would grey anything this pale.
+    const { r, g, b } = new THREE.Color(color), peak = Math.max(r, g, b), up = peak > 0.8 ? (0.6 + 0.04 / Math.max(0.012, 1 - peak)) / peak : 1;
+    game.view.stage.scene.backgroundNode = vec4(r * up, g * up, b * up, 1);
 }
 
 /** Deke alone on a plain backdrop. */
@@ -19,6 +20,7 @@ export async function studio(game, { yaw = 0, craft = false, outfit = game.outfi
     view.setSea(new Sea({}));
     view.setLook(STUDIO, WATERS.bright);
     view.water.mesh.visible = view.breaker.mesh.visible = view.sky.clouds.visible = false;
+    if (view.stage.bloom) view.stage.bloom.strength.value = 0;
     view.breaker.update = () => {};
     plain(game, backdrop);
     const racer = game.posed ??= new RacerView(view, "deke");
@@ -88,7 +90,7 @@ export async function keyArt(game, tweak = {}) {
         roller: { x: 7.0, z: -9, toward: 250, height: 4.6, width: 38, crest: 2.4 }, wait: 0, tall: 1.0, coat: 0.55, froth: 0.4,
         place: [-0.14, 0.14, 0], turn: [-0.28, -0.85, -0.42],
         near: [1.08, 0.16, 1.68, 0.37],
-        ride: { crouch: 0, lean: -0.5, look: 0.42, nod: 0.06 }, eye: [0, 0.66, 3.85], tilt: 0.095, fov: 33, ...tweak
+        ride: { crouch: 0, lean: -0.5, look: 0.42, nod: 0.06 }, eye: [0, 0.66, 3.85], tilt: 0.095, fov: 33, sky: GOLDEN, sea: WATERS.gold, ring: 0, ...tweak
     };
     const { view } = game, { stage: { camera, scene } } = view;
     const shore = new World(POSTER);
@@ -104,7 +106,7 @@ export async function keyArt(game, tweak = {}) {
     near.scale.setScalar(p.near[3]);
     view.place.add(near);
     await view.painted("dusk");
-    view.setLook(GOLDEN, WATERS.gold, p.tall);
+    view.setLook(p.sky, p.sea, p.tall);
     const every = 26, speed = 7;
     view.setSea(new Sea({
         swells: [{ toward: 250, length: 17, height: 0.55, sharp: 1.9 }, { toward: 300, length: 8, height: 0.26, sharp: 1.7 }, { toward: 215, length: 4.3, height: 0.12, sharp: 1.5 }, { toward: 275, length: 30, height: 0.3, sharp: 1.6 }],
@@ -135,14 +137,27 @@ export async function keyArt(game, tweak = {}) {
             out.set(side * 1.4, 0, -0.5 + along * 0.3).transformDirection(racer.root.matrixWorld);
             spray.burst(stern.x, 0.02, stern.z, out.x * 1.6, 1.5 + amount * 0.7, out.z * 0.9, amount * p.froth, 0.55);
         }
+        // Water flung round him by the spin, thinning along its tail.
+        if (p.ring && i > 35) for (let k = 0; k < 9; k++) {
+            const turn = (i - 36 + k / 9) / 14 * Math.PI * 1.75 + 0.6, wide = p.ring * (1 + Math.sin(turn * 0.5) * 0.12);
+            out.set(Math.cos(turn) * wide, Math.sin(turn) * wide * 0.80, Math.sin(turn) * 0.7).add(racer.root.position);
+            spray.trail(out.x, out.y + 0.75, out.z, 0, 0.6, 0);
+        }
         view.update(1 / 60, {});
     }
 }
 
-/** A course from its postcard spot, nobody riding: { eye, at, fov, roller, props } in the course file. */
+/** Storyboard panel four: thrown off the big wave in daylight, waving on the way up. */
+export const leap = (game, tweak = {}) => keyArt(game, {
+    sky: { ...DAY, toward: -38, up: 44 }, sea: WATERS.bright, froth: 0, ring: 1.45, coat: 0.5,
+    place: [0.25, 1.35, -1.0], turn: [-0.62, -0.80, -0.30], ride: { crouch: 0, lean: -0.3, look: 0.35, nod: 0.02, emote: "wave", ease: 1 },
+    roller: { x: 5.6, z: -9, toward: 250, height: 3.4, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.4, 0.34], eye: [0, 0.8, 4.6], tilt: 0.13, fov: 42, ...tweak
+});
+
+/** A course from its postcard spot, nobody riding: { eye, at, fov, roller, props, friends } in the course file. */
 export async function vista(game, id, tweak = {}) {
     const { view } = game, { camera } = view.stage;
-    const world = await game.enter(id), { eye, at, fov = 46, time = 8, roller, props = [] } = { ...world.course.postcard, ...tweak };
+    const world = await game.enter(id), { eye, at, fov = 46, time = 8, roller, props = [], friends = [] } = { ...world.course.postcard, ...tweak };
     if (roller) view.setSea(new Sea({ ...world.course.waves, roller: { ...world.course.waves.roller, ...roller } }, (x, z) => world.terrain.depth(x, z)));
     for (const { name, x, z, y = 0, yaw = 0, tip = 0, size = 1 } of props) {
         const prop = view.props.single(name);
@@ -151,6 +166,8 @@ export async function vista(game, id, tweak = {}) {
         prop.scale.setScalar(size);
         view.place.add(prop);
     }
+    if (friends.length && view.crowd) view.place.add((view.pals = new Crowd(view.crowd.model, friends.map(([kind, x, z, size, yaw = Math.atan2(eye[0] - x, eye[2] - z) * 180 / Math.PI]) => ({ kind, x, z, size, y: world.terrain.height(x, z) - 0.02, yaw: yaw * Math.PI / 180 })))).group);
+    view.pals?.update(9, 1);
     view.time = time;
     view.watch.set(...at);
     camera.fov = fov;

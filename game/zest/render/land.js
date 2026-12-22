@@ -44,15 +44,17 @@ export class Land {
             out.assign(mix(out, out.mul(vec3(0.80, 0.70, 0.60)), wet));
             out.assign(mix(out, bed.mul(vec3(1.0, 0.98, 0.92)), smoothstep(-0.2, -1.0, h)));
             const growth = smoothstep(1.55, 2.05, h.add(broad.sub(0.5).mul(1.0)));
-            out.assign(mix(out, green, growth.mul(smoothstep(0.62, 0.78, flat))));
-            out.assign(mix(out, stone, smoothstep(0.80, 0.66, flat).mul(smoothstep(0.3, 1.2, h))));
+            out.assign(mix(out, green, growth.mul(smoothstep(0.40, 0.58, flat.add(broad.sub(0.5).mul(0.35))))));
+            // Green takes every ledge it can hold on to; bare rock is for the steepest faces and the foot of a cliff.
+            const bare = smoothstep(0.62, 0.44, flat.add(broad.sub(0.5).mul(0.35))).max(smoothstep(0.80, 0.66, flat).mul(growth.oneMinus()));
+            out.assign(mix(out, stone, bare.mul(smoothstep(0.3, 1.2, h))));
             // Sunlight focused by the ripples above.
             const t = time;
             const drift = vec2(sin(t.mul(0.4)).mul(0.03), t.mul(0.018));
             const one = texture(maps.caustics, p.xz.mul(1 / 6.5).add(drift)).r, two = texture(maps.caustics, p.zx.mul(1 / 5.1).sub(drift)).r;
             const net = max(one.mul(two).mul(2.6), one.min(two).mul(1.1));
             const lit = smoothstep(0.0, -0.6, h).mul(smoothstep(-7.5, -1.5, h));
-            out.addAssign(vec3(0.95, 1.0, 0.86).mul(net).mul(lit).mul(0.55));
+            out.addAssign(vec3(0.95, 1.0, 0.86).mul(net).mul(lit).mul(0.95));
             return out;
         })();
         this.mesh = new THREE.Mesh(geometry, material);

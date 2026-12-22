@@ -52,7 +52,7 @@ for (const name of names.split(",")) {
     page.on("response", r => { if (r.status() >= 400) console.log(name, r.status(), r.url()); });
     await dress(page, shot);
     await page.addInitScript(tweak => { window.tweak = tweak; }, JSON.parse(process.env.TWEAK ?? "{}"));
-    await page.goto(base + "/play/zest-coast/");
+    page.setDefaultTimeout(120000); await page.goto(base + "/play/zest-coast/");
     await page.waitForFunction(() => window.game || window.failed, null, { timeout: 60000 });
     const failed = await page.evaluate(() => window.failed);
     if (failed) { console.log(name, "failed to start:", failed); await page.close(); continue; }

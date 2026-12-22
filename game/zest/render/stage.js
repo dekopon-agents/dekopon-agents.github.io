@@ -77,7 +77,7 @@ export class Stage {
             shade.radius.value = 0.32;
             main.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
         }
-        if (quality.bloom) color = color.add(bloom(color, 0.16, 0.55, 0.92));
+        if (quality.bloom) color = color.add(this.bloom = bloom(color, 0.16, 0.55, 0.92));
         this.pipeline = new THREE.RenderPipeline(this.renderer);
         this.pipeline.outputColorTransform = false;
         this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));
