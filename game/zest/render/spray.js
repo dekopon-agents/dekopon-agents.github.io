@@ -179,8 +179,8 @@ export class Spray {
     /** A ribbon of drops and torn foam that keeps up with whoever drew it. */
     trail(x, y, z, vx, vy, vz) {
         const r = () => Math.random() * 2 - 1;
-        this.painted.add({ x, y, z, vx: vx + r() * 0.3, vy: vy + r() * 0.3, vz: vz + r() * 0.3, cx: vx, cz: vz, size: 0.06 + Math.random() * 0.05, grow: 0.20, life: 0.40 + Math.random() * 0.2, drag: 0.1, fall: 0.8, kind: pick(Math.random() < 0.6 ? CLUMP : SCATTER), spin: Math.random() * 6.3 });
-        for (let i = 0; i < 5; i++) this.drops.add({ x: x + r() * 0.08, y: y + r() * 0.08, z: z + r() * 0.08, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
+        this.painted.add({ x, y, z, vx: vx + r() * 0.3, vy: vy + r() * 0.3, vz: vz + r() * 0.3, cx: vx, cz: vz, size: 0.05 + Math.random() * 0.09, grow: 0.20, life: 0.40 + Math.random() * 0.2, drag: 0.1, fall: 0.8, kind: pick(Math.random() < 0.3 ? CLUMP : SCATTER), spin: Math.random() * 6.3 });
+        for (let i = 0; i < 9; i++) this.drops.add({ x: x + r() * 0.10, y: y + r() * 0.10, z: z + r() * 0.10, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
     }
 
     /** One upright crown, for landings and the breaker's foot. */

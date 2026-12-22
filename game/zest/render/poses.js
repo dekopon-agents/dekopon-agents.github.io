@@ -153,7 +153,7 @@ export async function keyArt(game, tweak = {}) {
 export const leap = (game, tweak = {}) => keyArt(game, {
     sky: { ...DAY, toward: -38, up: 44 }, sea: WATERS.bright, froth: 0, ring: 1.12, coat: 0.5,
     place: [0.22, 1.30, 0.2], turn: [-0.42, -0.72, -0.36], ride: { crouch: 0, lean: -0.3, look: 0.25, nod: 0.02, emote: "wave", ease: 1 },
-    roller: { x: 7.5, z: -10, toward: 250, height: 3.0, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.2, 0.34], eye: [0, 0.8, 4.6], tilt: 0.14, fov: 45, ...tweak
+    roller: { x: 5.7, z: -6.5, toward: 262, height: 3.2, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.2, 0.34], eye: [0, 0.8, 4.6], tilt: 0.14, fov: 45, ...tweak
 });
 
 /** A course from its postcard spot, nobody riding: { eye, at, fov, roller, props, friends } in the course file. */
