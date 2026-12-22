@@ -20,7 +20,7 @@ out.mkdir(parents=True, exist_ok=True)
 def undressed(laughing=False):
     deke.body_parts()
     deke.leaf_parts()
-    deke.face_parts()
+    deke.face_parts(deke.SOCKET)
     deke.laugh() if laughing else deke.smile()
 
 

@@ -426,8 +426,8 @@ def temples(path, tall, thin, mat, faces=5):
 
 
 def sunglasses():
-    """Tapered wayfarers with an evening on the beach in the lenses."""
-    front = lambda p: -0.374 + 0.78 * p[..., 0] ** 2 + 0.05 * (p[..., 2] - 1.115)
+    """Tapered wayfarers, worn close: nearly black, with a glint and an evening on the beach far down in the lenses."""
+    front = lambda p: -0.363 + 0.95 * p[..., 0] ** 2 + 0.05 * (p[..., 2] - 1.115)
     rim = Outline([(0.000, 1.182), (0.035, 1.184), (0.072, 1.197), (0.120, 1.209), (0.180, 1.214), (0.240, 1.209), (0.290, 1.198), (0.312, 1.192),
                    (0.317, 1.180), (0.314, 1.158), (0.304, 1.146), (0.294, 1.128), (0.284, 1.090), (0.262, 1.050), (0.226, 1.026), (0.170, 1.018), (0.112, 1.026),
                    (0.074, 1.050), (0.054, 1.086), (0.040, 1.124), (0.022, 1.144), (0.000, 1.149),
@@ -438,21 +438,33 @@ def sunglasses():
 
     def frame_field(p):
         u, w = np.abs(p[..., 0]), p[..., 2]
-        return -smin(-solid(p), hole(u, w), 0.008)
-    plastic = material("gloss:frame", "#1b1512", rough=0.26, coat=0.7)
-    pieces = [(sculpt("frame", frame_field, ((-0.345, -0.405, 1.00), (0.345, -0.24, 1.23)), 0.0028, plastic), 3300, ["head"])]
-    pieces += temples([(0.306, -0.305, 1.176), (0.326, -0.200, 1.173), (0.364, -0.070, 1.160), (0.370, 0.030, 1.134)], 0.0150, 0.0075, plastic)
-    view = material("lens:lens", "#ffffff", painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215)), rough=0.05, coat=1.0)
+        # From below or across the nose his eyes would show behind the rim, so it runs back to the peel there.
+        wall = np.stack([np.abs(hole(u, w) - 0.0125) - 0.0055, front(p) - p[..., 1], -HEAD(p) - 0.006, u - 0.215, w - 1.150]).max(0)
+        return smin(-smin(-solid(p), hole(u, w), 0.008), wall, 0.003)
+    plastic = material("gloss:frame", "#130f0d", rough=0.26, coat=0.7)
+    pieces = [(sculpt("frame", frame_field, ((-0.345, -0.405, 1.00), (0.345, -0.22, 1.23)), 0.0028, plastic), 3500, ["head"])]
+    pieces += temples([(0.306, -0.276, 1.176), (0.330, -0.185, 1.173), (0.366, -0.065, 1.160), (0.371, 0.030, 1.134)], 0.0150, 0.0075, plastic)
+
+    def dusk(n):
+        """The painting, dimmed, under a slanted pane of sky in the same corner of each lens."""
+        far = multiply(n, painted("sunset.webp", (-0.285, 0.285), (1.005, 1.215))(n), (*grey(0.12), 1))
+        x, _, z = n("ShaderNodeSeparateXYZ", {0: n("ShaderNodeTexCoord").outputs["Object"]}).outputs
+        across = n.math("SUBTRACT", x, n.math("MULTIPLY", n.math("SIGN", x), 0.164))
+        slant = n.math("SUBTRACT", across, n.math("MULTIPLY", n.math("SUBTRACT", z, 1.115), 0.55))
+        pane = n.ramp(n.math("ADD", n.math("MULTIPLY", slant, 5.0), 0.5), (0.020, grey(0.0)), (0.030, grey(1.0)), (0.19, grey(0.7)), (0.20, grey(0.0)), (0.235, grey(0.0)), (0.243, grey(0.4)), (0.275, grey(0.4)), (0.283, grey(0.0)))
+        fall = n.ramp(n.math("DIVIDE", n.math("SUBTRACT", z, 1.04), 0.15), (0.40, grey(0.0)), (0.95, grey(0.80)))
+        return n("ShaderNodeMix", {6: far, 7: multiply(n, pane, fall), 0: 1.0}, data_type="RGBA", blend_type="SCREEN").outputs[2]
+    view = material("lens:lens", "#ffffff", dusk, rough=0.05, coat=1.0)
 
     def lens(p):
         inside = hole(np.abs(p[..., 0]), p[..., 2])
         return np.maximum(inside - 0.002, np.abs(p[..., 1] - front(p) - 0.001 + 0.12 * np.clip(-inside, 0, 0.055)) - 0.004)
-    pieces.append((sculpt("lens", lens, ((-0.29, -0.41, 1.02), (0.29, -0.29, 1.21)), 0.0032, view), 800, ["head"]))
-    brass = material("metal:rivet", "#f0b23a", rough=0.25, metal=1.0)
+    pieces.append((sculpt("lens", lens, ((-0.29, -0.40, 1.02), (0.29, -0.26, 1.21)), 0.0032, view), 800, ["head"]))
+    brass = material("metal:rivet", "#e6d3a8", rough=0.25, metal=1.0)
     for sign in (1, -1):
         x, z = sign * 0.287, 1.177
-        y = -0.374 + 0.78 * x * x - 0.0135
-        pieces.append((sculpt("rivet", ellipsoid((x, y, z), (0.0092, 0.0048, 0.0092)), ((x - 0.012, y - 0.007, z - 0.012), (x + 0.012, y + 0.007, z + 0.012)), 0.0011, brass), 70, ["head"]))
+        y = float(front(vec(x, 0, z))) - 0.0135
+        pieces.append((sculpt("rivet", ellipsoid((x, y, z), (0.0080, 0.0042, 0.0055)), ((x - 0.012, y - 0.007, z - 0.012), (x + 0.012, y + 0.007, z + 0.012)), 0.0011, brass), 70, ["head"]))
     return pieces
 
 
