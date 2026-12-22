@@ -38,8 +38,8 @@ def smooth(x, a, b):
 
 
 def settled(p):
-    """Where the game ends up drawing a point of his arms or clothes: drape() in render/materials.js
-    slopes his shoulders as it loads them. The two must agree."""
+    """The slope his arms and sleeves are modelled under, so they stay together. drape() in
+    render/materials.js applies half the drop when it loads them, which is what the game shows."""
     q = np.array(p, dtype=np.float32)
     x, z = np.abs(q[..., 0]), q[..., 2].copy()
     q[..., 2] = z - 0.048 * smooth(x, 0.11, 0.25) * smooth(z, 0.50, 0.70) * (1 - smooth(x, 0.37, 0.45))
@@ -54,6 +54,13 @@ def unsettled(p):
     for _ in range(60):
         q += (p - settled(q)) * 0.6
     return q
+
+
+def unsettle(obj):
+    p = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
+    obj.data.vertices.foreach_get("co", p)
+    obj.data.vertices.foreach_set("co", unsettled(p.reshape(-1, 3)).ravel())
+    obj.data.update()
 
 
 # Knobs round the crown: angle in degrees (270 faces forward) and size.
@@ -450,7 +457,7 @@ def shorts_hem(p):
     return 0.257 + 0.058 * np.clip(1 - np.abs(p[..., 1]) / 0.060, 0, 1) ** 2.0 * outside
 
 
-def shorts():
+def shorts_solid():
     outside = CubicLine([0.18, 0.27, 0.32, 0.37, 0.42, 0.45, 0.50], [0.259, 0.259, 0.257, 0.249, 0.231, 0.203, 0.190])
     inside = CubicLine([0.18, 0.27, 0.32, 0.36, 0.50], [0.036, 0.027, 0.012, -0.020, -0.060])
 
@@ -461,7 +468,11 @@ def shorts():
         d = ((np.abs(x - (out + back) / 2) / wide) ** 2.2 + (np.abs(y) / deep) ** 2.2) ** (1 / 2.2) - 1
         return d * np.minimum(wide, deep) * 0.9
     waist = ellipsoid((0, 0, 0.440), (0.194, 0.160, 0.110))
-    solid = union(leg, waist, k=0.040)
+    return union(leg, waist, k=0.040)
+
+
+def shorts():
+    solid = shorts_solid()
     folds = lambda p: solid(p) - 0.0028 * noise(p * vec(9, 9, 5) + 9) - 0.0015 * np.sin(np.arctan2(p[..., 1], np.abs(p[..., 0]) - 0.14) * 6) * np.clip((0.38 - p[..., 2]) * 8, 0, 1)
     half = 0.0070
     body = cut(shell(folds, half), lambda p: -np.maximum(shorts_hem(p) - p[..., 2], p[..., 2] - 0.478), k=0.005)
@@ -655,10 +666,7 @@ def dress(name, pieces, size=512, limit=None, view=(24, 14), as_seen=False):
     armature = rig("deke", BONES)
     for low, (_, _, bones) in zip(lows, pieces):
         if as_seen:
-            p = np.empty(len(low.data.vertices) * 3, dtype=np.float32)
-            low.data.vertices.foreach_get("co", p)
-            low.data.vertices.foreach_set("co", unsettled(p.reshape(-1, 3)).ravel())
-            low.data.update()
+            unsettle(low)
         skin(low, armature, BONES, bones, limit=limit)
     export(f"wear/{name}", [armature, join(name, lows)])
 

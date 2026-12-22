@@ -813,8 +813,12 @@ UNDER = [(x, z - 0.034) for x, z in UP]
 MOUTHS = {"smile": (1.5, 0, 0), "laugh": (-1.5, 0, 0), "oh": (3.0, 0, 0)}
 
 
-def follow(bones, limit=None):
-    return lambda obj, armature: skin(obj, armature, deke.BONES, bones, limit=limit)
+def follow(bones, limit=None, as_seen=False):
+    def hold(obj, armature):
+        if as_seen:
+            deke.unsettle(obj)
+        skin(obj, armature, deke.BONES, bones, limit=limit)
+    return hold
 
 
 def sway(root):
@@ -859,7 +863,7 @@ def skin_pieces(color, sleeves=True):
     return pieces
 
 
-def garment(cloth, cords, solid, bounds, budget, color, trim, bones, layer, limit=None):
+def garment(cloth, cords, solid, bounds, budget, color, trim, bones, layer, limit=None, as_seen=False):
     """A garment baked onto a closed light mesh; the plug gives its open ends something dark to show."""
     inside = color(np.zeros((1, 3)))[0] if callable(color) else np.array(srgb(color))
     paint(cloth, color, 0.62, "cloth", weave(), "cloth")
@@ -869,43 +873,27 @@ def garment(cloth, cords, solid, bounds, budget, color, trim, bones, layer, limi
     source = sculpt("solid", solid, bounds, 0.006)
     low = reduce(source, budget)
     bpy.data.objects.remove(source)
-    return ("body", join("garment", [cloth, *cords, plug]), low, layer, (0, 0, 0), follow(bones, limit))
+    return ("body", join("garment", [cloth, *cords, plug]), low, layer, (0, 0, 0), follow(bones, limit, as_seen))
 
 
 def jersey(color, trim):
-    sleeve = mirror(tube([(0.10, 0, 0.735), (0.235, 0, 0.700), (0.350, 0, 0.590)], [0.1135, 0.1105, 0.1025], k=0.03))
-    ends = lambda p: np.minimum(mirror(plane((0.312, 0, 0.627), (0.72, 0, -0.70)))(p), np.abs(p[..., 0]) - 0.250)
-    solid = both(union(deke.torso_field(0.0145), sleeve, k=0.055), plane((0, 0, 0.8165), (0, 0.05, 1)), plane((0, 0, 0.449), (0, 0, -1)), ends)
-    return garment(*deke.rash_guard(), solid, ((-0.45, -0.24, 0.43), (0.45, 0.24, 0.84)), 1900, color, trim, TORSO, "close", deke.sleeve_limit)
+    sleeves = mirror(plane(deke.CUFF, deke.CUFF_WAY))
+    solid = both(grow(deke.shirt_solid(), 0.0135), plane((0, 0, 0.8165), (0, 0.05, 1)), plane((0, 0, 0.446), (0, 0, -1)), lambda p: np.minimum(sleeves(p), np.abs(p[..., 0]) - 0.225))
+    return garment(*deke.rash_guard(), solid, ((-0.45, -0.24, 0.43), (0.45, 0.24, 0.84)), 1900, color, trim, TORSO, "close", deke.sleeve_limit, as_seen=True)
 
 
 def shorts(color, trim):
-    leg = mirror(tube([(0.095, 0, 0.44), (0.132, -0.002, 0.33), (0.146, -0.004, 0.24)], [0.120, 0.136, 0.144], k=0.03))
-    solid = union(leg, ellipsoid((0, 0, 0.445), (0.214, 0.176, 0.118)), k=0.05)
-    hem = lambda p: 0.262 + 0.030 * np.exp(-((np.abs(p[..., 0]) - 0.285) / 0.045) ** 2) - p[..., 2]
-    solid = both(solid, grow(hem, 0.007), plane((0, 0, 0.478), (0, 0, 1)))
+    solid = both(grow(deke.shorts_solid(), 0.0140), lambda p: deke.shorts_hem(p) - 0.005 - p[..., 2], plane((0, 0, 0.478), (0, 0, 1)))
     return garment(*deke.shorts(), solid, ((-0.32, -0.22, 0.22), (0.32, 0.22, 0.50)), 1300, color, trim, SHORTS, "limbs")
-
-
-def plain_shoe(s):
-    """Deke's shoe without its opening and treads."""
-    x, y = s * 0.180, -0.045
-    upper = union(ellipsoid((x, y - 0.070, 0.072), (0.102, 0.128, 0.076)), ellipsoid((x, y + 0.055, 0.092), (0.086, 0.100, 0.084)), k=0.06)
-    upper = both(upper, plane((0, 0, 0.128), (0, 0.35, 1)), k=0.02)
-    sole = union(cylinder((x, y - 0.080, 0.022), 0.104, 0.022, 0.012), cylinder((x, y + 0.065, 0.022), 0.088, 0.022, 0.012), box((x, y, 0.022), (0.090, 0.075, 0.022), 0.012), k=0.05)
-    source = sculpt("shoe.source", turned(union(upper, sole), (x, 0, 0), (0, 0, s * 14)), ((x - 0.16, -0.24, -0.01), (x + 0.16, 0.15, 0.20)), 0.005)
-    low = reduce(source, 820)
-    bpy.data.objects.remove(source)
-    return low
 
 
 def shoes(color, sole):
     pieces = []
     for side in "LR":
         upper, rubber, toe = deke.shoe(side)
-        low = plain_shoe(1 if side == "L" else -1)
-        high = join("shoe", [paint(upper, color, 0.60, "cloth", weave(700, 0.0007), "cloth"), paint(rubber, sole, 0.55, "cloth", None, "cloth"), paint(toe, sole, 0.55, "cloth", None, "cloth")])
-        pieces.append(("body", high, low, "close", (0, 0, 0), follow([f"foot{side}"])))
+        upper = join("upper", [paint(upper, color, 0.60, "cloth", deke.mesh_bump, "cloth"), paint(toe, sole, 0.55, "cloth", None, "cloth")])
+        for high, budget, layer in ((upper, 640, "close"), (paint(rubber, sole, 0.55, "cloth", None, "cloth"), 300, "under")):
+            pieces.append(("body", high, budget, layer, (0, 0, 0), follow([f"foot{side}"])))
     return pieces
 
 
