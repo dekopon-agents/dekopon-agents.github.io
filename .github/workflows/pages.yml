@@ -58,6 +58,10 @@ jobs:
         if: steps.pin.outputs.changed == 'true'
         run: npm run check:release -- --remote
 
+      - name: Install Chromium for the arcade tests
+        if: steps.pin.outputs.changed == 'true'
+        run: npx playwright install --with-deps chromium
+
       - name: Compile and validate site
         if: steps.pin.outputs.changed == 'true'
         run: npm test
@@ -102,6 +106,9 @@ jobs:
 
       - name: Audit build dependencies
         run: npm audit --audit-level=high
+
+      - name: Install Chromium for the arcade tests
+        run: npx playwright install --with-deps chromium
 
       - name: Compile and validate site
         run: npm test

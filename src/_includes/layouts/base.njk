@@ -90,6 +90,15 @@
     </div>
     <div class="shell footer-bottom">
       <p>{{ site.copyright }}</p>
+      {% if page.url == "/" %}
+      <a class="play-link" href="/play/">
+        <span>
+          <img src="/assets/deke.svg" width="22" height="22" alt="">
+          Play
+          <img src="/assets/deke.svg" width="22" height="22" alt="">
+        </span>
+      </a>
+      {% endif %}
       <p class="footer-note">{{ site.footerNote }}</p>
     </div>
   </footer>

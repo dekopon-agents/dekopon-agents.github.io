@@ -4725,3 +4725,35 @@ pre {
     padding: 78px 0;
   }
 }
+
+.site-footer .play-link {
+  display: inline-block;
+  text-decoration: none;
+}
+.play-link span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border: 2px solid #ffd66b;
+  border-radius: 32px;
+  background: #fff3cd;
+  color: #0a2540;
+  font-size: 15px;
+  font-weight: 800;
+}
+.play-link:is(:hover, :focus-visible) span {
+  background: linear-gradient(100deg, #ff9672, #ffd66b, #74e9bd, #78eaff, #c6adff, #ff99ce, #ff9672) 0 0 / 200%;
+  box-shadow: 0 4px 22px #00d4ff55;
+  animation: play-rainbow 2s linear infinite, play-float 1.4s ease-in-out infinite alternate;
+}
+.play-link:is(:hover, :focus-visible) img {
+  animation: play-float .55s ease-in-out infinite alternate;
+}
+.play-link img:last-child { animation-delay: -.55s; }
+@keyframes play-rainbow { to { background-position: 200% 0; } }
+@keyframes play-float { to { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .play-link:is(:hover, :focus-visible) span, .play-link:is(:hover, :focus-visible) img { animation: none; }
+}

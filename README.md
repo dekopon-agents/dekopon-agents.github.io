@@ -4,7 +4,7 @@ The static public site for [Dekopon](https://github.com/dekopon-agents/dekopon),
 
 ## Stack
 
-The site is compiled with [Eleventy](https://www.11ty.dev/) and Nunjucks. It ships plain HTML, CSS, JavaScript, SVG, and PNG assets. There is no client-side framework or hosted runtime.
+The site is compiled with [Eleventy](https://www.11ty.dev/) and Nunjucks. The optional arcade game loads Phaser locally after the visitor presses Play.
 
 ## Site structure
 
@@ -30,6 +30,7 @@ The homepage is deliberately short. Detailed explanations live in independent st
 | Shared visual design | `src/assets/styles.css` |
 | Article visual design | `src/assets/field-guide.css` and `src/assets/provider-guide.css` |
 | Release, diagram, and multipage additions | `src/assets/release.css` |
+| Play Nice | `src/play.njk`, `game/` and `scripts/build-game.mjs` |
 | Browser interaction | `src/assets/site.js` |
 
 Public concept pages must stand on their own. Repository Markdown is supplemental: each guide ends with **Read the latest in the Dekopon docs** for exact evolving fields and implementation limits, rather than sending a reader away to understand the core idea.
@@ -47,7 +48,7 @@ npm ci
 npm run serve
 ```
 
-Run the same checks used in CI with:
+Install Playwright Chromium once with `npx playwright install chromium`. The browser tests use Python 3’s static file server on loopback. Run the same checks used in CI with:
 
 ```console
 npm test
@@ -74,6 +75,12 @@ The site also serves `/.well-known/wasm-pkg/registry.json`, allowing `wkg` to ma
 The surfing Dekopon mascot is stored as a transparent 1024 px WebP plus 64, 128, 256, and 512 px derivatives. Header and footer markup use responsive sources. `social-card.svg` is the editable sharing image and `social-card.png` is its flattened 1200×630 counterpart used by page metadata.
 
 After changing the SVG, render it through a browser at exactly 1200×630 and replace `social-card.png`. The SVG references the mascot as a sibling asset, so generic image converters that do not resolve external SVG images produce a broken card.
+
+## Play Nice
+
+The game build bundles JavaScript with esbuild and copies the art, CSS, Press Start 2P font and dependency licenses to `_site/assets/game/`. The development server watches the game sources. Refresh the page after a game rebuild. For a focused check run `npm run build && npm run test:game`.
+
+Deke and the footer portraits adapt this site's surfing mascot under the MIT license. The title art, level backgrounds and office sprites were generated for the game. The four office scenes and tournament props adapt illustrations supplied by the site owner. Phaser uses the MIT license and Press Start 2P uses the SIL Open Font License.
 
 ## Deployment
 

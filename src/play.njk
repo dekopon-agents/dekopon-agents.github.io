@@ -1,0 +1,80 @@
+---
+permalink: play/index.html
+eleventyExcludeFromCollections: true
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b23">
+  <title>DEKOPON: PLAY NICE</title>
+  <link rel="icon" href="/assets/deke.svg">
+  <link rel="stylesheet" href="/assets/game/play.css">
+</head>
+<body>
+  <header>
+    <a href="/"><img src="/assets/deke.svg" width="28" height="28" alt=""> Dekopon</a>
+    <a class="docs" href="{{ site.releaseNotes }}">Docs {{ release.tag }}</a>
+    <button id="mute" type="button" aria-pressed="false">Mute</button>
+    <button id="pause" type="button" hidden>Pause</button>
+  </header>
+  <main>
+    <div id="screen">
+      <div id="title">
+        <h1>Dekopon<span>Play Nice</span></h1>
+        <p>Agents forced to play nice.<br>Players forced to use least privilege.</p>
+        <button type="button" id="start">Play</button>
+        <noscript>Enable JavaScript to play.</noscript>
+      </div>
+      <div id="field" tabindex="0" role="group" aria-label="Play Nice game" aria-describedby="keys" hidden></div>
+      <div id="hud" hidden>
+        <b id="stage"></b><span id="progress"></span><span id="radius"></span>
+      </div>
+      <div id="panel" hidden></div>
+    </div>
+    <div id="hint" role="status"></div>
+    <div id="pad" hidden>
+      {% for key in ["Left","Right","Dash","Jump","Use"] %}
+      <button type="button" data-key="{{ key }}" aria-label="{{ key }}">{{ "◀" if key == "Left" else ("▶" if key == "Right" else key) }}</button>
+      {% endfor %}
+    </div>
+  </main>
+  <footer id="keys">
+    <span><kbd>← →</kbd> Move</span><span><kbd>Space</kbd> Jump</span>
+    <span><kbd>Shift</kbd> Dash</span><span><kbd>Enter</kbd> Use</span><span><kbd>Esc</kbd> Pause</span>
+  </footer>
+  <script type="module">
+    const play = document.querySelector("#start");
+    const mute = document.querySelector("#mute");
+    function preference() {
+      try { return localStorage.getItem("deke.mute") === "true"; } catch { return false; }
+    }
+    function sound(off) {
+      mute.textContent = off ? "Unmute" : "Mute";
+      mute.setAttribute("aria-pressed", String(off));
+    }
+    sound(preference());
+    mute.onclick = () => {
+      const off = mute.getAttribute("aria-pressed") !== "true";
+      sound(off);
+      try { localStorage.setItem("deke.mute", String(off)); } catch {}
+    };
+    play.onclick = async () => {
+      play.disabled = true;
+      play.textContent = "Loading…";
+      let audio;
+      try { audio = new AudioContext(); audio.resume().catch(() => {}); } catch {}
+      try {
+        const { start } = await import("/assets/game/play.js");
+        start(audio);
+      } catch {
+        audio?.close();
+        play.textContent = "Retry";
+        play.disabled = false;
+        document.querySelector("#hint").textContent = "Couldn’t load the game. Check your connection.";
+      }
+    };
+  </script>
+</body>
+</html>

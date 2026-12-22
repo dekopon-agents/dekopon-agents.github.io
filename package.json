@@ -6,16 +6,22 @@
   "description": "The static landing page for Dekopon",
   "scripts": {
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && eleventy",
-    "serve": "eleventy --serve",
+    "build": "npm run clean && eleventy && npm run build:game",
+    "serve": "node scripts/build-game.mjs --watch",
     "check:release": "node scripts/check-release.mjs",
     "check": "npm run check:release && npm run build && node --check src/assets/site.js && html-validate '_site/**/*.html' && node scripts/check-site.mjs && node scripts/check-voice.mjs",
-    "test": "npm run test:toolchain && npm run check",
-    "test:toolchain": "node --test scripts/tests/*.test.mjs"
+    "test": "npm run test:toolchain && npm run check && npm run test:game",
+    "test:toolchain": "node --test scripts/tests/*.test.mjs",
+    "build:game": "node scripts/build-game.mjs",
+    "test:game": "playwright test --config=game/playwright.config.js"
   },
   "devDependencies": {
     "@11ty/eleventy": "4.0.0-alpha.10",
-    "html-validate": "11.5.6"
+    "@fontsource/press-start-2p": "5.3.1",
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2",
+    "html-validate": "11.5.6",
+    "phaser": "4.3.0"
   },
   "engines": {
     "node": ">=24.8"
