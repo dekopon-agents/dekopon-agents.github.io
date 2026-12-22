@@ -125,17 +125,18 @@ export class RacerView {
         // The sand that came up with him takes a while to rinse off.
         if (this === first) deke.cake(this.sat ? 1 : Math.max(0, (deke.caked ?? 0) - dt * 0.4));
         const { x, z } = first.root.position;
-        this.recede(Math.hypot(at.x - x, at.z - z) > 28);
+        const away = Math.hypot(at.x - x, at.z - z);
+        this.recede(away > 22 ? 2 : away > 9 ? 1 : 0);
     }
 
-    /** From far off, one draw each: no shadow, no contact shading. */
+    /** Contact shading goes first with distance, then the shadow: each is another draw of everything. */
     recede(off) {
         if (off === this.off) return;
         this.off = off;
         this.root.traverse(o => {
             if (!o.isMesh) return;
             o.layers.set(off ? FAR : 0);
-            o.castShadow = !off && !o.material.transparent;
+            o.castShadow = off < 2 && !o.material.transparent;
         });
     }
 

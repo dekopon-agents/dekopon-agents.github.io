@@ -141,6 +141,7 @@ export class View {
             scene.backgroundNode = vec4(texture(this.plate, vec2(screenUV.x, screenUV.y.oneMinus()).sub(vec2(0.5, 0.5)).mul(this.shape).add(0.5)).rgb, 1);
             await this.props.load("garage");
             this.table = this.props.has("turntable") ? this.props.single("turntable") : new THREE.Group();
+            this.table.scale.set(0.84, 1, 0.84);
             this.set(STUDIO_WARM);
             scene.add(this.table);
         } else {
@@ -174,8 +175,8 @@ export class View {
         this.table.rotation.y = yaw;
         const plate = 1536 / 1024, ratio = camera.aspect / plate;
         this.shape.value.set(Math.min(1, ratio), Math.min(1, 1 / ratio));
-        this.chase.orbit({ x: 0, y: 0, z: 0 }, { yaw: 0, up: 0.085, back: (4.7 + this.slide * 0.9) / zoom, high, fov: 30, side: 0 });
-        const { width, height } = this.stage.renderer.getSize(new THREE.Vector2()), shift = wide ? 0.075 : 0, drop = wide ? 0.105 : 0.12;
+        this.chase.orbit({ x: 0, y: 0, z: 0 }, { yaw: 0, up: 0.05, back: ((wide ? 5.1 : 5.6) + this.slide * 0.9) / zoom, high, fov: 30, side: 0 });
+        const { width, height } = this.stage.renderer.getSize(new THREE.Vector2()), shift = wide ? 0.075 : 0, drop = wide ? 0.152 : 0.165;
         camera.setViewOffset(width, height, width * shift, height * drop, width, height);
         this.sky.follow(model.root.position, camera);
     }

@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { atan, attribute, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, length, mix, positionGeometry, pow, saturate, sin, smoothstep, sqrt, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
+import { abs, atan, attribute, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, length, mix, positionGeometry, pow, saturate, sin, smoothstep, sqrt, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 
 /** A pool of camera-facing quads moved on the CPU. */
 class Pool {
@@ -63,7 +63,7 @@ const billboard = (place, corner) => cameraProjectionMatrix.mul(cameraViewMatrix
 const turned = (c, a) => vec2(c.x.mul(cos(a)).sub(c.y.mul(sin(a))), c.x.mul(sin(a)).add(c.y.mul(cos(a))));
 
 // Cells of the painted sheet.
-const CROWN = [0, 1], FAN = [2, 3], CLUMP = [4, 5], SCATTER = [6, 7];
+const CROWN = [0, 1], FAN = [2, 3], CLUMP = [4, 5], SCATTER = [6];
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
 /** Glints for pickups and paper for parties. */
@@ -116,7 +116,8 @@ export class Spray {
             const kind = extra.y;
             // Fans point along their travel; the art leans 45 degrees up to the right.
             const heading = cameraViewMatrix.mul(vec4(push.xyz, 0)).xy;
-            const along = atan(heading.y, heading.x).sub(Math.PI / 4);
+            // A fan coming down again keeps pointing up, or it reads as icicles.
+            const along = atan(heading.y.max(abs(heading.x).mul(0.35)), heading.x).sub(Math.PI / 4);
             const fan = kind.greaterThan(1.5).and(kind.lessThan(3.5));
             const corner = positionGeometry.xy.add(fan.select(vec2(0.8), vec2(0)));
             const spread = turned(corner, fan.select(along, extra.z)).mul(place.w);

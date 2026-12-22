@@ -137,8 +137,10 @@ export class Water {
 
             // Painterly streaks, mid ripples and fine chop, calming with distance.
             const streaks = texture(maps.water, p.mul(1 / 24).add(vec2(t.mul(0.012), t.mul(0.007))));
-            const chop = texture(maps.water, p.yx.mul(1 / 8.5).add(vec2(t.mul(-0.021), t.mul(0.016))));
-            const fine = texture(maps.water, p.mul(1 / 2.7).add(vec2(t.mul(0.05), t.mul(-0.043))));
+            // Turned against each other and pushed about, so their repeats never line up into a grid.
+            const askew = vec2(p.x.mul(0.82).sub(p.y.mul(0.57)), p.x.mul(0.57).add(p.y.mul(0.82))).add(streaks.rg.sub(0.5).mul(2.4)).toVar();
+            const chop = texture(maps.water, askew.mul(1 / 8.5).add(vec2(t.mul(-0.021), t.mul(0.016))));
+            const fine = texture(maps.water, p.add(chop.rg.sub(0.5).mul(0.9)).mul(1 / 2.7).add(vec2(t.mul(0.05), t.mul(-0.043))));
             const bumps = streaks.rg.sub(0.5).mul(0.55).add(chop.gr.sub(0.5).mul(0.80)).add(fine.rg.sub(0.5).mul(0.55).mul(far.oneMinus()));
             // Within a few boat lengths the surface breaks into small facets, long across the view.
             const close = smoothstep(60, 5, distance).mul(this.chop).toVar();
@@ -212,9 +214,10 @@ export class Water {
             // Sun: a glowing path, plus hard little sparkles on both the sun and lamp sides.
             const toSun = saturate(dot(normalize(bounce), sunny));
             const toLamp = saturate(dot(normalize(bounce), lamp));
-            const spark = smoothstep(0.60, 0.80, fine.b.mul(0.55).add(chop.b.mul(0.45)));
+            const patches = smoothstep(0.30, 0.72, texture(maps.water, askew.mul(1 / 37).add(vec2(t.mul(0.004), t.mul(-0.006)))).b);
+            const spark = smoothstep(0.60, 0.80, fine.b.mul(0.55).add(chop.b.mul(0.45))).mul(patches.mul(0.85).add(0.15));
             color.addAssign(sky.uniforms.glow.mul(pow(toSun, 26).mul(0.07).add(pow(toSun, 110).mul(spark.mul(2.6).add(0.55)))).mul(sky.uniforms.disc).mul(smoothstep(0.0, 0.35, wall).mul(0.85).oneMinus()));
-            color.addAssign(vec3(1, 0.97, 0.90).mul(pow(toLamp, 60).mul(0.45).add(pow(toLamp, 7).mul(spark).mul(0.55).mul(far.oneMinus()))));
+            color.addAssign(vec3(1, 0.97, 0.90).mul(pow(toLamp, 60).mul(patches).mul(chop.b.mul(1.1)).mul(0.55).add(pow(toLamp, 7).mul(spark).mul(0.55).mul(far.oneMinus()))));
 
             // A low sun lays a road of light on the sea.
             const road = pow(saturate(dot(normalize(view.xz.negate()), normalize(sunny.xz))), 160).mul(smoothstep(0.35, 0.12, sunny.y)).mul(sky.uniforms.disc);
