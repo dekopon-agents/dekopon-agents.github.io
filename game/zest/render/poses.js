@@ -35,6 +35,27 @@ export async function studio(game, { yaw = 0, craft = false, outfit = game.outfi
     for (let i = 0; i < 2; i++) view.update(1 / 60, {});
 }
 
+/** One prop on the props sheet's backdrop, scaled to fill the frame. */
+export async function exhibit(game, { name, kit, yaw = 0, up = 0.16, fill = 1.12, lift = 0 }) {
+    await studio(game, { backdrop: "#b9fbf7" });
+    game.posed.root.visible = false;
+    const { view } = game, { stage: { camera, scene } } = view;
+    await view.props.load([kit]);
+    const prop = view.props.single(name);
+    prop.rotation.y = yaw * Math.PI / 180;
+    prop.updateMatrixWorld(true);
+    const ball = new THREE.Box3().setFromObject(prop, true).getBoundingSphere(new THREE.Sphere());
+    prop.scale.setScalar(fill / ball.radius);
+    prop.position.copy(ball.center).multiplyScalar(-fill / ball.radius);
+    scene.add(prop);
+    camera.fov = 20;
+    camera.position.set(0, Math.sin(up) * 6.4 + lift, Math.cos(up) * 6.4);
+    camera.lookAt(0, lift, 0);
+    camera.updateProjectionMatrix();
+    view.sky.light.position.copy(view.sky.sunward).multiplyScalar(20);
+    for (let i = 0; i < 2; i++) view.stage.render();
+}
+
 /** The poster's shore: a sandy spit with his fans on it, wooded islands behind, buoys near and far. */
 export const POSTER = {
     id: "poster", sky: GOLDEN, water: "bright", route: [[-20, 90], [20, 90], [20, 110], [-20, 110]], buoys: [], waves: {},

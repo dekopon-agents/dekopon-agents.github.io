@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { CRAFT_SCALE, Deke } from "./deke.js";
-import { fuse, own, tint, tuck } from "./materials.js";
+import { drape, fuse, own, tint } from "./materials.js";
 import { FAR } from "./stage.js";
 import { DOWN } from "../sim/race.js";
 import { layers } from "../sim/wardrobe.js";
@@ -59,7 +59,7 @@ export class RacerView {
 
     apply(outfit, { body, craft, clothes }) {
         const { tints } = outfit;
-        if (!this.deke) this.seat(tuck(body));
+        if (!this.deke) this.seat(drape(body, 0.024));
         tint(this.deke.skin, tints.body);
         this.deke.sprout(layers(outfit).leaf);
         for (const slot of [...this.deke.worn.keys()]) if (!clothes.some(p => p.slot === slot)) this.deke.wear(slot, null);

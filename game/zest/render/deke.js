@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { fuse, own, reveal, tint } from "./materials.js";
+import { drape, fuse, own, reveal, tint } from "./materials.js";
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const a = v(), b = v(), c = v(), d = v(), e = v(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
@@ -48,7 +48,7 @@ export class Deke {
         this.worn.delete(slot);
         if (!gltf) return;
         const meshes = [];
-        fuse(gltf).scene.traverse(o => {
+        drape(gltf).scene.traverse(o => {
             if (!o.isSkinnedMesh) return;
             const mesh = o.clone();
             mesh.bind(new THREE.Skeleton(o.skeleton.bones.map(bone => this.bones[bone.name]), o.skeleton.boneInverses), o.bindMatrix);

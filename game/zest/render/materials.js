@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, dot, float, mix, normalMap, normalView, pmremTexture, positionLocal, positionViewDirection, pow, saturate, texture, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, dot, float, max, mix, normalMap, normalView, pmremTexture, positionLocal, positionViewDirection, pow, saturate, texture, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 
 // Blender names every material "kind:role@atlas". Kind picks the shading here; role is what the
 // customizer tints. A whole model shares one atlas, so its materials become rows of a table that
@@ -55,12 +55,15 @@ export function build(parts, maps) {
     m.metalnessNode = skin.y.mul(surface.b);
     if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)));
     if (maps.shade) m.aoNode = mix(float(1), texture(maps.shade).r, mapped);
-    m.envNode = warmLight.mul(mix(vec3(1), vec3(1.12, 0.86, 0.72), more.z));
+    // Blue skylight turns yellow olive and orange mustard, so the warmer the paint, the less it takes on the sky's hue.
+    const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
+    m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.30, 1.02, 0.64)), warm);
     const lit = table.lit.element(at);
     let glow = lit.rgb.mul(more.x).add(base.mul(more.y));
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
         m.clearcoatNode = skin.z;
+        if (m.normalNode) m.clearcoatNormalNode = m.normalNode;
         m.clearcoatRoughnessNode = skin.w;
         m.specularIntensityNode = more.w;
     }
@@ -79,7 +82,8 @@ export function build(parts, maps) {
 
 const describe = source => {
     const [kind, role = kind] = source.name.split("@")[0].split(":");
-    return { kind, role, color: source.color.clone(), first: source.color.clone(), rough: source.roughness, metal: source.metalness, textured: Boolean(source.map), shown: true, clear: source.transparent, opacity: source.opacity };
+    // "peel.limb" is peel with a finer grain: same tint.
+    return { kind, role: role.split(".")[0], color: source.color.clone(), first: source.color.clone(), rough: source.roughness, metal: source.metalness, textured: Boolean(source.map), shown: true, clear: source.transparent, opacity: source.opacity };
 };
 const atlas = source => ({ map: source.map, normal: source.normalMap, rough: source.roughnessMap, shade: source.aoMap });
 
@@ -178,28 +182,49 @@ export function fuse(gltf) {
     return gltf;
 }
 
-/** Draw his trunk and shoulders in a touch, so no skin shows through a shirt when he bends. */
-export function tuck(gltf, by = 0.024) {
-    if (gltf.tucked) return gltf;
-    gltf.tucked = true;
-    const rest = new THREE.Matrix4(), back = new THREE.Matrix3(), p = new THREE.Vector3(), n = new THREE.Vector3();
+const ease = THREE.MathUtils.smoothstep;
+const TRUNK = new Set(["hips", "chest", "armL", "armR", "foreL", "foreR", "coatL", "coatR", "coatB"]);
+
+/** Slope his shoulders and slim his trunk: where a point at (x, y) in the rest pose ends up. */
+function slope(x, y, out) {
+    const far = Math.abs(x), in01 = ease(far, 0.05, 0.21) * ease(y, 0.42, 0.56) * (1 - ease(far, 0.36, 0.44));
+    out[0] = x - Math.sign(x) * 0.026 * in01;
+    out[1] = y - 0.048 * ease(far, 0.07, 0.24) * ease(y, 0.50, 0.70) * (1 - ease(far, 0.37, 0.45));
+    return out;
+}
+
+/** Reshape him, or something he wears, once. draw pulls skin in so none shows through a shirt when he bends. */
+export function drape(gltf, draw = 0) {
+    if (gltf.draped) return gltf;
+    gltf.draped = true;
+    const rest = new THREE.Matrix4(), into = new THREE.Matrix4(), p = new THREE.Vector3(), n = new THREE.Vector3(), E = 0.002;
+    const here = [0, 0], right = [0, 0], above = [0, 0];
     fuse(gltf).scene.updateMatrixWorld(true);
     gltf.scene.traverse(o => {
         if (!o.isSkinnedMesh) return;
         const { skeleton, geometry: { attributes: { position, normal, skinIndex, skinWeight } } } = o;
         rest.multiplyMatrices(skeleton.bones[0].matrixWorld, skeleton.boneInverses[0]);
-        back.setFromMatrix4(rest.clone().invert());
-        const trunk = skeleton.bones.map(bone => ["hips", "chest", "armL", "armR"].includes(bone.name));
+        into.copy(rest).invert();
+        const trunk = skeleton.bones.map(bone => TRUNK.has(bone.name));
         for (let i = 0; i < position.count; i++) {
             let share = 0;
             for (let k = 0; k < 4; k++) if (trunk[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);
+            if (share < 0.01) continue;
             p.fromBufferAttribute(position, i).applyMatrix4(rest);
-            const here = by * share * THREE.MathUtils.smoothstep(p.y, 0.44, 0.52) * (1 - THREE.MathUtils.smoothstep(Math.abs(p.x), 0.25, 0.33));
-            if (!here) continue;
-            n.fromBufferAttribute(normal, i).transformDirection(rest).multiplyScalar(-here).applyMatrix3(back);
-            position.setXYZ(i, position.getX(i) + n.x, position.getY(i) + n.y, position.getZ(i) + n.z);
+            n.fromBufferAttribute(normal, i).transformDirection(rest);
+            p.addScaledVector(n, -draw * share * ease(p.y, 0.44, 0.52) * (1 - ease(Math.abs(p.x), 0.25, 0.33)));
+            slope(p.x, p.y, here); slope(p.x + E, p.y, right); slope(p.x, p.y + E, above);
+            // Normals turn with the inverse transpose of the bend.
+            const a = (right[0] - here[0]) / E, c = (right[1] - here[1]) / E, b = (above[0] - here[0]) / E, d = (above[1] - here[1]) / E, det = a * d - b * c;
+            const nx = (d * n.x - c * n.y) / det, ny = (a * n.y - b * n.x) / det;
+            p.x += (here[0] - p.x) * share;
+            p.y += (here[1] - p.y) * share;
+            n.set(n.x + (nx - n.x) * share, n.y + (ny - n.y) * share, n.z).transformDirection(into);
+            p.applyMatrix4(into);
+            position.setXYZ(i, p.x, p.y, p.z);
+            normal.setXYZ(i, n.x, n.y, n.z);
         }
-        position.needsUpdate = true;
+        position.needsUpdate = normal.needsUpdate = true;
     });
     return gltf;
 }

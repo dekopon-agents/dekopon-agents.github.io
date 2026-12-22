@@ -4,7 +4,7 @@ import { Fn, attribute, cameraPosition, clamp, dot, float, max, mix, normalWorld
 
 export const DAY = {
     zenith: "#1a72dd", middle: "#4fa8f0", horizon: "#c4e8fb", glow: "#fff1c9", sun: "#fff1d2", sunPower: 3.5,
-    toward: 128, up: 40, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.84, ground: "#7fc0b8"
+    toward: 38, up: 40, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.84, ground: "#7fc0b8"
 };
 export const GOLDEN = {
     zenith: "#2277dc", middle: "#4aa0ee", horizon: "#d3dbe2", glow: "#ffce7a", sun: "#fff0cf", sunPower: 3.9,

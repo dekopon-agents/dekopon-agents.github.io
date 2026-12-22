@@ -42,8 +42,9 @@ def head_field():
     return warp(union(union(body, shoulders, k=0.16), union(*lower, k=0.012), crown, k=0.016), 0.0045, 7)
 
 
-def peel(tint="#ffae08"):
-    return material("peel:peel", tint, peel_color, rough=0.34, bump=pebbles(), coat=0.35)
+def peel(tint="#ffae08", part="", **skin):
+    """part names a second peel, with its own grain, that takes the same tint."""
+    return material("peel:peel" + part, tint, peel_color, rough=0.34, bump=pebbles(**skin), coat=0.35)
 
 
 def build_head():
@@ -104,7 +105,7 @@ def on_face(points, lift=0.0, field=None):
     return hits + normals * lift, normals
 
 
-EYE = (0.124, 1.118)
+EYE = (0.122, 1.112)
 
 
 def eye_image(size=256):
@@ -115,12 +116,12 @@ def eye_image(size=256):
     soft = lambda d, w=0.022: np.clip(0.5 - d / w, 0, 1)[..., None]
     color = np.ones((size, size, 3)) * (1.0, 0.982, 0.945)
     color = color * (1 - 0.16 * np.clip(np.hypot(x, y * 1.05) - 0.62, 0, 1)[..., None] * 2)
-    iris = np.hypot(x / 0.47, y / 0.66)
+    iris = np.hypot(x / 0.60, y / 0.70)
     brown = np.array([0.20, 0.075, 0.03]) * (0.55 + 0.9 * np.clip(-y * 0.8 + 0.25, 0, 1))[..., None]
     color = color * (1 - soft(iris - 1)) + brown * soft(iris - 1)
-    pupil = soft(np.hypot(x / 0.31, y / 0.46) - 1, 0.12)
+    pupil = soft(np.hypot(x / 0.42, y / 0.52) - 1, 0.12)
     color = color * (1 - pupil) + np.array([0.018, 0.010, 0.010]) * pupil
-    for cx, cy, r, a in ((-0.13, 0.30, 0.135, 1.0), (0.15, -0.30, 0.065, 0.55)):
+    for cx, cy, r, a in ((-0.20, 0.32, 0.15, 1.0), (0.20, -0.34, 0.07, 0.5)):
         dot = soft(np.hypot(x - cx, (y - cy) * 0.9) - r, 0.05) * a
         color = color * (1 - dot) + dot
     image = bpy.data.images.new("eye", size, size, alpha=False)
@@ -149,7 +150,7 @@ def face_parts():
             for s in range(spokes):
                 a = 2 * math.pi * s / spokes
                 x, y = math.sin(t * math.pi / 2) * math.cos(a), math.sin(t * math.pi / 2) * math.sin(a)
-                verts.append(center + basis @ np.array([x * 0.086, y * 0.078, math.cos(t * math.pi / 2) * 0.027 - 0.010]))
+                verts.append(center + basis @ np.array([x * 0.069, y * 0.079, math.cos(t * math.pi / 2) * 0.020 - 0.008]))
                 uvs.append((x * 0.5 + 0.5, y * 0.5 + 0.5))
         for r in range(rings):
             for s in range(spokes):
@@ -160,8 +161,8 @@ def face_parts():
         for loop in eye.data.loops:
             layer.data[loop.index].uv = uvs[loop.vertex_index]
         parts[f"eye{side}"] = eye
-        ring = [center + basis @ np.array([math.cos(a) * 0.0865, math.sin(a) * 0.0785, -0.010]) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
-        parts[f"rim{side}"] = sweep(f"rim{side}", snap(head_field(), ring) + normal * 0.0005, 0.0030, ink, closed=True, sides=8)
+        ring = [center + basis @ np.array([math.cos(a) * 0.0693, math.sin(a) * 0.0793, -0.008]) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
+        parts[f"rim{side}"] = sweep(f"rim{side}", snap(head_field(), ring) + normal * 0.0002, 0.0022, ink, closed=True, sides=8)
         brow = curve([(sign * 0.085, 1.243), (sign * 0.115, 1.262), (sign * 0.150, 1.262), (sign * 0.180, 1.240)], 20)
         path, normals = on_face(brow, 0.006)
         parts[f"brow{side}"] = sweep(f"brow{side}", path, 0.0105 * np.sin(np.linspace(0.35, math.pi - 0.35, 20)) ** 0.6, ink, sides=10, flat=0.6, normals=normals)
@@ -219,7 +220,7 @@ def limb_field(side):
     palm = ellipsoid((s * 0.432, -0.012, 0.462), (0.064, 0.076, 0.072))
     fingers = [cone((s * 0.446, -0.012 + y, 0.436), (s * 0.450, -0.014 + y * 1.08, 0.392 + abs(y) * 0.30), 0.033, 0.031) for y in (-0.050, 0.0, 0.050)]
     thumb = cone((s * 0.395, -0.050, 0.475), (s * 0.356, -0.072, 0.420), 0.032, 0.030)
-    return warp(union(union(arm, palm, k=0.04), union(*fingers, k=0.007), thumb, k=0.016), 0.002, 9)
+    return warp(union(union(arm, palm, k=0.04), union(*fingers, k=0.007), thumb, k=0.016), 0.0012, 9)
 
 
 def leg_field(side):
@@ -255,7 +256,7 @@ def rash_guard():
     cords = []
     for sign in (1, -1):
         for front in (-1, 1):
-            seam = [(sign * 0.105, front * 0.12, 0.800), (sign * 0.150, front * 0.17, 0.735), (sign * 0.185, front * 0.18, 0.665), (sign * 0.183, front * 0.17, 0.560), (sign * 0.170, front * 0.16, 0.458)]
+            seam = [(sign * 0.112, front * 0.12, 0.800), (sign * 0.172, front * 0.16, 0.735), (sign * 0.212, front * 0.16, 0.665), (sign * 0.212, front * 0.14, 0.560), (sign * 0.202, front * 0.13, 0.458)]
             path = snap(outer, curve(seam, 40))
             cords.append(sweep("seam", path, 0.0048, piping, sides=6, normals=gradient(outer, path)))
         ring = [(sign * (0.294 + 0.095 * 0.70 * math.cos(a)), 0.095 * math.sin(a), 0.645 + 0.095 * 0.72 * math.cos(a)) for a in np.linspace(0, 2 * math.pi, 44, endpoint=False)]
@@ -300,7 +301,7 @@ def shoe(side):
     opening = cut(upper, cone((at[0] - s * 0.012, 0.0, 0.13), (at[0] - s * 0.012, 0.0, 0.26), 0.070, 0.074), k=0.012)
     opening = both(turned(opening, (at[0], 0, 0), turn), plane((0, 0, 0.026), (0, 0, -1)), k=0.01)
     sole = turned(union(cylinder((at[0], at[1] - 0.080, 0.022), 0.104, 0.022, 0.012), cylinder((at[0], at[1] + 0.065, 0.022), 0.088, 0.022, 0.012), box((at[0], at[1], 0.022), (0.090, 0.075, 0.022), 0.012), k=0.05), (at[0], 0, 0), turn)
-    grooves = lambda p: sole(p) + 0.004 * (np.sin(np.arctan2(p[..., 1] + 0.05, p[..., 0] - at[0]) * 34) > 0.35) * np.clip((0.020 - p[..., 2]) * 90, 0, 1)
+    grooves = lambda p: sole(p) + 0.0022 * np.exp(-((p[..., 2] - 0.024) / 0.0035) ** 2)
     canvas = material("cloth:shoe", "#f4f3f1", mottled(0.92, 9), rough=0.68, bump=weave(700, 0.0007))
     rubber = material("rubber:sole", "#efedea", mottled(0.93, 7), rough=0.55)
     bounds = ((at[0] - 0.16, -0.24, -0.01), (at[0] + 0.16, 0.15, 0.20))
@@ -316,9 +317,9 @@ def body_parts():
     for side in "LR":
         s = 1 if side == "L" else -1
         low, high = sorted((s * 0.10, s * 0.53))
-        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0045, peel())
+        parts[f"arm{side}"] = sculpt(f"arm{side}", limb_field(side), ((low, -0.13, 0.33), (high, 0.10, 0.86)), 0.0036, peel(part=".limb", scale=44, depth=0.0045, pores=0.0008))
         low, high = sorted((s * 0.02, s * 0.27))
-        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel())
+        parts[f"leg{side}"] = sculpt(f"leg{side}", leg_field(side), ((low, -0.12, 0.05), (high, 0.12, 0.46)), 0.0045, peel(part=".limb", scale=44, depth=0.0045, pores=0.0008))
     return parts
 
 

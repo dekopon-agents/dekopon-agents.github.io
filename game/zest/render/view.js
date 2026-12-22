@@ -24,6 +24,8 @@ const RIVAL_PAINT = {
     limey: { primary: "#f7ffe0", secondary: "#5d9e1f", accent: "#d8f06a", decal: "#a7d63a" }
 };
 const BED = 512;
+/** How high up the beach the fans' rope runs. */
+const FENCE = 0.6;
 const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler();
 
@@ -246,7 +248,7 @@ export class View {
             // look: compass way toward land from the water.
             const inX = Math.sin(a), inZ = Math.cos(a), yaw = Math.atan2(-inX, -inZ);
             const along = Math.atan2(dx, dz);
-            const shore = (d, back = 0, high = 0.85) => {
+            const shore = (d, back = 0, high = FENCE) => {
                 const p = shoreline(terrain, from[0] + dx * d / long, from[1] + dz * d / long, inX, inZ, high);
                 return p && { x: p.x + inX * back, z: p.z + inZ * back };
             };
@@ -267,13 +269,13 @@ export class View {
             string(lit ? "string-lights" : "bunting", lit ? "string-pole" : "bunting-pole", 5, 4.4, lit ? 3.5 : 3.15);
             for (let row = 0; row < rows; row++) for (let d = row * 0.6; d < long; d += gap * (0.8 + random() * 0.5)) {
                 if (random() < sparse) continue;
-                const p = shoreline(terrain, from[0] + dx * d / long, from[1] + dz * d / long, inX, inZ, 0.85);
+                const p = shoreline(terrain, from[0] + dx * d / long, from[1] + dz * d / long, inX, inZ, FENCE);
                 if (!p) continue;
                 const back = 1.0 + row * 1.35 + random() * 0.35, x = p.x + inX * back, z = p.z + inZ * back;
                 people.push({ x, z, y: terrain.height(x, z) - 0.02, yaw: yaw + (random() - 0.5) * 0.5, size: 0.95 + random() * 0.35 });
             }
             for (let d = 4; d < long; d += 8.5) {
-                const p = shoreline(terrain, from[0] + dx * d / long, from[1] + dz * d / long, inX, inZ, 0.85);
+                const p = shoreline(terrain, from[0] + dx * d / long, from[1] + dz * d / long, inX, inZ, FENCE);
                 if (!p) continue;
                 const b = 5.2 + random() * 2.5;
                 put(random() < 0.7 ? "umbrella-coral" : "umbrella-teal", p.x + inX * b, p.z + inZ * b, { size: 1.15, yaw: random() * 6 });
