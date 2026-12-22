@@ -1,20 +1,20 @@
 {
-  "version": "0.126.0",
-  "tag": "v0.126.0",
-  "date": "18 December 2026",
-  "dateShort": "18 Dec 2026",
-  "dateIso": "2026-12-18",
-  "revision": "c48d84c3671562258041ef03e2a97f1b9b6df5ca",
-  "shortRevision": "c48d84c",
-  "url": "https://github.com/dekopon-agents/dekopon/releases/tag/v0.126.0",
-  "sourceUrl": "https://github.com/dekopon-agents/dekopon/tree/c48d84c3671562258041ef03e2a97f1b9b6df5ca",
-  "imageReference": "ghcr.io/dekopon-agents/dekopon:v0.126.0",
-  "installCommand": "docker pull ghcr.io/dekopon-agents/dekopon:v0.126.0",
+  "version": "0.127.0",
+  "tag": "v0.127.0",
+  "date": "22 December 2026",
+  "dateShort": "22 Dec 2026",
+  "dateIso": "2026-12-22",
+  "revision": "38169fc70b2857b12d58e1f0347884a9c4bb33f2",
+  "shortRevision": "38169fc",
+  "url": "https://github.com/dekopon-agents/dekopon/releases/tag/v0.127.0",
+  "sourceUrl": "https://github.com/dekopon-agents/dekopon/tree/38169fc70b2857b12d58e1f0347884a9c4bb33f2",
+  "imageReference": "ghcr.io/dekopon-agents/dekopon:v0.127.0",
+  "installCommand": "docker pull ghcr.io/dekopon-agents/dekopon:v0.127.0",
   "chart": {
-    "publishedVersion": "0.99.15",
-    "publishedAppVersion": "0.126.0",
-    "sourceVersion": "0.99.15",
-    "sourceAppVersion": "0.126.0"
+    "publishedVersion": "0.99.16",
+    "publishedAppVersion": "0.127.0",
+    "sourceVersion": "0.99.16",
+    "sourceAppVersion": "0.127.0"
   },
-  "imageDigest": "sha256:681fba3ce0f9a5a87743f011324ddfaec9930231accc6061d3887c8c01937221"
+  "imageDigest": "sha256:dadcefef424165bc3f7caae84e67467cc619bd27364f7e8456071400b10dc3cf"
 }
