@@ -14,7 +14,7 @@ const ROWS = 32;
 // coat: varnish and its roughness; lit: colour that glows by itself, evenly and at the rim;
 // own: how much of its own colour it gives off; warm: 1 for fruit skin; shine: specular strength.
 const KINDS = {
-    peel: { coat: [0.30, 0.24], bump: 1.25, warm: 1, shine: 0.40, lit: c => ["#ff7a00", c.r > 0.5 ? 0.075 : 0.015, c.r > 0.5 ? 0.30 : 0.06] },
+    peel: { coat: [1, 0.16], bump: 1.25, warm: 1, shine: 0.1, lit: c => c.r > 0.5 ? ["#ff7a00", 0.075, 0.30] : c.r > c.g * 2 ? ["#ff8600", 0.46, 0.05] : ["#ff7a00", 0.015, 0.06] },
     fruit: { coat: [0.22, 0.30], shine: 0.7 },
     hair: { coat: [0.25, 0.4], own: 0.10 },
     leaf: { coat: [0.35, 0.3], own: 0.16, lit: () => ["#6fae0c", 0.10, 0] },
