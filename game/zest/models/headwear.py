@@ -438,9 +438,11 @@ def sunglasses():
 
     def frame_field(p):
         u, w = np.abs(p[..., 0]), p[..., 2]
-        return -smin(-solid(p), hole(u, w), 0.008)
+        # From below or across the nose his eyes would show behind the rim, so it runs back to the peel there.
+        wall = np.stack([np.abs(hole(u, w) - 0.0125) - 0.0055, front(p) - p[..., 1], -HEAD(p) - 0.006, u - 0.215, w - 1.150]).max(0)
+        return smin(-smin(-solid(p), hole(u, w), 0.008), wall, 0.003)
     plastic = material("gloss:frame", "#130f0d", rough=0.26, coat=0.7)
-    pieces = [(sculpt("frame", frame_field, ((-0.345, -0.405, 1.00), (0.345, -0.22, 1.23)), 0.0028, plastic), 3300, ["head"])]
+    pieces = [(sculpt("frame", frame_field, ((-0.345, -0.405, 1.00), (0.345, -0.22, 1.23)), 0.0028, plastic), 3500, ["head"])]
     pieces += temples([(0.306, -0.276, 1.176), (0.330, -0.185, 1.173), (0.366, -0.065, 1.160), (0.371, 0.030, 1.134)], 0.0150, 0.0075, plastic)
 
     def dusk(n):

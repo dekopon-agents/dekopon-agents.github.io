@@ -163,7 +163,7 @@ def leaf_parts():
                 line = math.exp(-((phase - round(phase)) / 0.085) ** 2) * min(1, far * 5) * (1 - far ** 4) * (0.5 < phase < 7.6)
                 swell = 0.0014 * math.cos(phase * 2 * math.pi) * min(1, far * 3) * (1 - far) * 2
                 veins.append(line)
-                verts.append(point + side * v * half + up * (0.20 * far ** 1.6 * half - swell + layer * 0.0030 * (1 - far ** 6)))
+                verts.append(point + side * v * half + up * (0.20 * far ** 1.6 * half - swell + layer * (0.0012 + 0.0026 * (1 - far ** 6))))
     n, m = rows, len(across)
     for layer in range(2):
         base = layer * n * m
@@ -515,8 +515,8 @@ def shoe(side):
         # A groove under the rim, and shallow slots cut up from the ground.
         z = p[..., 2] - spring(p[..., 1])
         around = np.arctan2((p[..., 0] - at[0]) / 0.090, (p[..., 1] + 0.051) / 0.185) / (2 * math.pi)
-        slots = np.exp(-(((around * 38) % 1 - 0.5) / 0.12) ** 2) * smooth(z, 0.017, 0.011)
-        return slab(p) + 0.0026 * np.exp(-((z - 0.0265) / 0.0030) ** 2) + 0.0024 * slots
+        slots = np.exp(-(((around * 32) % 1 - 0.5) / 0.14) ** 2) * smooth(z, 0.017, 0.011)
+        return slab(p) + 0.0026 * np.exp(-((z - 0.0265) / 0.0030) ** 2) + 0.0036 * slots
     cloth = material("cloth:shoe", "#eef1fa", mottled(0.95, 9), rough=0.62, bump=mesh_bump)
     rubber = material("rubber:sole", "#eceff8", mottled(0.95, 7), rough=0.50)
     bounds = ((at[0] - 0.12, -0.26, -0.01), (at[0] + 0.12, 0.16, 0.18))
@@ -593,7 +593,7 @@ def mesh_bump(n):
     where = coords(n)
     knit = n("ShaderNodeTexVoronoi", {"Vector": where, "Scale": 190.0}, feature="F1").outputs["Distance"]
     mask = n("ShaderNodeAttribute", attribute_name="knit").outputs["Fac"]
-    return n.math("MULTIPLY", n.math("MULTIPLY", knit, mask), -1.0), 0.0032
+    return n.math("MULTIPLY", n.math("MULTIPLY", knit, mask), -1.0), 0.0021
 
 
 def body_parts():
@@ -626,7 +626,7 @@ def body():
         side = name[-1]
         bones.append(["head"] if name == "head" else [f"arm{side}", f"fore{side}", f"hand{side}"] if name.startswith("arm") else [f"thigh{side}", f"shin{side}"])
     for high in leaf_parts():
-        pairs.append((high, reduce(high, 1300 if high.name.startswith("leaf") else 300)))
+        pairs.append((high, reduce(high, 1900 if high.name.startswith("leaf") else 300)))
         bones.append(["head"] if high.name.startswith("stem") else GROUPS["leaf"])
     lows = bake("body", pairs, 2048)
     armature = rig("deke", BONES)
