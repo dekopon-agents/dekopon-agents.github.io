@@ -39,7 +39,7 @@ function write(table, i, part) {
     table.skin.array[i].set(rough, metal, ...(k.coat ?? [0, 0]));
     table.lit.array[i].set(lit.r, lit.g, lit.b, edge);
     table.more.array[i].set(even, Math.max(k.own ?? 0, own), k.warm ?? 0, k.shine ?? 1);
-    table.shown.array[i].set(shown ? 1 : 0, part.opacity, SANDY.has(kind) ? 1 : 0, 0);
+    table.shown.array[i].set(shown ? 1 : 0, part.opacity, SANDY.has(kind) ? 1 : 0, kind === "eye" || kind === "peel" ? 0 : 1);
 }
 
 /** parts: what each row stands for. maps: the atlas, any of which may be missing. */
@@ -86,7 +86,7 @@ export function build(parts, maps) {
         m.specularIntensityNode = more.w;
         // Varnish wants a bright window to mirror, which a real sky has no room for.
         const mirrored = reflect(positionViewDirection.negate(), m.normalNode ?? normalView), pane = smoothstep(0.84, 0.93, dot(mirrored, vec3(-0.30, 0.80, 0.52)));
-        glow = glow.add(vec3(1, 0.98, 0.94).mul(pane.mul(smoothstep(0.35, 0.8, skin.z)).mul(caked.oneMinus()).mul(0.42)));
+        glow = glow.add(vec3(1, 0.98, 0.94).mul(pane.mul(smoothstep(0.35, 0.8, skin.z)).mul(table.shown.element(at).w).mul(caked.oneMinus()).mul(0.42)));
     }
     m.emissiveNode = glow;
     if (parts.some(part => part.clear)) {
@@ -210,7 +210,7 @@ const TRUNK = new Set(["hips", "chest", "armL", "armR", "foreL", "foreR", "coatL
 function slope(x, y, out) {
     const far = Math.abs(x), in01 = ease(far, 0.05, 0.21) * ease(y, 0.42, 0.56) * (1 - ease(far, 0.36, 0.44));
     out[0] = x - Math.sign(x) * 0.026 * in01;
-    out[1] = y - 0.048 * ease(far, 0.11, 0.25) * ease(y, 0.50, 0.70) * (1 - ease(far, 0.37, 0.45));
+    out[1] = y - 0.024 * ease(far, 0.11, 0.25) * ease(y, 0.50, 0.70) * (1 - ease(far, 0.37, 0.45));
     return out;
 }
 
