@@ -1,6 +1,7 @@
 // Scenes that match a concept picture's framing, for tests/shots.mjs.
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
+import { depth } from "./stage.js";
 import { DAY, GOLDEN, STUDIO } from "./sky.js";
 import { WATERS } from "./water.js";
 import { Crowd } from "./crowd.js";
@@ -21,6 +22,7 @@ export async function studio(game, { yaw = 0, craft = false, outfit = game.outfi
     view.setLook(STUDIO, WATERS.bright);
     view.water.mesh.visible = view.breaker.mesh.visible = view.sky.clouds.visible = false;
     if (view.stage.bloom) view.stage.bloom.strength.value = 0;
+    depth.value = 0;
     view.breaker.update = () => {};
     plain(game, backdrop);
     const racer = game.posed ??= new RacerView(view, "deke");
@@ -139,8 +141,8 @@ export async function keyArt(game, tweak = {}) {
         }
         // Water flung round him by the spin, thinning along its tail.
         if (p.ring && i > 35) for (let k = 0; k < 9; k++) {
-            const turn = (i - 36 + k / 9) / 14 * Math.PI * 1.75 + 0.6, wide = p.ring * (1 + Math.sin(turn * 0.5) * 0.12);
-            out.set(Math.cos(turn) * wide, Math.sin(turn) * wide * 0.80, Math.sin(turn) * 0.7).add(racer.root.position);
+            const turn = (i - 36 + k / 9) / 14 * Math.PI * 1.6 + 1.3, wide = p.ring * (1 + Math.sin(turn * 0.5) * 0.12);
+            out.set(Math.cos(turn) * wide + 0.2, Math.sin(turn) * wide * 0.80, -0.5).add(racer.root.position);
             spray.trail(out.x, out.y + 0.75, out.z, 0, 0.6, 0);
         }
         view.update(1 / 60, {});
@@ -149,9 +151,9 @@ export async function keyArt(game, tweak = {}) {
 
 /** Storyboard panel four: thrown off the big wave in daylight, waving on the way up. */
 export const leap = (game, tweak = {}) => keyArt(game, {
-    sky: { ...DAY, toward: -38, up: 44 }, sea: WATERS.bright, froth: 0, ring: 1.45, coat: 0.5,
-    place: [0.25, 1.35, -1.0], turn: [-0.62, -0.80, -0.30], ride: { crouch: 0, lean: -0.3, look: 0.35, nod: 0.02, emote: "wave", ease: 1 },
-    roller: { x: 5.6, z: -9, toward: 250, height: 3.4, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.4, 0.34], eye: [0, 0.8, 4.6], tilt: 0.13, fov: 42, ...tweak
+    sky: { ...DAY, toward: -38, up: 44 }, sea: WATERS.bright, froth: 0, ring: 1.12, coat: 0.5,
+    place: [0.22, 1.30, 0.2], turn: [-0.42, -0.72, -0.36], ride: { crouch: 0, lean: -0.3, look: 0.25, nod: 0.02, emote: "wave", ease: 1 },
+    roller: { x: 7.5, z: -10, toward: 250, height: 3.0, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.2, 0.34], eye: [0, 0.8, 4.6], tilt: 0.14, fov: 45, ...tweak
 });
 
 /** A course from its postcard spot, nobody riding: { eye, at, fov, roller, props, friends } in the course file. */

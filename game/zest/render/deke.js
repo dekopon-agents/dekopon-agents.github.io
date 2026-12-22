@@ -14,7 +14,7 @@ export const FIT = { grip: v(0.291, 0.890, 0.140), foot: v(0.205, 0.485, -0.115)
 /** Where hands and boots go for each emote, seated on a craft. */
 const EMOTES = {
     // Turned aside, he waves the far hand so it never crosses his face.
-    "wave": (t, look) => look < -0.3 ? { handL: [0.44 + Math.sin(t * 11) * 0.07, 1.50, 0.44 + Math.sin(t * 11) * 0.09], nod: -0.05, tip: -0.08 } : { handR: [-0.46 + Math.sin(t * 11) * 0.13, 1.60, 0.06], nod: -0.05, tip: 0.10 },
+    "wave": (t, look) => look < -0.3 ? { handL: [0.44 + Math.sin(t * 11) * 0.07, 1.50, 0.44 + Math.sin(t * 11) * 0.09], nod: -0.05, tip: -0.08 } : { handR: [-0.70 + Math.sin(t * 11) * 0.13, 1.46, 0.16], nod: -0.05, tip: 0.10 },
     "mustache-twirl": t => ({ handR: [-0.20 + Math.cos(t * 13) * 0.035, 1.25 + Math.sin(t * 13) * 0.035, 0.34], nod: -0.12, tip: -0.12 }),
     "leaf-spin": t => ({ handL: [0.50, 1.22, 0.1], handR: [-0.50, 1.22, 0.1], nod: 0.18 }),
     "duck-squeak": t => ({ handL: [0.13, 1.02 + Math.sin(t * 16) * 0.02, 0.30], handR: [-0.13, 1.02 - Math.sin(t * 16) * 0.02, 0.30], nod: Math.sin(t * 16) * 0.06 }),

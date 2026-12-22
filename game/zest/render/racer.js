@@ -194,7 +194,7 @@ export class RacerView {
         if (!flying) {
             if (!s.landed) {
                 s.landed = true;
-                if (sandy) { s.spot = { x, y: root.position.y + ground, z, yaw: this.at.yaw + 0.5 }; view.crumble(x, s.spot.y, z, s.spot.yaw); } else view.splash(root.position.x, root.position.z, 1.3);
+                if (sandy) { s.spot = { x, y: root.position.y + ground, z, yaw: Math.atan2(view.sky.sunward.x, view.sky.sunward.z) + 0.45 }; view.crumble(x, s.spot.y, z, s.spot.yaw); } else view.splash(root.position.x, root.position.z, 1.3);
             }
             s.y = ground - (sandy ? 0 : 0.12); s.vx *= sandy ? 0 : 0.8; s.vz *= sandy ? 0 : 0.8; s.vy = 0;
         }

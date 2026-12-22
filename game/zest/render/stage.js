@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { detail } from "./materials.js";
-import { Fn, builtinAOContext, cameraPosition, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
+import { Fn, builtinAOContext, cameraPosition, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ssao } from "three/addons/tsl/display/SSAONode.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -15,11 +15,14 @@ export const QUALITY = {
     low: { ratio: 1, samples: 0, refraction: false, occlusion: false, bloom: false, shadow: 0, rings: [0.5, 2600, 100, 140], wake: 256, spray: 0.4, land: 2, density: 0.5, reach: 18 }
 };
 
-/** Hue-true tone curve: colours keep full strength up to 0.8, then ease toward white. */
+/** How much deeper the shade runs than the lights alone would leave it. Studio shots turn it off. */
+export const depth = uniform(0.5);
+
+/** Hue-true tone curve: shade deepens except on warm colours, which would turn to mud; full strength up to 0.8, then ease toward white. */
 const grade = Fn(([input]) => {
     const c = input.max(0).toVar();
-    const grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c.assign(mix(vec3(grey), c, 1.10).max(0));
+    const grey = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = saturate(c.r.sub(c.b).div(max(c.r, c.g).max(0.0001)));
+    c.assign(mix(vec3(grey), c, 1.15).max(0).mul(grey.max(0.0001).div(0.5).min(1).pow(depth.mul(warm.mul(-0.75).add(1)))));
     const peak = max(max(c.r, c.g), max(c.b, 0.0001)).toVar();
     const eased = peak.lessThan(0.8).select(peak, float(1).sub(float(0.04).div(peak.sub(0.6).max(0.2))));
     c.mulAssign(eased.div(peak));
