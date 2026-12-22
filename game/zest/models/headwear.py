@@ -11,6 +11,7 @@ from scipy.ndimage import map_coordinates
 
 from kit import *
 import deke
+from wardrobe import settled
 
 # Paintings are stored square whatever they show: the unwrap in bake takes its proportions from them.
 PAINT = Path(__file__).resolve().parent / "paint"
@@ -398,9 +399,10 @@ def curly_mustache():
 
 
 def handlebar_mustache():
-    spine = [(0.004, 0.990, 0.030), (0.040, 0.990, 0.040), (0.090, 0.968, 0.041), (0.145, 0.944, 0.035), (0.200, 0.940, 0.027),
-             (0.248, 0.958, 0.0200), (0.283, 0.992, 0.0145), (0.303, 1.034, 0.0095), (0.308, 1.072, 0.0050), (0.303, 1.098, 0.0022)]
-    return tache("handlebar", spine, "#a85f28", 0.8, lift=0.022)
+    # Wide enough at the middle to hide the whole smile, corners included.
+    spine = [(-0.004, 0.988, 0.040), (0.034, 0.992, 0.056), (0.080, 0.975, 0.067), (0.130, 0.946, 0.060), (0.174, 0.930, 0.047),
+             (0.214, 0.935, 0.035), (0.246, 0.959, 0.0245), (0.257, 0.992, 0.0175), (0.243, 1.014, 0.0125), (0.225, 1.008, 0.0100), (0.221, 0.995, 0.0090)]
+    return tache("handlebar", spine, "#6b3a1e", 0.9, lift=0.014)
 
 
 # --- eyewear -----------------------------------------------------------------------------------
@@ -500,11 +502,12 @@ def dusky(low, high):
 
 def star_shades():
     turns = [math.radians(90 + 36 * i) for i in range(10)]
-    star = Outline([(math.cos(a - 0.06) * r, math.sin(a - 0.06) * r) for a, r in zip(turns, [0.116, 0.0600] * 5)], margin=0.12)
+    # Fat enough between the points to cover his eyes.
+    star = Outline([(math.cos(a - 0.06) * r, math.sin(a - 0.06) * r) for a, r in zip(turns, [0.118, 0.0700] * 5)], margin=0.12)
     front = lambda p: -0.376 + 0.80 * p[..., 0] ** 2
     gold = material("gloss:gold", "#ffc52e", rough=0.22, coat=0.8)
     night = material("lens:night", "#ffffff", dusky((0.030, 0.014, 0.010), (0.085, 0.036, 0.022)), rough=0.08, coat=1.0)
-    return goldrim("stars", star, 0.152, 1.136, 0.029, front, 0.014, gold, night, (0.298, 1.178), (1.184, 0.0100))
+    return goldrim("stars", star, 0.143, 1.116, 0.029, front, 0.014, gold, night, (0.290, 1.158), (1.164, 0.0100))
 
 
 def heart_shades():
@@ -853,20 +856,20 @@ def flower_lei():
     coral = material("cloth:coral", "#ff8a78", petal_tint, rough=0.55)
     heart = material("cloth:pollen", "#ffb21c", rough=0.6)
     path, normals = necklace([(0, 0, -0.245, 0.540), (30, 0.120, -0.238, 0.565), (60, 0.190, -0.205, 0.680), (88, 0.238, -0.120, 0.795), (125, 0.205, 0.080, 0.850), (180, 0, 0.180, 0.795)], 0.030)
-    both_ = even(np.concatenate([path, normals], 1), 14)
-    colors = [sun, coral, sun, pink, sun, pink, coral, sun, pink, coral, pink, sun, pink, coral]
-    colors = [sun, coral, sun, pink, pink, sun, coral, pink, sun, coral, pink, pink, sun, pink]
+    both_ = even(np.concatenate([path, normals], 1), 16)
+    colors = [sun, coral, sun, pink, sun, pink, coral, sun, pink, sun, coral, pink, sun, pink, sun, pink]
     pieces = []
     for i, row in enumerate(both_):
-        nrm = row[3:] / np.linalg.norm(row[3:]) + np.array([0, -0.12 if row[1] < 0 else 0.1, 0.10])
-        size = 0.106 if i in (0, 1, 2, 3, 13, 12, 11, 10, 4) else 0.088
+        nrm = row[3:] / np.linalg.norm(row[3:])
         front = row[1] < 0.05
-        pieces += blossom(row[:3], nrm, size, i * 0.9 + 0.3, colors[i], heart, (5, 6) if front else (4, 4))
+        # Every other bloom rides above its neighbours, so petals lap instead of cutting through.
+        center = row[:3] + nrm * (0.020 if i % 2 else -0.004)
+        pieces += blossom(center, nrm + np.array([0, -0.12 if row[1] < 0 else 0.1, 0.10]), 0.074 if i % 2 else 0.078, i * 0.9 + 0.3, colors[i], heart, (5, 6) if front else (4, 4))
     leafy = material("cloth:lei-leaf", "#5fa52a", petal_tint, rough=0.5)
     cord = even(path, 90)
     pieces.append((sweep("vine", cord, 0.011, leafy, sides=8, closed=True), (sweep("vine.low", cord[::5], 0.011, leafy, sides=4, closed=True),), ["chest"]))
     tag(pieces[-1][0], np.full(len(pieces[-1][0].data.vertices), 0.8))
-    return pieces
+    return pieces + shell_necklace()
 
 
 def shell_necklace():
@@ -956,8 +959,8 @@ def red_bandana():
         image = bpy.data.images.load(str(PAINT / "paisley.webp"), check_existing=True)
         return multiply(n, n("ShaderNodeTexImage", {"Vector": n("ShaderNodeUVMap", uv_map="paint").outputs[0]}, image=image, extension="EXTEND").outputs[0], n.ramp(attribute(n), (0.0, grey(0.45)), (1.0, grey(1.0))))
     cloth_ = material("cloth:paisley", "#ffffff", print_, rough=0.75, bump=weave(500, 0.0005))
-    lower = CubicSpline(np.radians([-150, -112, -80, -48, -20, 0, 20, 48, 80, 112, 150]), [(-0.10, 0.180, 0.842), (-0.236, 0.105, 0.798), (-0.302, -0.060, 0.755), (-0.215, -0.215, 0.712), (-0.085, -0.262, 0.640), (0, -0.268, 0.598),
-                                                                          (0.085, -0.262, 0.640), (0.215, -0.215, 0.712), (0.302, -0.060, 0.755), (0.236, 0.105, 0.798), (0.10, 0.180, 0.842)])
+    lower = CubicSpline(np.radians([-150, -112, -80, -48, -20, 0, 20, 48, 80, 112, 150]), [(-0.10, 0.180, 0.848), (-0.205, 0.105, 0.840), (-0.246, -0.050, 0.820), (-0.186, -0.190, 0.760), (-0.076, -0.250, 0.660), (0, -0.262, 0.598),
+                                                                          (0.076, -0.250, 0.660), (0.186, -0.190, 0.760), (0.246, -0.050, 0.820), (0.205, 0.105, 0.840), (0.10, 0.180, 0.848)])
     limit = math.radians(150)
 
     def bib(u, v):
@@ -967,7 +970,7 @@ def red_bandana():
         w = v[..., None]
         p = top * (1 - w) + low * w
         out = np.stack([np.sin(a), -np.cos(a), 0 * a + 0.4], -1)
-        p = p + out * (0.030 * np.sin(np.pi * v ** 0.7))[..., None]
+        p = p + out * (0.022 * np.sin(np.pi * v ** 0.7))[..., None]
         return clear(p, 0.016, CHEST)
     folds = lambda u, v: np.sin((u - 0.5) * 34 / (0.55 + v) + 1.2 * np.sin(v * 5)) * np.exp(-v * 1.5)
     relief = lambda u, v: 0.0058 * folds(u, v) - 0.0015 * bump(v - 0.955, 0.012)
@@ -975,7 +978,7 @@ def red_bandana():
     bib_ = cover("bib", bib, (320, 110), (36, 8), 0.009, cloth_, ["chest"], around=False, tone=tone, relief=relief)
     # The point of the bib is one corner of the printed square.
     def flat(p):
-        x, down = p[:, 0] / 0.60, (0.862 - p[:, 2]) / 0.285
+        x, down = p[:, 0] / 0.52, (0.862 - p[:, 2]) / 0.275
         down = np.clip(down, 0, 1.05)
         return np.stack([0.965 - ((1 - down) - x * 1.0) * 0.52, 0.035 + ((1 - down) + x * 1.0) * 0.52], 1)
     repaint(bib_[0], flat)
@@ -1858,22 +1861,24 @@ def flamingo_ring():
     def blushing(n):
         return n.ramp(attribute(n), (0.0, (1.0, 0.92, 0.94)), (0.02, (0.70, 0.45, 0.55)), (0.75, (1.0, 1.0, 1.0)))
     pink = material("gloss:flamingo", "#ff6f9c", blushing, rough=0.34, coat=0.5)
-    wave = lambda u, v: ((v + 0.5) % 1 - 0.5) - 0.012 * np.sin(u * TAU * 26)
-    pucker = lambda u, v: np.sin(u * TAU * 38 + 2 * np.sin(u * TAU * 5)) * bump((v + 0.5) % 1 - 0.5, 0.11)
-    relief = lambda u, v: 0.0022 * pucker(u, v) - 0.004 * bump(wave(u, v) - 0.022, 0.012) - 0.004 * bump(wave(u, v) + 0.022, 0.012) + 0.003 * bump(wave(u, v), 0.010)
-
-    def tone(u, v):
-        shade = 0.72 + 0.28 * smooth(pucker(u, v), -1, 0.5) - 0.42 * (bump(wave(u, v) - 0.020, 0.010) + bump(wave(u, v) + 0.020, 0.010))
-        return np.where(np.abs(wave(u, v)) < 0.0075, 0.0, np.clip(shade, 0.12, 1))
-    pieces = [swim_ring(pink, relief, tone)]
-    spine = curve([(-0.170, -0.262, 0.455), (-0.208, -0.306, 0.530), (-0.258, -0.332, 0.620), (-0.284, -0.344, 0.715), (-0.262, -0.352, 0.810), (-0.258, -0.356, 0.872), (-0.304, -0.358, 0.926)], 80)
-    r = np.interp(np.linspace(0, 1, 80), [0, 0.12, 0.4, 0.75, 1], [0.104, 0.098, 0.084, 0.076, 0.084])
+    # One straight weld round the outside, with even gathers running into it.
+    weld = lambda v: np.abs((v + 0.5) % 1 - 0.5)
+    pucker = lambda u, v: np.abs(np.sin(u * TAU * 17)) ** 0.6 * bump(weld(v), 0.085)
+    pieces = [swim_ring(pink, lambda u, v: 0.0065 * pucker(u, v), lambda u, v: 0.95 - 0.30 * (1 - np.abs(np.sin(u * TAU * 17)) ** 0.5) * bump(weld(v), 0.070), high=(630, 160))]
+    a = np.linspace(0, TAU, 170, endpoint=False)
+    middle, minor = ring_line(a)
+    out = np.stack([np.sin(a), -np.cos(a), 0 * a], -1)
+    welt = middle + out * (minor + 0.0045)[:, None]
+    pale = material("gloss:welt", "#ffb3c6", rough=0.4, coat=0.4)
+    pieces.append((sweep("welt", welt, 0.0062, pale, sides=8, closed=True, flat=0.75, normals=out), (sweep("welt.low", middle[::5] + out[::5] * (minor[::5] + 0.0045)[:, None], 0.0062, pale, sides=4, closed=True, flat=0.75, normals=out[::5]),), ["hips"]))
+    spine = curve([(-0.155, -0.271, 0.462), (-0.202, -0.304, 0.535), (-0.258, -0.332, 0.620), (-0.284, -0.344, 0.715), (-0.262, -0.352, 0.810), (-0.258, -0.356, 0.872), (-0.304, -0.358, 0.926)], 80)
+    r = np.interp(np.linspace(0, 1, 80), [0, 0.08, 0.16, 0.4, 0.75, 1], [0.076, 0.084, 0.094, 0.084, 0.076, 0.084])
     head = np.array([-0.324, -0.360, 0.934])
     line = tube([tuple(p) for p in spine[::5]] + [tuple(spine[-1])], list(r[::5]) + [r[-1]], k=0.012)
     whole = union(line, ellipsoid(tuple(head), (0.100, 0.083, 0.090)), k=0.03)
     creased = lambda p: whole(p) + 0.0012 * np.sin(p[..., 2] * 150 + 2 * noise(p * 12)) * smooth(p[..., 2], 0.80, 0.55)
     neck = sculpt("neck", creased, ((-0.450, -0.470, 0.340), (-0.040, -0.140, 1.050)), 0.0044, pink)
-    pieces.append((tag(neck, np.ones(len(neck.data.vertices))), 1150, ["hips"]))
+    pieces.append((tag(neck, np.ones(len(neck.data.vertices))), 1050, ["hips"]))
     pale = material("gloss:beak", "#ffd9c0", mottled(0.92, 20), rough=0.35, coat=0.4)
     black = material("gloss:beak-tip", "#2b2526", rough=0.28, coat=0.6)
     white = material("gloss:eye-white", "#ffffff", rough=0.25, coat=0.6)
@@ -1901,6 +1906,27 @@ def flamingo_ring():
     wing = union(*[cone(tuple(c + (0.034, 0, 0.002)), tuple(c + (-0.046 + 0.008 * k, -0.004, 0.026 - 0.018 * k)), 0.021, 0.011) for k in range(3)], k=0.014)
     pieces.append((sculpt("wing", wing, (tuple(c - 0.08), tuple(c + 0.08)), 0.0028, yellow), 160, ["hips"]))
     pieces += duck_face(seat + np.array([0.050, -0.016, 0.098]), 0.066, (0.42, -1.0, 0.05), yellow, orange, ink, ["hips"], happy=False, budgets=(300, 360))
+    return pieces + neck_goggles()
+
+
+def neck_goggles():
+    """The swim goggles, pulled down to hang on his chest. Rings are worn unshaped, so this strap has
+    to be made where the game settles the shirt."""
+    size, middle = 0.58, vec(0, -0.236, 0.752)
+    parts = goggles()[:3]
+
+    def hang(p):
+        depth = (p[:, 1] + 0.378 - 0.80 * p[:, 0] ** 2) * size
+        x, z = p[:, 0] * size, (p[:, 2] - 1.122) * size
+        # Bent round his chest, the top edge tipped back toward the neck.
+        return np.stack([x, middle[1] + 2.7 * x ** 2 + depth + 0.22 * z, middle[2] + z], 1)
+    bend([part for part, _, _ in parts], hang)
+    pieces = [(part, budget, ["chest"]) for (part, _, _), budget in zip(parts, (820, 460, 120))]
+    side = [(0.168, -0.130, 0.800), (0.186, -0.100, 0.822), (0.190, -0.045, 0.846), (0.172, 0.055, 0.858), (0.100, 0.140, 0.852), (0, 0.166, 0.842)]
+    path = clear(curve(side + [(-x, y, z) for x, y, z in side[-2::-1]], 160), 0.005, CHEST)
+    normals = gradient(CHEST, path).astype(float)
+    teal = bpy.data.materials["rubber:primary"]
+    pieces.append(ribbon("band", settled(path), normals, 0.030, 0.007, teal, (23, 2), ["chest"]))
     return pieces
 
 
@@ -1918,7 +1944,7 @@ TARGETS = {
     "red-bandana": lambda: publish("red-bandana", red_bandana(), 512, (10, 14)),
     "bow-tie": lambda: publish("bow-tie", bow_tie(), 512, (10, 8)),
     "duck-ring": lambda: publish("duck-ring", duck_ring(), 512, (30, 24)),
-    "flamingo-ring": lambda: publish("flamingo-ring", flamingo_ring(), 512, (-16, 14)),
+    "flamingo-ring": lambda: publish("flamingo-ring", flamingo_ring(), 768, (-16, 14)),
     "star-shades": lambda: publish("star-shades", star_shades(), 512, (18, 8)),
     "heart-shades": lambda: publish("heart-shades", heart_shades(), 512, (18, 8)),
     "goggles": lambda: publish("goggles", goggles(), 512, (18, 10)),

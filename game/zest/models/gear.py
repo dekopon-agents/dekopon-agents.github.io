@@ -1057,7 +1057,7 @@ def tree2d():
 def coat(extra):
     """The peel jacket's surface: everything on his back stays outside it."""
     import wardrobe
-    return lambda p: wardrobe.coat_shape(p, extra)
+    return lambda p: wardrobe.COAT.field(p) - extra
 
 
 def bands(points, width, thick, mat, middle=(0.10, 0.03, 0.62), count=60, low=14):
@@ -1098,20 +1098,20 @@ def cedar_tree():
 
 def cedar_tree_backpack():
     clear = coat(0.014)
-    bag = box((0, 0.385, 0.660), (0.200, 0.120, 0.195), 0.075)
-    lid = lambda p: box((0, 0.392, 0.842), (0.208, 0.140, 0.056), 0.050, (-7, 0, 0))(p)
-    pocket = box((0, 0.505, 0.580), (0.128, 0.052, 0.090), 0.036)
-    pocket_flap = box((0, 0.513, 0.652), (0.136, 0.054, 0.030), 0.022, (-4, 0, 0))
-    sides = mirror(box((0.214, 0.392, 0.578), (0.048, 0.078, 0.085), 0.034))
-    side_flaps = mirror(box((0.217, 0.392, 0.650), (0.055, 0.086, 0.028), 0.020))
+    bag = box((0, 0.385, 0.660), (0.222, 0.120, 0.195), 0.075)
+    lid = lambda p: box((0, 0.392, 0.842), (0.232, 0.140, 0.056), 0.050, (-7, 0, 0))(p)
+    pocket = box((0, 0.505, 0.580), (0.140, 0.052, 0.090), 0.036)
+    pocket_flap = box((0, 0.513, 0.652), (0.148, 0.054, 0.030), 0.022, (-4, 0, 0))
+    sides = mirror(box((0.238, 0.392, 0.598), (0.050, 0.080, 0.088), 0.034))
+    side_flaps = mirror(box((0.241, 0.392, 0.672), (0.057, 0.088, 0.028), 0.020))
     puff = lambda p: 0.0050 * noise(p * 8 + 2) + 0.0018 * noise(p * 21)
     inside = lambda f: (lambda p: np.maximum(f(p) - puff(p), -clear(p)))
     main = inside(lambda p: smin(bag(p), box((0, 0.36, 0.52), (0.206, 0.10, 0.06), 0.05)(p), 0.03))
     low_parts = [main, inside(lid), inside(pocket), inside(pocket_flap), inside(sides), inside(side_flaps)]
-    bounds = ((-0.31, 0.14, 0.42), (0.31, 0.60, 0.93))
+    bounds = ((-0.33, 0.14, 0.42), (0.33, 0.60, 0.93))
 
-    canvas = paint("cloth:pack", "#66772c", "#90a046", scale=6, rough=0.75, grain=weave(240, 0.0007))
-    darker = paint("cloth:pack-dark", "#596a25", "#7f9039", scale=6, rough=0.75, grain=weave(240, 0.0007))
+    canvas = paint("cloth:pack", "#5f6b29", "#84903f", scale=6, rough=0.75, grain=weave(240, 0.0007))
+    darker = paint("cloth:pack-dark", "#525f22", "#748235", scale=6, rough=0.75, grain=weave(240, 0.0007))
     webbing = paint("cloth:pack-web", "#66762c", "#849542", scale=20, rough=0.8, grain=weave(400, 0.0008))
     piping = paint("cloth:pack-piping", "#8f9c49", "#a6b25f", scale=30, rough=0.7)
     thread = paint("cloth:pack-thread", "#c9c98a", "#dcdca6", rough=0.7)
@@ -1127,7 +1127,7 @@ def cedar_tree_backpack():
         points = np.asarray(points, dtype=float)
         return surface(everything, np.stack([points[:, 0], np.full(len(points), reach), points[:, 1]], 1), (0, -1, 0), 0.9)
     # Edge piping on each flap, then stitches just inside it.
-    for half, bottom, corner, spot in ((0.196, 0.794, 0.02, 0), (0.126, 0.6285, 0.015, 0)):
+    for half, bottom, corner, spot in ((0.219, 0.794, 0.02, 0), (0.138, 0.6285, 0.015, 0)):
         line = np.array([(x, bottom + corner * max(0, abs(x) / half - 0.82) ** 2 * 18) for x in np.linspace(-half, half, 80)])
         hits, normals = rear(line)
         parts.append(sweep("piping", hits + normals * 0.001, 0.0046, piping, sides=8, normals=normals))
@@ -1155,8 +1155,12 @@ def cedar_tree_backpack():
     grab = curve([(-0.050, 0.375, 0.893), (-0.036, 0.378, 0.922), (0.0, 0.380, 0.930), (0.036, 0.378, 0.922), (0.050, 0.375, 0.893)], 20)
     parts.append(sweep("grab", grab, 0.0095, webbing, sides=10, flat=0.5, normals=np.broadcast_to([0, 1.0, 0], grab.shape)))
     shell = [light(sculpt("shell", everything, bounds, 0.0050, canvas), 2700), sweep("grab.low", grab[::4], 0.0095, canvas, sides=5, flat=0.5, normals=np.broadcast_to([0, 1.0, 0], grab[::4].shape))]
+    # It slouches to his left, so it shows past his shoulder from the front.
+    slouch, hung = rotation(y=8) @ rotation(z=-9), (0.118, 0.0, 0.0)
+    for part in parts + shell:
+        move(part, at=hung, about=(0, 0.385, 0.660), rot=slouch)
     for sign in (1, -1):
-        high, low, path, normals = bands([(x * sign, y, z) for x, y, z in LOOP], 0.034, 0.013, canvas, (0.10 * sign, 0.03, 0.62))
+        high, low, path, normals = bands([(x * sign + (hung[0] if y > 0.25 else 0), y, z) for x, y, z in LOOP], 0.034, 0.013, canvas, (0.10 * sign, 0.03, 0.62))
         parts.append(high)
         shell.append(low)
         across = np.cross(np.gradient(path, axis=0), normals)
@@ -1168,7 +1172,7 @@ def cedar_tree_backpack():
         turn /= np.linalg.norm(turn)
         parts.append(sweep("slider", [clip - across[29] * 0.030, clip + across[29] * 0.030], 0.0105, tan, sides=8, flat=0.35, normals=[normals[29]] * 2))
     # The cedar leans out past his cheek, so it shows from the front too.
-    root, lean = (0.212, 0.425, 0.850), rotation(x=-3, y=22)
+    root, lean = (0.362, 0.385, 0.842), rotation(x=-3, y=30)
     trunk = sculpt("trunk", tube([(0, 0, -0.02), (0, 0, 0.12)], [0.020, 0.012]), ((-0.03, -0.03, -0.05), (0.03, 0.03, 0.15)), 0.0022, bark)
     collar = sculpt("collar", torus((0, 0, 0.022), 0.024, 0.010), ((-0.04, -0.04, 0.0), (0.04, 0.04, 0.045)), 0.002, tan)
     for part in (trunk, collar):
@@ -1281,7 +1285,7 @@ def plank(name, rows, sides, mat):
 
 
 def surfboard():
-    """Slung upright at his left side, both faces painted, so it reads from ahead and from behind."""
+    """Upright at his left side on a shoulder sling, both faces painted, so it reads from ahead and from behind."""
     art = lambda n: n("ShaderNodeTexImage", {"Vector": n("ShaderNodeUVMap", uv_map="art").outputs[0]}, image=board_art()).outputs[0]
     lacquer = paint("gloss:board", "#ffffff", detail=art, rough=0.22, coat=0.7)
     fins = paint("gloss:board-fin", "#0d6f6a", "#138b83", rough=0.25, coat=0.6)
@@ -1299,25 +1303,17 @@ def surfboard():
     spot, turn = (0.405, 0.270, 0.735), rotation(z=-16) @ rotation(y=9)
     for part in parts + lows:
         move(part, at=spot, rot=turn)
-    slings, sling_lows = [], []
-    for level in (0.40, -0.36):
-        ring, facing = [], []
-        half = float(board_half(level)) + 0.004
-        for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
-            c, s = math.cos(a), math.sin(a)
-            ring.append((math.copysign(abs(c) ** 0.72, c) * half, math.copysign(abs(s) ** 0.85, s) * 0.0262, level * BOARD))
-            facing.append((c * 0.3, s, 0))
-        ring, facing = np.array(ring) @ turn.T + np.array(spot), np.array(facing) @ turn.T
-        slings.append(sweep("sling", ring, 0.0085, webbing, sides=12, closed=True, flat=0.26, normals=facing))
-        sling_lows.append(sweep("sling.low", ring[::3], 0.0085, webbing, sides=4, closed=True, flat=0.26, normals=facing[::3]))
-    route = [(0.290, 0.262, 0.862), (0.235, 0.170, 0.866)] + LOOP[2:9] + [(0.262, 0.130, 0.500), (0.275, 0.262, 0.590)]
+    # Boards are worn unshaped, so the sling is laid on the shirt where the game settles it: snug, under a lei.
+    import wardrobe
+    snug = curve(LOOP[2:9], 9)
+    normals = gradient(wardrobe.BODICE, snap(wardrobe.BODICE, snug))
+    chest = wardrobe.settled(snap(wardrobe.BODICE, snug) + normals * 0.014)
+    route = [(0.290, 0.262, 0.862), (0.225, 0.150, 0.840), *map(tuple, chest), (0.262, 0.130, 0.500), (0.275, 0.262, 0.590)]
     high, low, path, normals = bands(route, 0.021, 0.0065, webbing)
-    slings.append(high)
-    sling_lows.append(low)
     across = np.cross(np.gradient(path, axis=0), normals)
     across /= np.linalg.norm(across, axis=1, keepdims=True)
-    slings.append(sweep("slider", [path[30] + normals[30] * 0.007 - across[30] * 0.026, path[30] + normals[30] * 0.007 + across[30] * 0.026], 0.013, steel, sides=10, flat=0.3, normals=[normals[30]] * 2))
-    return [Piece(*fuse("board", parts, 9000, join("board.shell", lows))), Piece(*fuse("sling", slings, 9000, join("sling.shell", sling_lows)))]
+    sling = [high, sweep("slider", [path[30] + normals[30] * 0.007 - across[30] * 0.026, path[30] + normals[30] * 0.007 + across[30] * 0.026], 0.013, steel, sides=10, flat=0.3, normals=[normals[30]] * 2)]
+    return [Piece(*fuse("board", parts, 9000, join("board.shell", lows))), Piece(*fuse("sling", sling, 9000, low))]
 
 
 # --- scrolls and jets ----------------------------------------------------------------------------------------

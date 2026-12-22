@@ -501,7 +501,7 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004, weights=No
     for key, colorspace in (("color", "sRGB"), ("normal", "Non-Color"), ("rough", "Non-Color"), ("ao", "Non-Color")):
         image = bpy.data.images.new(f"{name}-{key}", size, size, alpha=False, float_buffer=key == "normal")
         image.colorspace_settings.name = colorspace
-        image.generated_color = {"normal": (0.5, 0.5, 1, 1), "ao": (1, 1, 1, 1)}.get(key, (0.8, 0.8, 0.8, 1))
+        image.generated_color = {"normal": (0.5, 0.5, 1, 1), "ao": (1, 1, 1, 1), "color": (1, 0, 1, 1)}.get(key, (0.8, 0.8, 0.8, 1))
         maps[key] = image
 
     originals = [list(low.data.materials) for low in lows]
@@ -552,7 +552,7 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004, weights=No
             low.hide_render = False
             only(low, high)
             reach = low.get("reach", max(low.dimensions) * 0.02 + 0.004)
-            bpy.ops.object.bake(type=kind, cage_extrusion=reach, max_ray_distance=reach * 2.5, use_selected_to_active=True, margin=margin, use_clear=False)
+            bpy.ops.object.bake(type=kind, cage_extrusion=reach, max_ray_distance=reach * 2.5, use_selected_to_active=True, margin=margin, margin_type="EXTEND", use_clear=False)
 
     links = emit(lambda mat, tree: tree.nodes["detail"].outputs[mat["detail_socket"]])
     run("EMIT", maps["color"], 4, True)
@@ -566,6 +566,8 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004, weights=No
     restore(links)
     run("NORMAL", maps["normal"], 8, True)
     run("AO", maps["ao"], samples, False)
+
+    flood(maps, size)
 
     # glTF packs occlusion, roughness and metal into one texture; metal stays a per-material number.
     rough = np.empty(size * size * 4, dtype=np.float32)
@@ -589,6 +591,22 @@ def bake(name, pairs, size=1024, samples=48, margin=6, spacing=0.004, weights=No
         high.hide_set(True)
         low.hide_render = False
     return lows
+
+
+def flood(maps, size):
+    """Give texels no ray reached the nearest baked value, or their backdrop frames every edge seen from afar."""
+    from scipy.ndimage import distance_transform_edt
+    pixels = {key: np.empty(size * size * 4, dtype=np.float32) for key in maps}
+    for key, image in maps.items():
+        image.pixels.foreach_get(pixels[key])
+    r, g, b, _ = pixels["color"].reshape(-1, 4).T
+    empty = ((r > 0.99) & (g < 0.01) & (b > 0.99)).reshape(size, size)
+    if empty.all() or not empty.any():
+        return
+    row, column = distance_transform_edt(empty, return_distances=False, return_indices=True)
+    for key, image in maps.items():
+        image.pixels.foreach_set(pixels[key].reshape(size, size, 4)[row, column].ravel())
+        image.update()
 
 
 def finished(source, color, normal, orm, atlas):
