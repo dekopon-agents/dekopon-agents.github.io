@@ -767,16 +767,9 @@ def blush():
     return cheeks
 
 
-def zest(n):
-    """Deep rind on the locks, shadow between them."""
-    skin_ = n("ShaderNodeTexNoise", {"Vector": coords(n), "Scale": 40.0, "Detail": 2.0}).outputs[0]
-    value = n.math("ADD", n.math("MULTIPLY", attribute(n), 0.85), n.math("MULTIPLY", skin_, 0.18))
-    return n.ramp(value, (0.05, (0.42, 0.17, 0.10)), (0.45, (0.80, 0.42, 0.30)), (0.90, (1.0, 0.66, 0.55)))
-
-
 def peel_goatee():
     """A pointed chin of combed rind with a waxed curl at the tip, to go with the mustaches."""
-    rind = material("peel:peel", "#ffae08", zest, rough=0.40, bump=pebbles(60, 0.004), coat=0.25)
+    rind = deke.peel()
     pieces = []
     middle = [(0, -0.296, 0.930, 0.030), (0, -0.306, 0.900, 0.046), (0, -0.312, 0.860, 0.046), (0.002, -0.318, 0.820, 0.036), (0.006, -0.330, 0.782, 0.025),
               (0.014, -0.352, 0.752, 0.0165), (0.026, -0.382, 0.744, 0.0115), (0.032, -0.398, 0.764, 0.0085), (0.026, -0.390, 0.780, 0.0070)]
