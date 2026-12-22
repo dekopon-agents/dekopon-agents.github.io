@@ -4,6 +4,7 @@ import { oneThree } from "../../../scripts/one-three.mjs";
 
 // Shaders compile on the CPU in CI, slowly.
 test.setTimeout(300000);
+test.use({ actionTimeout: 30000 });
 
 test.beforeEach(async ({ page, baseURL }) => {
     page.errors = [];
