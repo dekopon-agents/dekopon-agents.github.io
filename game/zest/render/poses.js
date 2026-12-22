@@ -89,7 +89,7 @@ export const POSTER = {
 /** The poster: Deke bursting off a wave at golden hour. Overrides let tests/shots.mjs try variations. */
 export async function keyArt(game, tweak = {}) {
     const p = {
-        roller: { x: 7.0, z: -9, toward: 250, height: 4.6, width: 38, crest: 2.4 }, wait: 0, tall: 1.0, coat: 0.55, froth: 0.4,
+        roller: { x: 7.0, z: -9, toward: 250, height: 4.6, width: 38, crest: 2.4 }, wait: 0, tall: 1.0, coat: 0.55, froth: 0.28,
         place: [-0.14, 0.14, 0], turn: [-0.28, -0.85, -0.42],
         near: [1.08, 0.16, 1.68, 0.37],
         ride: { crouch: 0, lean: -0.5, look: 0.42, nod: 0.06 }, eye: [0, 0.66, 3.85], tilt: 0.095, fov: 33, sky: GOLDEN, sea: WATERS.gold, ring: 0, ...tweak
