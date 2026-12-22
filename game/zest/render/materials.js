@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, dot, float, max, mix, normalMap, normalView, pmremTexture, positionLocal, positionViewDirection, pow, saturate, texture, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, If, attribute, dot, float, max, mix, mx_noise_float, normalMap, normalView, pmremTexture, positionGeometry, positionLocal, positionViewDirection, pow, saturate, smoothstep, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 
 // Blender names every material "kind:role@atlas". Kind picks the shading here; role is what the
 // customizer tints. A whole model shares one atlas, so its materials become rows of a table that
@@ -9,6 +9,8 @@ import { attribute, dot, float, max, mix, normalMap, normalView, pmremTexture, p
 export const warmLight = pmremTexture(new THREE.Texture());
 /** Off on the lightest setting: varnish and rim light go, and shaders build in a fraction of the time. */
 export const detail = { full: true };
+
+const SANDY = new Set(["peel", "cloth", "rubber"]);
 
 const ROWS = 32;
 // coat: varnish and its roughness; lit: colour that glows by itself, evenly and at the rim;
@@ -37,7 +39,7 @@ function write(table, i, part) {
     table.skin.array[i].set(rough, metal, ...(k.coat ?? [0, 0]));
     table.lit.array[i].set(lit.r, lit.g, lit.b, edge);
     table.more.array[i].set(even, Math.max(k.own ?? 0, own), k.warm ?? 0, k.shine ?? 1);
-    table.shown.array[i].set(shown ? 1 : 0, part.opacity, 0, 0);
+    table.shown.array[i].set(shown ? 1 : 0, part.opacity, SANDY.has(kind) ? 1 : 0, 0);
 }
 
 /** parts: what each row stands for. maps: the atlas, any of which may be missing. */
@@ -48,21 +50,37 @@ export function build(parts, maps) {
     const paint = table.paint.element(at), skin = table.skin.element(at), more = table.more.element(at);
     const mapped = paint.a.greaterThan(0).select(1.0, 0.0);
     const m = new THREE[detail.full ? "MeshPhysicalNodeMaterial" : "MeshStandardNodeMaterial"]({ side: THREE.DoubleSide });
-    const base = maps.map ? paint.rgb.mul(mix(vec3(1), texture(maps.map).rgb, mapped)) : paint.rgb;
-    m.colorNode = vec4(base, 1);
+    const plain = maps.map ? paint.rgb.mul(mix(vec3(1), texture(maps.map).rgb, mapped)) : paint.rgb;
+    // 1 while Deke sits where he landed, with half the beach still stuck to him.
+    const sandy = uniform(0), dusty = detail.full && parts.some(part => part.kind === "peel");
+    const cake = Fn(() => {
+        const out = vec2(0, 1).toVar();
+        If(sandy.greaterThan(0), () => {
+            const p = positionGeometry, grain = mx_noise_float(p.mul(120));
+            const clump = mx_noise_float(p.mul(5.2)).add(mx_noise_float(p.mul(19)).mul(0.40)).add(grain.mul(0.10));
+            out.assign(vec2(smoothstep(0.27, 0.33, clump).mul(sandy).mul(table.shown.element(at).z), grain.mul(0.5).add(smoothstep(0.27, 0.55, clump).mul(0.35)).add(0.82)));
+        });
+        return out;
+    });
+    const stuck = dusty ? cake().toVar() : null, caked = dusty ? stuck.x : float(0);
+    const base = dusty ? mix(plain, vec3(0.80, 0.56, 0.29).mul(stuck.y), caked).toVar() : plain;
     const surface = maps.rough ? mix(vec3(1), texture(maps.rough).rgb, mapped) : vec3(1);
-    m.roughnessNode = skin.x.mul(surface.g);
+    m.roughnessNode = mix(skin.x.mul(surface.g), 1, caked);
     m.metalnessNode = skin.y.mul(surface.b);
+    // Polished metal needs something dark to reflect; an open sky has nothing.
+    const facingUp = normalView.y, polish = mix(float(0.42), 1.25, smoothstep(-0.35, 0.55, facingUp)).add(smoothstep(0.72, 0.92, facingUp).mul(0.55));
+    m.colorNode = vec4(base.mul(mix(float(1), polish, m.metalnessNode)), 1);
     if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)));
     if (maps.shade) m.aoNode = mix(float(1), texture(maps.shade).r, mapped);
     // Blue skylight turns yellow olive and orange mustard, so the warmer the paint, the less it takes on the sky's hue.
     const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
-    m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.30, 1.02, 0.64)), warm);
+    const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3));
+    m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(mix(vec3(1.30, 1.02, 0.64), vec3(1.18, 1.16, 0.50), lemon)), warm);
     const lit = table.lit.element(at);
     let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14))));
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
-        m.clearcoatNode = skin.z;
+        m.clearcoatNode = skin.z.mul(caked.oneMinus());
         if (m.normalNode) m.clearcoatNormalNode = m.normalNode;
         m.clearcoatRoughnessNode = skin.w;
         m.specularIntensityNode = more.w;
@@ -76,7 +94,7 @@ export function build(parts, maps) {
     // Hidden rows fold away to nothing.
     m.place = p => p.mul(table.shown.element(row.add(0.5).toInt()).x);
     m.positionNode = m.place(positionLocal);
-    m.userData = { parts, maps, table };
+    m.userData = { parts, maps, table, sandy };
     return m;
 }
 

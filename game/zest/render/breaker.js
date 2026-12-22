@@ -66,9 +66,9 @@ export class Breaker {
             const lace = texture(maps.foam, vec2(uvw.x.mul(0.20), uvw.y.mul(0.70).sub(t.mul(0.08))));
             const outer = faceDirection.greaterThan(0).select(1.0, 0.0);
             const veil = max(lace.g.mul(0.9), lace.b.mul(smoothstep(0.35, 0.75, uvw.y))).mul(outer);
-            const edge = texture(maps.lip, lipAt);
+            const edge = texture(maps.lip, lipAt), ragged = uvw.y.add(lace.r.sub(0.5).mul(0.34));
             const light = float(0.92).add(saturate(n.y).mul(0.12));
-            return mix(mix(body, colors.foam.mul(light), veil), edge.rgb.mul(1.06), edge.a.mul(smoothstep(0.50, 0.66, uvw.y)));
+            return mix(mix(body, colors.foam.mul(light), veil), edge.rgb.mul(1.06), edge.a.mul(smoothstep(0.54, 0.60, ragged)));
         })();
         material.opacityNode = max(smoothstep(0.80, 0.72, uvw.y), texture(maps.lip, lipAt).a.mul(loose)).mul(uvw.z).mul(smoothstep(0.0, 0.24, uvw.y));
         this.mesh = new THREE.Mesh(geometry, material);

@@ -144,8 +144,8 @@ def vault(atlas):
 
 def coral(atlas):
     """Four reef colours: two finger clumps, a branching one and a knobbly one."""
-    kinds = (("pink", "#e85a62", "#ff9a90", "#a82c48", 5, 24, 0.108, 0.70), ("gold", "#f0a02c", "#ffd267", "#b05a10", 8, 32, 0.086, 0.42),
-             ("plum", "#a8589c", "#dc98c6", "#642c6c", 12, 19, 0.072, 0.58), ("rust", "#d0704a", "#ffae7c", "#84362c", 21, 22, 0.060, 0.52))
+    kinds = (("pink", "#f0365c", "#ff7f8e", "#a0143e", 5, 24, 0.108, 0.70), ("gold", "#ff9a0c", "#ffc93c", "#b84c04", 8, 32, 0.086, 0.42),
+             ("plum", "#b234b4", "#ea7ddc", "#621a78", 12, 19, 0.072, 0.58), ("rust", "#ee5a1c", "#ff9a52", "#8c2412", 21, 22, 0.060, 0.52))
     for name, color, tip, deep, seed, count, girth, reach in kinds:
         rng = np.random.default_rng(seed)
         fingers = []

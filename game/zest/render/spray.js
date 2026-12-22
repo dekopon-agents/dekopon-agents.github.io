@@ -130,12 +130,12 @@ export class Spray {
             const life = varying(extra.x);
             const wear = smoothstep(0.0, 0.5, life);
             // White where it's lit, sea-blue in its own shade.
-            material.colorNode = mix(vec3(0.62, 0.82, 0.93), vec3(1.07, 1.07, 1.06), smoothstep(0.42, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
+            material.colorNode = mix(vec3(0.52, 0.79, 0.92), vec3(1.08, 1.07, 1.05), smoothstep(0.50, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
             // Thin parts vanish first, so splashes break up instead of fading.
-            material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.30), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above));
+            material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.55), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above));
         });
         const drop = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
-        this.drops = new Pool(Math.round(900 * scale), drop, (material, place, extra, push) => {
+        this.drops = new Pool(Math.round(1600 * scale), drop, (material, place, extra, push) => {
             const c = positionGeometry.xy;
             const pull = cameraViewMatrix.mul(vec4(push.xyz, 0)).xy.mul(0.02);
             const along = length(pull).add(0.0001);
@@ -163,23 +163,23 @@ export class Spray {
             this.painted.add({ x: x + r() * 0.14 * spread, y: y + r() * 0.04, z: z + r() * 0.14 * spread, vx: cx + vx * k + r() * 0.7 * spread, vy: vy * k + r() * 0.4 * spread, vz: cz + vz * k + r() * 0.7 * spread, cx, cz,
                 size: 0.10 + Math.random() * 0.12, grow: 0.75 + Math.random() * 0.6, life: 0.32 + Math.random() * 0.26, drag: 1.6, fall: 0.9, kind: pick(FAN) });
         }
-        for (let i = some(amount * 1.0); i > 0; i--) {
+        for (let i = some(amount * 0.6); i > 0; i--) {
             const k = 0.3 + Math.random() * 0.5;
             this.painted.add({ x: x + r() * 0.2 * spread, y: y + r() * 0.05, z: z + r() * 0.2 * spread, vx: cx + vx * k + r() * 0.8 * spread, vy: vy * k * 0.7 + r() * 0.3 * spread, vz: cz + vz * k + r() * 0.8 * spread, cx, cz,
                 size: 0.12 + Math.random() * 0.12, grow: 0.5 + Math.random() * 0.4, life: 0.32 + Math.random() * 0.32, drag: 1.8, fall: 0.7, kind: pick(Math.random() < 0.7 ? CLUMP : SCATTER), spin: Math.random() * 6.3, turn: r() * 1.5 });
         }
-        for (let i = some(amount * 3.5); i > 0; i--) {
+        for (let i = some(amount * 7); i > 0; i--) {
             const k = 0.7 + Math.random() * 0.9;
             this.drops.add({ x: x + r() * 0.15 * spread, y: y + r() * 0.08, z: z + r() * 0.15 * spread, vx: cx + vx * k + r() * 1.3 * spread, vy: vy * k + Math.random() * 1.2 * spread, vz: cz + vz * k + r() * 1.3 * spread, cx, cz,
-                size: 0.007 + Math.random() ** 3 * 0.030, life: 0.6 + Math.random() * 0.8, drag: 0.35, floor: true });
+                size: 0.006 + Math.random() ** 3 * 0.026, life: 0.6 + Math.random() * 0.8, drag: 0.35, floor: true });
         }
     }
 
     /** A ribbon of drops and torn foam that keeps up with whoever drew it. */
     trail(x, y, z, vx, vy, vz) {
         const r = () => Math.random() * 2 - 1;
-        this.painted.add({ x, y, z, vx: vx + r() * 0.3, vy: vy + r() * 0.3, vz: vz + r() * 0.3, cx: vx, cz: vz, size: 0.07 + Math.random() * 0.06, grow: 0.26, life: 0.40 + Math.random() * 0.2, drag: 0.1, fall: 0.8, kind: pick(Math.random() < 0.6 ? CLUMP : SCATTER), spin: Math.random() * 6.3 });
-        for (let i = 0; i < 2; i++) this.drops.add({ x: x + r() * 0.08, y: y + r() * 0.08, z: z + r() * 0.08, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
+        this.painted.add({ x, y, z, vx: vx + r() * 0.3, vy: vy + r() * 0.3, vz: vz + r() * 0.3, cx: vx, cz: vz, size: 0.06 + Math.random() * 0.05, grow: 0.20, life: 0.40 + Math.random() * 0.2, drag: 0.1, fall: 0.8, kind: pick(Math.random() < 0.6 ? CLUMP : SCATTER), spin: Math.random() * 6.3 });
+        for (let i = 0; i < 5; i++) this.drops.add({ x: x + r() * 0.08, y: y + r() * 0.08, z: z + r() * 0.08, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
     }
 
     /** One upright crown, for landings and the breaker's foot. */

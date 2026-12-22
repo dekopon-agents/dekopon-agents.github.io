@@ -2,17 +2,25 @@ import * as THREE from "three/webgpu";
 import { warmLight } from "./materials.js";
 import { Fn, attribute, cameraPosition, clamp, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 
+/** Three's own filter scatters its samples by pixel, which leaves dots along every soft edge. These seven stay put. */
+const softShadow = Fn(({ depthTexture, shadowCoord, shadow }) => {
+    const step = shadow.radius * 0.62 / shadow.mapSize.x, tap = (x, y) => texture(depthTexture, shadowCoord.xy.add(vec2(x * step, y * step))).compare(shadowCoord.z);
+    let sum = tap(0, 0).mul(2);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.26; sum = sum.add(tap(Math.cos(a), Math.sin(a))); }
+    return sum.div(8);
+});
+
 export const DAY = {
-    zenith: "#1a72dd", middle: "#4fa8f0", horizon: "#c4e8fb", glow: "#fff1c9", sun: "#fff1d2", sunPower: 3.5,
+    zenith: "#2b86f2", middle: "#63b4fb", horizon: "#cdebfc", glow: "#fff1c9", sun: "#fff1d2", sunPower: 3.5,
     toward: 38, up: 40, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.84, ground: "#7fc0b8"
 };
 export const GOLDEN = {
-    zenith: "#2277dc", middle: "#4aa0ee", horizon: "#d3dbe2", glow: "#ffce7a", sun: "#fff0cf", sunPower: 3.9,
+    zenith: "#2f88f0", middle: "#5cadf6", horizon: "#d6dde2", glow: "#ffce7a", sun: "#fff0cf", sunPower: 3.9,
     toward: 158, up: 4.2, light: { toward: -38, up: 44 }, disc: 1.0, warmth: 1.0, clouds: "dusk", cloudTint: "#fff4e4", ambient: 0.84, ground: "#86bfae"
 };
 export const DUSK = {
-    zenith: "#6a57ad", middle: "#c07fb8", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffc78a", sunPower: 3.3,
-    toward: 14, up: 8, light: { toward: -34, up: 30 }, disc: 0.62, big: 0.0010, core: "#ffc93c", drifts: 22, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.80, ground: "#a88a86"
+    zenith: "#6a69bd", middle: "#d08fb0", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffbe7c", sunPower: 3.9,
+    toward: 14, up: 8, light: { toward: -62, up: 24 }, disc: 0.80, big: 0.0010, core: "#ffd23a", drifts: 22, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.62, ground: "#8f7f92", haze: 0.0048, mist: "#6d5f86"
 };
 
 /** Even, warm light for the wardrobe screen and the turnaround boards. */
@@ -60,6 +68,7 @@ export class Sky {
         this.light.shadow.bias = -0.0004;
         this.light.shadow.normalBias = 0.02;
         this.light.shadow.radius = 3;
+        this.light.shadow.filterNode = softShadow;
         this.setShadow(9);
         scene.add(this.light, this.light.target);
         this.clouds = new THREE.Group();

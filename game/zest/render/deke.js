@@ -69,6 +69,13 @@ export class Deke {
     /** Hats that cover the crown take the leaf with them. */
     sprout(on) { reveal(this.skin, part => part.kind === "leaf", on); }
 
+    /** Sand stuck to skin and clothes, 0 to 1. */
+    cake(much) {
+        if (much === this.caked) return;
+        this.caked = much;
+        for (const m of [this.skin, ...[...this.worn.values()].map(w => w.paint)].flat()) m.userData.sandy.value = much;
+    }
+
     face(mood) {
         if (mood === this.mood) return;
         this.mood = mood;

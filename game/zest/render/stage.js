@@ -44,6 +44,10 @@ export class Stage {
         this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         this.textures = new THREE.TextureLoader();
         this.cache = new Map();
+        this.murk = uniform(0.0016);
+        // At sunset far hills go purple against the glow instead of glowing with it.
+        this.mist = uniform(new THREE.Color());
+        this.misty = uniform(0);
         this.scale = 1;
         this.pace = { slow: 0, count: 0 };
     }
@@ -88,11 +92,14 @@ export class Stage {
     }
 
     /** Distant land melts into the sky behind it, as the water does. */
-    haze(sky) {
+    haze(sky, { haze = 0.0016, mist } = {}) {
+        this.murk.value = haze;
+        this.mist.value.set(mist ?? "#000000");
+        this.misty.value = mist ? 0.7 : 0;
         if (this.scene.fogNode) return;
         const away = positionWorld.sub(cameraPosition), far = length(away);
         const low = sky.color(normalize(vec3(away.x, far.mul(0.012), away.z)));
-        this.scene.fogNode = fog(low, exp(far.mul(-0.0008)).oneMinus().mul(0.85));
+        this.scene.fogNode = fog(mix(low, this.mist, this.misty), exp(far.mul(this.murk.negate())).oneMinus().mul(0.85));
     }
 
     resize(width, height, ratio = devicePixelRatio) {

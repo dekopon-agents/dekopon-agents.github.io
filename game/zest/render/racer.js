@@ -85,7 +85,7 @@ export class RacerView {
     play(emote, length = 1.6) { this.emote = { name: emote, time: 0, length }; }
 
     update(dt, f, racer, t) {
-        const { was, now, at, view, deke } = this, c = racer.craft;
+        const { was, now, at, view, deke } = this, c = racer.craft, [first] = view.racers;
         for (const k of KEYS) at[k] = k === "yaw" || k === "flip" || k === "twist" || k === "barrel" ? turnBetween(was[k], now[k], f) : was[k] + (now[k] - was[k]) * f;
         if (Math.hypot(now.x - was.x, now.z - was.z) > 4) { at.x = now.x; at.z = now.z; at.y = now.y; at.yaw = now.yaw; }
         // Hulls sit in the water at rest and ride up onto it with speed.
@@ -120,9 +120,11 @@ export class RacerView {
             deke.ride({ crouch: this.crouch, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? -0.10 : 0, emote: e?.name, ease, time: t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
-        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
+        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || first.sat && Math.hypot(at.x - first.sat.x, at.z - first.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
         this.wet(dt, c, at, speed, sin, cos, racer);
-        const { x, z } = view.racers[0].root.position;
+        // The sand that came up with him takes a while to rinse off.
+        if (this === first) deke.cake(this.sat ? 1 : Math.max(0, (deke.caked ?? 0) - dt * 0.4));
+        const { x, z } = first.root.position;
         this.recede(Math.hypot(at.x - x, at.z - z) > 28);
     }
 

@@ -7,10 +7,10 @@ import {
 import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
 
 export const WATERS = {
-    bright: { deep: "#067c94", body: "#129fb0", crest: "#4fd2c4", shallow: "#86f0dd", foam: "#fbfdfc", clear: 0.32, dab: "#4aa9e4", chop: 0.85 },
-    gold: { deep: "#04647c", body: "#0d8fa4", crest: "#3cc8b8", shallow: "#7be6d4", foam: "#fffaf2", clear: 0.42, dab: "#46abe0", chop: 1 },
-    lagoon: { deep: "#0a8696", body: "#1ab8b8", crest: "#63e6ce", shallow: "#98f6e0", foam: "#fbfdfc", clear: 0.115, dab: "#58bff0", chop: 0.4 },
-    dusk: { deep: "#0b3f69", body: "#11718c", crest: "#38bda9", shallow: "#72d6c8", foam: "#fff1e4", clear: 0.42, dab: "#e58a5a", chop: 0.6 }
+    bright: { deep: "#05708c", body: "#149cc0", crest: "#50cfd4", shallow: "#86eee2", off: "#1a7fc4", foam: "#fbfdfc", clear: 0.32, dab: "#4aa9e4", chop: 0.85 },
+    gold: { deep: "#045f7a", body: "#0f8fae", crest: "#3fc6c0", shallow: "#7be6d8", off: "#187ab4", foam: "#fffaf2", clear: 0.42, dab: "#46abe0", chop: 1 },
+    lagoon: { deep: "#067f97", body: "#14b2c6", crest: "#5fe2d6", shallow: "#4fdccb", off: "#1c8fcb", foam: "#fbfdfc", clear: 0.15, dab: "#58bff0", chop: 0.4 },
+    dusk: { deep: "#0a3a66", body: "#126a8e", crest: "#38b4ac", shallow: "#72d6c8", off: "#3d5f9c", foam: "#fff1e4", clear: 0.95, dab: "#8a74a6", chop: 0.6 }
 };
 
 /** The same height field as sim/waves.js, as shader nodes. Returns (height, slope x, slope z, how much of it is breaker). */
@@ -113,7 +113,7 @@ export class Water {
     constructor({ nodes, sky, maps, wake, quality }) {
         this.nodes = nodes;
         this.center = uniform(new THREE.Vector2());
-        const c = this.colors = Object.fromEntries(["deep", "body", "crest", "shallow", "foam", "dab"].map(key => [key, uniform(new THREE.Color())]));
+        const c = this.colors = Object.fromEntries(["deep", "body", "crest", "shallow", "off", "foam", "dab"].map(key => [key, uniform(new THREE.Color())]));
         this.clear = uniform(0.34);
         this.chop = uniform(1);
         this.tall = uniform(1);
@@ -141,7 +141,7 @@ export class Water {
             const fine = texture(maps.water, p.mul(1 / 2.7).add(vec2(t.mul(0.05), t.mul(-0.043))));
             const bumps = streaks.rg.sub(0.5).mul(0.55).add(chop.gr.sub(0.5).mul(0.80)).add(fine.rg.sub(0.5).mul(0.55).mul(far.oneMinus()));
             // Within a few boat lengths the surface breaks into small facets, long across the view.
-            const close = smoothstep(26, 4, distance).mul(this.chop).toVar();
+            const close = smoothstep(60, 5, distance).mul(this.chop).toVar();
             const ripple = texture(maps.water, p.mul(1 / 2.4).add(chop.rg.mul(0.10)).add(vec2(t.mul(-0.09), t.mul(0.07))));
             const wavelet = texture(maps.water, p.yx.mul(1 / 5.2).add(streaks.rg.mul(0.12)).add(vec2(t.mul(0.045), t.mul(0.05))));
             const facets = ripple.rg.sub(0.5).mul(0.9).add(wavelet.gr.sub(0.5).mul(1.5)).mul(close).toVar();
@@ -191,6 +191,8 @@ export class Water {
             body.mulAssign(mix(vec3(1), vec3(0.62, 1.02, 0.96), glass));
             const away = dot(facets, eye).toVar();
             body.assign(mix(body, c.deep.mul(vec3(0.72, 0.80, 0.92)), smoothstep(0.02, 0.60, away.negate()).mul(0.62)));
+            // Open water keeps its own blue out to the haze.
+            body.assign(mix(body, c.off, smoothstep(25, 260, distance).mul(0.70).mul(glass.oneMinus())));
             const lit = body.mul(float(0.84).add(saturate(dot(normal, lamp)).mul(0.30)));
 
             const murk = exp(thickness.mul(this.clear).negate());
@@ -201,7 +203,7 @@ export class Water {
             const calm = normalize(vec3(sea.y.add(bumps.x.mul(0.30)).negate(), 1, sea.z.add(bumps.y.mul(0.30)).negate()));
             const bounce = reflect(view.negate(), calm).toVar();
             bounce.y.assign(max(bounce.y, 0).add(0.07));
-            const mirror = mix(sky.color(normalize(bounce)).mul(vec3(0.80, 0.95, 1.0)), c.crest, 0.42);
+            const mirror = mix(sky.color(normalize(bounce)).mul(vec3(0.80, 0.95, 1.0)), mix(c.crest, c.off, far), 0.42);
             const fresnel = pow(saturate(dot(calm, view)).oneMinus(), 4).mul(0.62).mul(glass.mul(0.95).oneMinus());
             const color = mix(under, mirror, saturate(fresnel)).toVar();
             // Facets leaning away carry dabs of plain sky.
@@ -211,19 +213,24 @@ export class Water {
             const toSun = saturate(dot(normalize(bounce), sunny));
             const toLamp = saturate(dot(normalize(bounce), lamp));
             const spark = smoothstep(0.60, 0.80, fine.b.mul(0.55).add(chop.b.mul(0.45)));
-            color.addAssign(sky.uniforms.glow.mul(pow(toSun, 26).mul(0.03).add(pow(toSun, 200).mul(spark.mul(1.4).add(0.12)))).mul(sky.uniforms.disc).mul(smoothstep(0.0, 0.35, wall).mul(0.85).oneMinus()));
+            color.addAssign(sky.uniforms.glow.mul(pow(toSun, 26).mul(0.07).add(pow(toSun, 110).mul(spark.mul(2.6).add(0.55)))).mul(sky.uniforms.disc).mul(smoothstep(0.0, 0.35, wall).mul(0.85).oneMinus()));
             color.addAssign(vec3(1, 0.97, 0.90).mul(pow(toLamp, 60).mul(0.45).add(pow(toLamp, 7).mul(spark).mul(0.55).mul(far.oneMinus()))));
 
-            const glint = smoothstep(0.80, 0.94, dot(normalize(vec3(facets.x.negate(), 0.62, facets.y.negate())), normalize(lamp.add(view)))).mul(smoothstep(0.55, 0.8, ripple.b)).mul(close);
-            color.addAssign(vec3(1.0, 0.96, 0.86).mul(glint).mul(0.85));
+            // A low sun lays a road of light on the sea.
+            const road = pow(saturate(dot(normalize(view.xz.negate()), normalize(sunny.xz))), 160).mul(smoothstep(0.35, 0.12, sunny.y)).mul(sky.uniforms.disc);
+            const shimmer = smoothstep(0.44, 0.62, chop.b.mul(0.5).add(wavelet.b.mul(0.5))).mul(smoothstep(-0.10, 0.22, turned));
+            color.addAssign(mix(sky.uniforms.glow, vec3(1, 0.62, 0.16), 0.55).mul(road).mul(shimmer.mul(1.5).add(far.mul(0.45)).add(0.06)).mul(glass.oneMinus()));
+
+            const glint = smoothstep(0.78, 0.93, dot(normalize(vec3(facets.x.negate(), 0.62, facets.y.negate())), normalize(lamp.add(view)))).mul(smoothstep(0.55, 0.8, ripple.b)).mul(close);
+            color.addAssign(vec3(1.0, 0.90, 0.66).mul(glint).mul(1.05));
 
             // Foam: crests, shoreline, and whatever the craft has stirred up.
             const lace = texture(maps.foam, p.mul(1 / 4.2).add(slope.mul(0.03)).add(vec2(t.mul(0.011), t.mul(-0.008))));
             const wide = texture(maps.foam, p.mul(1 / 11).sub(vec2(t.mul(0.006), t.mul(0.004))));
             const grain = lace.r.mul(0.65).add(wide.r.mul(0.35));
             const where = streaks.b.mul(0.6).add(chop.b.mul(0.4));
-            const caps = smoothstep(0.34, 0.92, height.mul(0.80).add(where.sub(0.5).mul(1.9)).add(steepness.mul(0.45)));
-            const crestFoam = max(caps.mul(0.60), smoothstep(0.80, 0.99, wall).mul(0.85));
+            const caps = smoothstep(0.46, 1.0, height.mul(0.80).add(where.sub(0.5).mul(1.9)).add(steepness.mul(0.45)));
+            const crestFoam = max(caps.mul(0.42), smoothstep(0.80, 0.99, wall).mul(0.85));
             // Averaged, so the grid the ground is stored on never shows in the waterline.
             const [d0, d1, d2, d3] = [[0.9, 0.5], [-0.5, 0.9], [-0.9, -0.5], [0.5, -0.9]].map(([x, z]) => nodes.depth(p.add(vec2(x, z))).toVar());
             const bedDepth = d0.add(d1).add(d2).add(d3).mul(0.25).toVar();
@@ -234,7 +241,9 @@ export class Water {
             const shore = max(edge.mul(0.95), smoothstep(2.4, 0.2, bedDepth).mul(pow(surf, 5)).mul(0.72));
             const stirred = wake ? wake.foam(p) : float(0);
             // A ruffle of white round anything that breaks the surface in open water.
-            const ruffle = quality.refraction ? smoothstep(0.50, 0.03, thickness.add(lace.r.sub(0.5).mul(0.4))).mul(smoothstep(0.9, 1.8, bedDepth)).mul(0.9) : float(0);
+            const open = smoothstep(0.9, 1.8, bedDepth);
+            const ruffle = quality.refraction ? smoothstep(0.62, 0.0, thickness.add(lace.r.sub(0.5).mul(0.9))).mul(open).mul(0.68) : float(0);
+            if (quality.refraction) color.mulAssign(smoothstep(1.1, 0.0, thickness).mul(open).mul(0.30).oneMinus());
             const amount = saturate(max(max(crestFoam, shore), max(stirred, ruffle))).toVar();
             const thin = max(lace.g, wide.g.mul(0.8)).mul(smoothstep(0.10, 0.34, amount));
             const churned = lace.b.mul(smoothstep(0.42, 0.66, amount));

@@ -34,7 +34,7 @@ export class Land {
             const broad = texture(maps.water, p.xz.mul(1 / 37)).b;
             const sandy = texture(maps.sand, p.xz.mul(1 / 4.5)).rgb.mul(0.65).add(texture(maps.sand, p.zx.mul(1 / 13)).rgb.mul(0.35)).mul(vec3(sandTint.r, sandTint.g, sandTint.b));
             const bed = texture(maps.seabed, p.xz.mul(1 / 7)).rgb;
-            const green = texture(maps.grass, p.xz.mul(1 / 5)).rgb.mul(0.6).add(texture(maps.canopy, p.zx.mul(1 / 19)).rgb.mul(0.4)).mul(vec3(greenTint.r, greenTint.g, greenTint.b));
+            const green = texture(maps.grass, p.xz.mul(1 / 5)).rgb.mul(0.6).add(texture(maps.canopy, p.zx.mul(1 / 19)).rgb.mul(0.4)).mul(vec3(greenTint.r, greenTint.g, greenTint.b)).mul(mix(vec3(0.42, 0.58, 0.46), vec3(0.78, 0.82, 0.70), smoothstep(0.3, 0.7, broad)));
             const wall = texture(maps.rock, vec2(p.x.add(p.z.mul(0.7)).mul(1 / 7), p.y.mul(1 / 7))).rgb;
             const stone = mix(wall, texture(maps.rock, p.xz.mul(1 / 8)).rgb, smoothstep(0.5, 0.9, flat)).mul(vec3(rockTint.r, rockTint.g, rockTint.b));
             const h = p.y;
@@ -107,12 +107,12 @@ export function garden(world, { density = 1, props }) {
             plant("boulder-" + stone + "-" + (1 + Math.floor(random() * 3)), x, z, { size: 1.1 + more ** 2 * 2.6, sink: 0.35 });
         }
         // Cliffs are stacked columns: the steeper the ground, the more of them per step.
-        if (h > 0.6 && steep > 0.85 && clear(x, z, 2)) for (let i = 0, n = Math.min(4, steep * 1.7 * style.boulders + random()); i < n - 1; i++) {
+        if (h > 0.6 && steep > 0.85 && clear(x, z, 2)) for (let i = 0, n = Math.min(3, steep * 1.05 * style.boulders + random()); i < n - 1; i++) {
             const stone = style.stone === "mixed" ? (patch > 0 ? "pink" : "grey") : style.stone;
-            plant("boulder-" + stone + "-" + (1 + Math.floor(random() * 3)), x + random() * cell, z + random() * cell, { size: [1.8 + random() * 1.4, 1.5 + random() * 1.3, 1.8 + random() * 1.4], sink: 0.8 });
+            plant("boulder-" + stone + "-" + (1 + Math.floor(random() * 3)), x + random() * cell, z + random() * cell, { size: [2.6 + random() * 2.2, 2.6 + random() * 2.4, 2.6 + random() * 2.2], sink: 1.5 });
         }
         // Green spills over the top of them.
-        if (h > 5 && steep >= 1.0 && steep < 2.4 && more < 0.42 * style.trees) plant("tree-clump-" + (1 + Math.floor(random() * 3)), x, z, { size: 0.8 + random() * 0.7, sink: -0.3 });
+        if (h > 5 && steep >= 0.9 && steep < 2.6 && more < 0.62 * style.trees) plant("tree-clump-" + (1 + Math.floor(random() * 3)), x, z, { size: 1.1 + random() * 0.9, sink: -1.1 });
     }
     // Rocks he can hit stand out from the scenery: always grey, always awash.
     world.rocks.filter(r => !r.post).forEach((rock, i) => {

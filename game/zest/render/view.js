@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { positionWorld, screenUV, texture, uniform, vec2, vec4 } from "three/tsl";
+import { mx_noise_float, positionWorld, screenUV, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { Stage } from "./stage.js";
 import { DAY, DUSK, GOLDEN, STUDIO, Sky } from "./sky.js";
 import { SeaNodes, WATERS, Water } from "./water.js";
@@ -17,7 +17,7 @@ import { ARCH } from "../sim/world.js";
 export const SKIES = { DAY, GOLDEN, DUSK, STUDIO };
 /** Rivals ride the hero's hull in their own colours. */
 // Who comes down to the water for the results: across, toward the camera, size.
-const PARTY = [["banana", -1.75, -0.9, 1.2], ["grape", -1.7, 0.7, 1.05], ["strawberry", -1.15, 2.5, 0.85], ["watermelon", 2.9, 0.2, 1.05], ["lime", 2.45, 2.5, 0.9], ["pineapple", 3.7, -1.4, 1.2]];
+const PARTY = [["banana", -1.7, -1.3, 1.35], ["grape", -1.42, 0.35, 0.95], ["strawberry", -0.66, 2.0, 0.66], ["watermelon", 2.2, -0.3, 0.95], ["lime", 1.42, 2.3, 0.74], ["pineapple", 3.2, -1.6, 1.25]];
 const RIVAL_PAINT = {
     pip: { primary: "#f3ecff", secondary: "#7a52c7", accent: "#ffd23f", decal: "#ffc928" },
     berry: { primary: "#ffe9ee", secondary: "#d93a63", accent: "#ff8fa8", decal: "#ff5a72" },
@@ -88,7 +88,7 @@ export class View {
         const look = typeof sky === "string" ? SKIES[sky] : sky;
         this.sky.apply(look, this.sheets, this.stage.renderer);
         this.water.apply(typeof water === "string" ? WATERS[water] : water, tall);
-        this.stage.haze(this.sky);
+        this.stage.haze(this.sky, look);
     }
 
     /** Swap the sea under everything. */
@@ -220,16 +220,16 @@ export class View {
             prop.scale.setScalar(size);
             set.add(prop);
         };
-        put("trophy-stump", 1.85, -0.5);
-        put(place <= 3 ? "trophy" : "rubber-duck", 1.85, -0.5, { up: 0.72, size: place <= 3 ? 1.15 : 0.9 });
-        put("palm-1", -4.6, -0.6, { yaw: 100, size: 1.0 });
-        put("palm-2", 6.4, -1.0, { yaw: 200, size: 1.05 });
+        put("trophy-stump", 1.62, -0.9);
+        put(place <= 3 ? "trophy" : "rubber-duck", 1.62, -0.9, { up: 0.72, size: place <= 3 ? 1.0 : 0.8 });
+        put("palm-1", -3.5, -1.2, { yaw: 100, size: 1.0 });
+        put("palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 });
         for (const across of [-9.4, -4.4, 3.4, 8.4]) put("bunting-pole", across, -3.2, { up: -0.2 });
         for (const across of [-9.4, 3.4]) put("bunting", across, -3.2, { up: 2.95 });
         const friends = PARTY.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
         if (this.friends = this.crowd && new Crowd(this.crowd.model, friends)) set.add(this.friends.group);
         this.stage.scene.add(set);
-        return { x, z, yaw: toLand + 0.9, sun: toLand * 180 / Math.PI + 180, camera: { yaw: -51.5, back: 4.9, up: 0.08, high: 0.74, side: 0.82, fov: 42 } };
+        return { x, z, yaw: toLand + 0.9, sun: toLand * 180 / Math.PI + 180, camera: { yaw: -51.5, back: 4.45, up: 0.07, high: 0.74, side: 0.46, fov: 35 } };
     }
 
     sparkle({ kind, x, z, racer }) {
@@ -323,10 +323,10 @@ export class View {
     crumble(x, y, z, facing) {
         this.sparks.sand(x, y, z, this.calm ? 50 : 200);
         if (!this.crater) {
-            const rings = 14, around = 56, positions = [], index = [];
+            const rings = 34, around = 120, positions = [], index = [];
             for (let i = 0; i <= rings; i++) for (let j = 0; j < around; j++) {
-                const r = i / rings * 2.0, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4);
-                positions.push(Math.sin(a) * r, 0.30 * Math.exp(-(((r - 0.98) / 0.36) ** 2)) * (1 + lump * 0.6) * (0.62 - Math.cos(a) * 0.42) + lump * 0.03 - 0.02 - Math.max(0, r - 1.6) * 0.35, Math.cos(a) * r);
+                const r = i / rings * 2.0, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4) + 0.55 * noise(Math.cos(a) * r * 6.5, Math.sin(a) * r * 6.5 + 4) + 0.3 * noise(Math.cos(a) * r * 14 + 2, Math.sin(a) * r * 14);
+                positions.push(Math.sin(a) * r, 0.40 * Math.exp(-(((r - 0.98) / 0.36) ** 2)) * (1 + lump * 0.65) * (0.62 - Math.cos(a) * 0.42) + lump * 0.05 - 0.02 - Math.max(0, r - 1.6) * 0.35, Math.cos(a) * r);
                 const next = (j + 1) % around;
                 if (i < rings) index.push(i * around + j, (i + 1) * around + j, i * around + next, i * around + next, (i + 1) * around + j, (i + 1) * around + next);
             }
@@ -335,16 +335,19 @@ export class View {
             heap.setIndex(index);
             heap.computeVertexNormals();
             const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
-            material.colorNode = texture(this.maps.sand, positionWorld.xz.mul(1 / 3)).rgb;
+            // Freshly dug: damp clods and grain, and shade warmed by the beach round it.
+            const p = positionWorld, grain = mx_noise_float(p.mul(55)).mul(0.24).add(mx_noise_float(p.mul(17)).mul(0.20));
+            material.colorNode = texture(this.maps.sand, p.xz.mul(1 / 3)).rgb.mul(grain.add(0.86)).mul(vec3(0.92, 0.84, 0.72));
+            material.emissiveNode = material.colorNode.mul(vec3(0.20, 0.14, 0.08));
             const heaped = new THREE.Mesh(heap, material);
             heaped.receiveShadow = heaped.castShadow = true;
             this.crater = new THREE.Group().add(heaped);
             // Somebody was digging here.
-            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.05, 0.08, 0.50, 0.4], ["spade", -0.45, 0.05, 1.25, 2.2]]) if (this.props.has(name)) {
+            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.18, 0.08, 0.42, 0.4], ["spade", -0.45, 0.05, 1.25, 2.2]]) if (this.props.has(name)) {
                 const toy = this.props.single(name);
                 toy.position.set(px, py, pz);
                 toy.rotation.set(0.12, turn, 0.08);
-                toy.scale.setScalar(name === "spade" ? 0.8 : 0.72);
+                toy.scale.setScalar(name === "spade" ? 0.62 : 0.5);
                 this.crater.add(toy);
             }
         }
