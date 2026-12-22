@@ -42,8 +42,9 @@ def settled(p):
     render/materials.js applies half the drop when it loads them, which is what the game shows."""
     q = np.array(p, dtype=np.float32)
     x, z = np.abs(q[..., 0]), q[..., 2].copy()
-    q[..., 2] = z - 0.048 * smooth(x, 0.11, 0.25) * smooth(z, 0.50, 0.70) * (1 - smooth(x, 0.37, 0.45))
-    q[..., 0] -= np.sign(q[..., 0]) * 0.026 * smooth(x, 0.05, 0.21) * smooth(z, 0.42, 0.56) * (1 - smooth(x, 0.36, 0.44))
+    near = 1 - smooth(np.abs(q[..., 1]), 0.23, 0.30)
+    q[..., 2] = z - near * 0.048 * smooth(x, 0.11, 0.25) * smooth(z, 0.50, 0.70) * (1 - smooth(x, 0.37, 0.45))
+    q[..., 0] -= near * np.sign(q[..., 0]) * 0.026 * smooth(x, 0.05, 0.21) * smooth(z, 0.42, 0.56) * (1 - smooth(x, 0.36, 0.44))
     return q
 
 

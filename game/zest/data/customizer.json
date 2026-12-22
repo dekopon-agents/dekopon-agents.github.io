@@ -31,7 +31,7 @@
           "id": "robot-helmet",
           "label": "Cardboard Robot Helmet",
           "unlock": "points:600",
-          "leafMode": "over",
+          "leafMode": "through",
           "hides": [
             "head",
             "eyewear"

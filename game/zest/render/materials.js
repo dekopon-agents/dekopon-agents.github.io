@@ -77,7 +77,7 @@ export function build(parts, maps) {
     const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
     m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(mix(vec3(1.30, 1.02, 0.64), vec3(1.18, 1.16, 0.50), lemon)), warm);
     const lit = table.lit.element(at);
-    let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.20))));
+    let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.05))));
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
         m.clearcoatNode = skin.z.mul(caked.oneMinus());

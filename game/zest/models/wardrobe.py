@@ -6,6 +6,7 @@ joint, so an arm can swing forward without pulling the side of the garment along
 """
 from kit import *
 import deke
+from deke import settled, unsettled
 from craft import contour, lay, pulp, slice_outline, smooth, wedges
 
 PRINTS = Path(__file__).resolve().parent / "prints"
@@ -149,25 +150,6 @@ def relax(path, rounds=3, closed=False):
             soft[0], soft[-1] = path[0], path[-1]
         path = soft
     return path
-
-
-def settled(p):
-    """Where the game ends up drawing a point of his arms or clothes: drape() in render/materials.js
-    slopes his shoulders as it loads them. The two must agree."""
-    x, y, z = np.moveaxis(np.asarray(p, dtype=float), -1, 0)
-    far, near = np.abs(x), 1 - smooth(np.abs(y), 0.23, 0.30)
-    slim = 0.026 * smooth(far, 0.05, 0.21) * smooth(z, 0.42, 0.56) * (1 - smooth(far, 0.36, 0.44))
-    drop = 0.048 * smooth(far, 0.11, 0.25) * smooth(z, 0.50, 0.70) * (1 - smooth(far, 0.37, 0.45))
-    return np.stack([x - np.sign(x) * slim * near, y, z - drop * near], -1)
-
-
-def unsettled(p):
-    """The point that settles at p."""
-    p = np.asarray(p, dtype=float)
-    q = p.copy()
-    for _ in range(60):
-        q += (p - settled(q)) * 0.6
-    return q
 
 
 def shirtsleeve(name, sign, path, profile, light, bones=None, mats=(), rows=None, folds=0.003, turns=96, printed=None, steps=130, closed=True, dome=0.8, worn=False):

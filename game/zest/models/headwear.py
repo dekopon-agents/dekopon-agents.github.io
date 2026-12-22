@@ -11,7 +11,7 @@ from scipy.ndimage import map_coordinates
 
 from kit import *
 import deke
-from wardrobe import settled
+from deke import settled
 
 # Paintings are stored square whatever they show: the unwrap in bake takes its proportions from them.
 PAINT = Path(__file__).resolve().parent / "paint"

@@ -1307,7 +1307,7 @@ def surfboard():
     import wardrobe
     snug = curve(LOOP[2:9], 9)
     normals = gradient(wardrobe.BODICE, snap(wardrobe.BODICE, snug))
-    chest = wardrobe.settled(snap(wardrobe.BODICE, snug) + normals * 0.014)
+    chest = deke.settled(snap(wardrobe.BODICE, snug) + normals * 0.014)
     route = [(0.290, 0.262, 0.862), (0.225, 0.150, 0.840), *map(tuple, chest), (0.262, 0.130, 0.500), (0.275, 0.262, 0.590)]
     high, low, path, normals = bands(route, 0.021, 0.0065, webbing)
     across = np.cross(np.gradient(path, axis=0), normals)
