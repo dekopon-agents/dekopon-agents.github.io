@@ -993,7 +993,8 @@ def explorer_vest():
     hem = lambda p: 0.452 + 0.010 * np.exp(-(p[..., 0] / 0.05) ** 2)
     body, solid, tools, (faces, bones) = vest("vest", 0.016, VEST, half, hem, khaki, 3600, TRUNK,
                                                folds=lambda p: -0.006 * np.exp(-(p[..., 0] / 0.0024) ** 2) * (p[..., 1] < 0))
-    low = (reduce(body, faces),)
+    # Small triangles round the hem would otherwise tilt the shading of the wide ones above it.
+    low = (modify(reduce(body, faces), "WEIGHTED_NORMAL", weight=100),)
     decor = []
     z = np.linspace(0.475, 0.775, 60)
     for sign in (1, -1):
