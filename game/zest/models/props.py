@@ -18,7 +18,7 @@ greens    bush, grass-tuft, flower-bush                      ground
 pickups   zest-segment, golden-dekopon, leaf-shield,
           rubber-duck, bucket-spade, bucket-yellow,
           bucket-red, spade, token-mustache,
-          token-sunglasses, token-boot, trophy               lowest point
+          token-sunglasses, token-boot, trophy, trophy-cup   lowest point
           trophy-stump                                       ground, top at 0.72
           beach-ball, crate                                  waterline, floating a little under
 garage    turntable                                          middle of the top surface
@@ -51,7 +51,7 @@ import wild
 
 GROUPS = {"course": (course, 1536), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
-SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "garage": dict(quality=88), "greens": dict(quality=74)}
+SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
 
 def build(name, size=None, samples=32, only=None):
@@ -136,7 +136,7 @@ def publish(name):
     atlas = build(name)
     atlas.export()
     for item in pickups.CARDS if name == "pickups" else ():
-        card(item, [atlas.props[item]])
+        card(item, [atlas.props[item]], yaw=pickups.CARD_TURNS.get(item, 24))
     # One bake serves both the asset and the pictures it is judged by.
     if folder := os.environ.get("PROPS_LOOK"):
         for what, (group, render) in LOOKS.items():
