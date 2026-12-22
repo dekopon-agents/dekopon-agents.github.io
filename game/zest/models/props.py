@@ -49,7 +49,7 @@ import land
 import pickups
 import wild
 
-GROUPS = {"course": (course, 1536), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
 SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 

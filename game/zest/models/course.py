@@ -15,13 +15,13 @@ def buoy_parts(atlas, name, color, deep, bright, bands):
             band = band + 0.010 * (1 / (1 + np.exp((np.abs(z - middle) - half) / 0.0025))) - 0.007 * np.exp(-((np.abs(z - middle) - half - 0.004) / 0.005) ** 2)
         return ball(p) - band
     top = RIDE + BALL * 0.97
-    a = np.arange(24) * 2 * math.pi / 24
+    a = np.arange(30) * 2 * math.pi / 30
     loop = np.stack([np.cos(a) * 0.118, 0 * a, top + 0.122 + np.sin(a) * 0.132], 1)
     eye = tube(np.concatenate([loop, loop[:1]]), 0.057, k=0.004)
     field = union(body, eye, k=0.055)
 
-    settings = dict(rough=lambda n: n.math("ADD", 0.30, n.math("MULTIPLY", cloud(3, 0.4, 0.7)(n), 0.12)), coat=0.5, bump=pebbles(26, 0.0050, 0.0016))
-    white = "#f7e8d6"
+    settings = dict(rough=lambda n: n.math("ADD", 0.30, n.math("MULTIPLY", cloud(3, 0.4, 0.7)(n), 0.12)), coat=0.5, bump=pebbles(26, 0.0050, 0.0008))
+    white = "#fdf6ec"
     in_band = lambda n: n.math("MINIMUM", sum_masks(n, bands), 1.0)
 
     def sum_masks(n, spans):
@@ -32,9 +32,11 @@ def buoy_parts(atlas, name, color, deep, bright, bands):
             total = inside if total is None else n.math("ADD", total, inside)
         return total
     paintwork = paint(f"gloss:{name}", color, over(rising(RIDE + 0.05, RIDE + 0.62, amount=0.75), bright), over(rising(0.22, -0.12, amount=0.80), deep), over(cloud(3.2, 0.45, 0.70, amount=0.28), deep), over(in_band, white), **settings)
-    angles = np.concatenate([np.linspace(-90, -20, 6)[:-1], np.linspace(-20, 90, 13)])
-    low = lathe(name + ".low", [(math.cos(math.radians(a)) * BALL * 1.004 if abs(a) < 90 else 0, RIDE + math.sin(math.radians(a)) * BALL * 0.974) for a in angles], paintwork, 36)
-    ring = sweep("eye.low", loop, 0.058, paintwork, sides=10, closed=True)
+    # The band stands proud, so rings of points run along both its edges.
+    edge = math.degrees(math.asin(bands[0][1] / BALL / 0.97))
+    angles = np.concatenate([np.linspace(-90, -edge - 1.0, 9), [-edge + 0.6, 0, edge - 0.6], np.linspace(edge + 1.0, 90, 17)])
+    low = lathe(name + ".low", [(math.cos(math.radians(a)) * BALL * (1.018 if abs(a) < edge else 1.003) if abs(a) < 90 else 0, RIDE + math.sin(math.radians(a)) * BALL * 0.973) for a in angles], paintwork, 60)
+    ring = sweep("eye.low", loop, 0.058, paintwork, sides=14, closed=True)
     p = points_of(ring)
     meet = np.clip((top + 0.075 - p[:, 2]) / 0.09, 0, 1)
     p[:, :2] *= 1 + 0.28 * meet[:, None] ** 2
@@ -45,7 +47,7 @@ def buoy_parts(atlas, name, color, deep, bright, bands):
 
 def buoys(atlas):
     buoy_parts(atlas, "buoy-red", "#e93b2b", "#b8241c", "#f65a42", [(0.0, 0.105)])
-    buoy_parts(atlas, "buoy-yellow", "#ffc012", "#e08e00", "#ffd23a", [(0.0, 0.105)])
+    buoy_parts(atlas, "buoy-yellow", "#ffcf00", "#f2a900", "#ffe03c", [(0.0, 0.105)])
 
 
 def float_buoys(atlas):

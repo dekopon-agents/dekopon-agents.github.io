@@ -40,7 +40,7 @@ export async function studio(game, { yaw = 0, craft = false, outfit = game.outfi
 }
 
 /** One prop on the props sheet's backdrop, scaled to fill the frame. */
-export async function exhibit(game, { name, kit, yaw = 0, up = 0.16, fill = 1.12, lift = 0 }) {
+export async function exhibit(game, { name, kit, yaw = 0, up = 0.16, fill = 1.5, lift = 0 }) {
     await studio(game, { backdrop: "#b9fbf7" });
     game.posed.root.visible = false;
     const { view } = game, { stage: { camera, scene } } = view;

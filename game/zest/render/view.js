@@ -222,7 +222,7 @@ export class View {
             set.add(prop);
         };
         put("trophy-stump", 1.62, -0.9);
-        put(place <= 3 ? "trophy" : "rubber-duck", 1.62, -0.9, { up: 0.72, size: place <= 3 ? 1.0 : 0.8 });
+        put(place === 1 && this.world.course.id === "sunset-zest" ? "trophy-cup" : place <= 3 ? "trophy" : "rubber-duck", 1.62, -0.9, { up: 0.72, size: place <= 3 ? 1.0 : 0.8 });
         put("palm-1", -3.5, -1.2, { yaw: 100, size: 1.0 });
         put("palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 });
         for (const across of [-9.4, -4.4, 3.4, 8.4]) put("bunting-pole", across, -3.2, { up: -0.2 });
