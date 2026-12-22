@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { drape, fuse, own, reveal, tint } from "./materials.js";
+import { STARTLED, drape, fuse, own, reveal, tint } from "./materials.js";
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const a = v(), b = v(), c = v(), d = v(), e = v(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
@@ -37,6 +37,8 @@ export class Deke {
         this.rest = Object.fromEntries(Object.entries(this.bones).map(([name, bone]) => [name, { q: bone.quaternion.clone(), p: bone.position.clone() }]));
         this.worn = new Map();
         this.leaf = { x: 0, z: 0, vx: 0, vz: 0 };
+        const nodes = this.skin.flatMap(m => m.userData.parts.map(part => part.node));
+        this.startles = nodes.filter(node => nodes.includes(STARTLED + node));
         this.face("smile");
     }
 
@@ -80,6 +82,7 @@ export class Deke {
         if (mood === this.mood) return;
         this.mood = mood;
         for (const name of ["smile", "laugh", "oh"]) this.show(name, name === mood);
+        for (const name of this.startles) { this.show(name, mood !== "oh"); this.show(STARTLED + name, mood === "oh"); }
     }
 
     relax() {

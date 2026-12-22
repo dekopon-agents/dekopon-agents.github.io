@@ -169,6 +169,13 @@ export function merge(items, more = {}) {
     return out;
 }
 
+export const STARTLED = "startled ";
+function startled(geometry) {
+    const out = geometry.clone(), from = new THREE.Vector3(), by = new THREE.Vector3(), { count } = geometry.attributes.position, moved = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) from.fromBufferAttribute(geometry.attributes.position, i).add(by.fromBufferAttribute(geometry.morphAttributes.position[0], i)).toArray(moved, i * 3);
+    return out.setAttribute("position", new THREE.BufferAttribute(moved, 3));
+}
+
 /** Collapse a loaded model to one mesh per atlas, once. */
 export function fuse(gltf) {
     if (gltf.fused) return gltf;
@@ -188,6 +195,12 @@ export function fuse(gltf) {
         const matrix = bones ? home.boneInverses[bones[0]].clone().invert().multiply(o.skeleton.boneInverses[0]) : o.matrixWorld.clone();
         if (!groups.has(key)) groups.set(key, { table, skinned: o.isSkinnedMesh, items: [] });
         groups.get(key).items.push({ geometry: o.geometry, matrix, row, bones });
+        // A shape key is what this part does in surprise: a second copy, shown in its place.
+        if (o.morphTargetDictionary) {
+            const other = paints.add(o.material, STARTLED + node);
+            other.table.parts[other.row].shown = false;
+            if (other.table === table) groups.get(key).items.push({ geometry: startled(o.geometry), matrix, row: other.row, bones });
+        }
     }
     for (const o of meshes) o.removeFromParent();
     for (const { table, skinned, items } of groups.values()) {
