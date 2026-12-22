@@ -188,6 +188,70 @@ def solid(atlas, key, field, bounds, cell, mat, faces, *extras, weight=1.0, trim
     return high
 
 
+def outward(obj, toward):
+    """Turn an open shell the way toward points: a direction, or a function of the face centres."""
+    mesh = obj.data
+    middle, normal, area = (np.empty(len(mesh.polygons) * n, dtype=np.float32) for n in (3, 3, 1))
+    mesh.polygons.foreach_get("center", middle)
+    mesh.polygons.foreach_get("normal", normal)
+    mesh.polygons.foreach_get("area", area)
+    way = toward(middle.reshape(-1, 3)) if callable(toward) else np.asarray(toward)
+    if np.sum(np.sum(normal.reshape(-1, 3) * way, -1) * area) < 0:
+        mesh.flip_normals()
+    return obj
+
+
+def lofted(name, rows, mat, toward, closed=True, caps=(None, None)):
+    """Skin a stack of lines that have the same number of points. A cap is the point that closes that end."""
+    grid = np.asarray(rows, dtype=float)
+    count, cols = grid.shape[:2]
+    verts = list(grid.reshape(-1, 3))
+    span = cols if closed else cols - 1
+    faces = [(i * cols + j, i * cols + (j + 1) % cols, (i + 1) * cols + (j + 1) % cols, (i + 1) * cols + j) for i in range(count - 1) for j in range(span)]
+    for cap, start, turn in ((caps[0], 0, -1), (caps[1], (count - 1) * cols, 1)):
+        if cap is not None:
+            verts.append(np.asarray(cap, dtype=float))
+            faces += [(len(verts) - 1, start + j, start + (j + 1) % cols)[::turn] for j in range(span)]
+    return outward(add(name, verts, faces, mat), toward)
+
+
+def respace(line, count, sharp=0.0):
+    """Walk a closed 2D line with evenly spaced points, or closer together where it turns."""
+    ring = np.vstack([line, line[:1]])
+    walked = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
+    s = np.linspace(0, walked[-1], 2400, endpoint=False)
+    p = np.stack([np.interp(s, walked, ring[:, k]) for k in range(2)], 1)
+    ahead, behind = np.roll(p, -12, 0) - p, p - np.roll(p, 12, 0)
+    turn = np.abs(np.arctan2(behind[:, 0] * ahead[:, 1] - behind[:, 1] * ahead[:, 0], np.sum(ahead * behind, 1)))
+    turn = np.mean([np.roll(turn, k) for k in range(-20, 21)], 0)
+    share = np.cumsum(1 + sharp * turn / max(turn.mean(), 1e-9))
+    return p[np.searchsorted(share, share[0] + (share[-1] - share[0]) * np.arange(count) / count)]
+
+
+def inset(field, loop, depth, steps=16):
+    """Slide a 2D line inward to a depth; points gather in corners and never cross."""
+    p = np.asarray(loop, dtype=float).copy()
+    e = 0.001
+    for i in range(steps * 2 if depth else 0):
+        want = depth * min(1.0, (i + 1) / steps)
+        g = np.stack([field(p + d) - field(p - d) for d in np.eye(2) * e], -1)
+        p -= g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9) * (field(p) + want)[:, None]
+    return p
+
+
+def quartered(atlas, key, profile, mat, sides=24, sectors=4, tolerance=0.005, weight=1.0, fine=192):
+    """A turned shape of which one sector is baked; whole() puts the sectors together."""
+    low = thin(profile, tolerance)
+    turn = np.linspace(0, 2 * math.pi / sectors, sides // sectors + 1)
+    grid = [[(math.cos(a) * r, math.sin(a) * r, z) for a in turn] for r, z in low]
+    atlas.part(key, lathe(key, profile, mat, fine), sheet(key + ".low", grid, mat), weight)
+
+
+def whole(key, sectors=4, move=None):
+    """Every sector of a part that was baked once."""
+    return [(key, then(at(rot=(0, 0, 360 / sectors * i)), *([move] if move else []))) for i in range(sectors)]
+
+
 def drawn(points, count=200, reach=0.4, grid=420):
     """A 2D distance field from a closed outline, sampled once so big volumes stay quick."""
     from scipy.ndimage import map_coordinates
@@ -464,9 +528,10 @@ def flat_place(centre, size, toward=(0, 1, 0), up=(0, 0, 1), back=2.0):
 # --- one atlas per group -------------------------------------------------------------------------
 
 class Atlas:
-    def __init__(self, name, size=1024, relief=1024, quality=80, shade=0.7):
-        """size is the colour map; relief the normal map, with occlusion at half that."""
-        self.relief, self.quality, self.shade = min(size, relief), quality, shade
+    def __init__(self, name, size=1024, relief=1024, quality=80, shade=0.7, fine=1):
+        """size is the colour map; relief the normal map, with occlusion at half that. Baking fine times
+        larger and averaging down is the only way to smooth painted edges: one ray decides each texel."""
+        self.relief, self.quality, self.shade, self.fine = min(size, relief), quality, shade, fine
         self.name, self.size, self.pairs, self.props, self.later = name, size, [], {}, []
 
     def part(self, key, high, low, weight=1.0):
@@ -488,7 +553,7 @@ class Atlas:
             high.location = low.location = (i % 6 * 24, i // 6 * 24, 0)
         bpy.context.view_layer.update()
         # Islands must sit further apart than two bake margins, or neighbours print on each other.
-        lows = bake(self.name, [(high, low) for _, high, low, _ in self.pairs], self.size, samples=samples, margin=4, spacing=10 / self.size, weights=[w for *_, w in self.pairs])
+        lows = bake(self.name, [(high, low) for _, high, low, _ in self.pairs], self.size * self.fine, samples=max(4, samples // self.fine ** 2), margin=4 * self.fine, spacing=10 / self.size, weights=[w for *_, w in self.pairs])
         self.flood()
         kinds = {}
         for low in lows:
@@ -533,11 +598,12 @@ class Atlas:
         """Carry island colours across the empty texels, so distant mip levels never fade to the background."""
         from scipy.ndimage import binary_dilation, distance_transform_edt
         images = [bpy.data.images[f"{self.name}-{key}"] for key in ("color", "orm", "normal")]
-        flat = np.empty(self.size * self.size * 4, dtype=np.float32)
+        side = self.size * self.fine
+        flat = np.empty(side * side * 4, dtype=np.float32)
         empty = None
         for image in images:
             image.pixels.foreach_get(flat)
-            pixels = flat.reshape(self.size, self.size, 4)
+            pixels = flat.reshape(side, side, 4)
             if image.name.endswith("orm"):
                 # Full-strength creases turn black once the game adds its own shadows.
                 pixels[..., 0] = 1 - (1 - pixels[..., 0]) * self.shade
@@ -553,7 +619,10 @@ class Atlas:
                 facing_out *= np.where(facing_out[..., 2:] < 0, -1, 1)
                 facing_out[..., 2] = np.maximum(facing_out[..., 2], 0.25)
                 pixels[..., :3] = facing_out / np.linalg.norm(facing_out, axis=-1, keepdims=True) / 2 + 0.5
-            image.pixels.foreach_set(pixels.ravel())
+            if self.fine > 1:
+                pixels = pixels.reshape(self.size, self.fine, self.size, self.fine, 4).mean((1, 3))
+                image.scale(self.size, self.size)
+            image.pixels.foreach_set(pixels.astype(np.float32).ravel())
             image.update()
         for key, side in (("normal", self.relief), ("orm", max(512, self.relief // 2))):
             if side < self.size:
