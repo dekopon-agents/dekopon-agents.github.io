@@ -857,16 +857,16 @@ def trophy_cup(atlas):
     foot = paint("metal:foot", "#ffb118", over(cloud(4, 0.42, 0.68, amount=0.30), "#ffcf45"), over(facing(0.1, 0.95, amount=0.55), "#ffe071"), over(facing(-0.15, -0.95, amount=0.70), "#dd7d0c"), over(edge(0.488, 0.44, 0.80), "#b0620a"), over(both_masks(rising(0.1000, 0.1012), rising(0.1935, 0.1920)), "#14aa9c"), over(both_masks(both_masks(rising(0.1000, 0.1012), rising(0.1935, 0.1920)), rising(0.12, 0.19, amount=0.5)), "#3dcdbb"),
                  over(edge(0.515, 0.57, 0.55), "#fff0a8"), rough=0.20, metal=0.35, coat=0.7)
     profile = [(0.270, 0), (0.292, 0.010), (0.292, 0.082), (0.278, 0.099), (0.257, 0.099), (0.228, 0.193), (0.184, 0.194), (0.188, 0.232), (0.156, 0.240), (0.156, 0.264), (0.096, 0.274), (0.066, 0.306), (0.070, 0.336), (0.112, 0.342), (0.114, 0.372), (0.070, 0.388)]
-    quartered(atlas, "cup-foot", rounded(profile, [0, 0.008, 0.014, 0.008, 0.004, 0.012, 0.006, 0.012, 0.010, 0.012, 0.012, 0.02, 0.006, 0.012, 0.012, 0], 6), foot, sides=24, tolerance=0.0052, weight=1.1)
+    quartered(atlas, "cup-foot", rounded(profile, [0, 0.008, 0.014, 0.008, 0.004, 0.012, 0.006, 0.012, 0.010, 0.012, 0.012, 0.02, 0.006, 0.012, 0.012, 0], 6), foot, sides=20, tolerance=0.0056, weight=1.1)
 
     vine = paint("leaf:vine", "#5fae20", over(facing(0.2, 0.95, amount=0.55), "#9bd63e"), over(facing(-0.1, -0.9, amount=0.55), "#3b7d14"), rough=0.24, coat=0.7)
     path = curve(np.array([(236, 0, 436), (262, 0, 437), (284, 0, 404), (278, 0, 344), (238, 0, 294), (180, 0, 262), (106, 0, 262)]) * unit, 60)
     girth = np.interp(np.linspace(0, 1, 60), [0, 0.06, 0.3, 0.8, 1], [0.020, 0.028, 0.026, 0.021, 0.017])
-    picks = [0, 5, 11, 20, 30, 40, 50, 59]
-    atlas.part("cup-vine", sweep("vine", path, girth, vine, sides=36), sweep("vine.low", path[picks], girth[picks] * 1.03, vine, sides=6), 0.9)
+    picks = [0, 6, 14, 24, 36, 48, 59]
+    atlas.part("cup-vine", sweep("vine", path, girth, vine, sides=36), sweep("vine.low", path[picks], girth[picks] * 1.05, vine, sides=5), 0.9)
     knob = [(0.0, -0.050), (0.034, -0.036), (0.049, 0.0), (0.034, 0.036), (0.0, 0.050)]
     seat = at(0.386, 0, 0.690)
-    atlas.part("cup-vine", moved(lathe("knob", [(max(0, math.cos(t)) * 0.049, math.sin(t) * 0.049) for t in np.linspace(-math.pi / 2, math.pi / 2, 30)], gold, 40), seat), moved(lathe("knob.low", knob, gold, 8), seat), 0.8)
+    atlas.part("cup-vine", moved(lathe("knob", [(max(0, math.cos(t)) * 0.049, math.sin(t) * 0.049) for t in np.linspace(-math.pi / 2, math.pi / 2, 30)], gold, 40), seat), moved(lathe("knob.low", knob, gold, 7), seat), 0.8)
     twig = lambda x, z, angle, long, wide: sprout(x * unit, 0.012, z * unit, angle, long, wide)
     garland = [twig(292, 398, -14, 0.215, 1.05), twig(296, 338, 18, 0.200, 1.0), twig(268, 292, 38, 0.175, 1.0), twig(218, 262, 62, 0.150, 1.05), twig(166, 238, 88, 0.110, 1.1)]
     stub = [(-0.020, 0, 0.750), (-0.022, 0, 0.810), (-0.030, 0, 0.878)]
@@ -981,3 +981,5 @@ def crate(atlas):
 MAKERS = {make.__name__.replace("_", "-"): (make, None) for make in (zest_segment, golden_dekopon, leaf_shield, rubber_duck, bucket_spade, token_mustache, token_sunglasses, token_boot, trophy, trophy_cup, trophy_stump, beach_ball, crate)}
 ALWAYS = [leaves]
 CARDS = ("zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot", "trophy", "trophy-cup", "beach-ball", "crate")
+# Turned away from the usual angle where that would hide what tells the item apart.
+CARD_TURNS = {"token-boot": 52}

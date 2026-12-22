@@ -136,7 +136,7 @@ def publish(name):
     atlas = build(name)
     atlas.export()
     for item in pickups.CARDS if name == "pickups" else ():
-        card(item, [atlas.props[item]])
+        card(item, [atlas.props[item]], yaw=pickups.CARD_TURNS.get(item, 24))
     # One bake serves both the asset and the pictures it is judged by.
     if folder := os.environ.get("PROPS_LOOK"):
         for what, (group, render) in LOOKS.items():
