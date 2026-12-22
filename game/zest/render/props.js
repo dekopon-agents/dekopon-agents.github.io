@@ -78,7 +78,7 @@ export class Props {
             group, count,
             set: (i, matrix) => { for (const m of meshes) m.setMatrixAt(i, matrix); },
             // Out of reach of the sun's shadow map and the shading pass, a model costs one draw instead of three.
-            reach: distance => { for (const m of meshes) { m.castShadow = cast && distance < 48; m.layers.set(far || distance > 60 ? FAR : 0); } },
+            reach: distance => { for (const m of meshes) { m.castShadow = cast && distance < 30; m.layers.set(far || distance > 34 ? FAR : 0); } },
             flush: (n = count) => { for (const m of meshes) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; } }
         };
     }

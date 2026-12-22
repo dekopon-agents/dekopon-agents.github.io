@@ -59,9 +59,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .narrow { width: 23rem; }
 .pick { width: min(66rem, calc(100vw - 1.6rem)); }
 .courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: .9rem; }
-.course { position: relative; display: block; padding: 0; overflow: hidden; text-align: left; background: var(--paper); border: .22rem solid var(--line); border-radius: 1.3rem; }
+.course { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 0; overflow: hidden; text-align: left; background: var(--paper); border: .22rem solid var(--line); border-radius: 1.3rem; }
 .course:not(:disabled):hover, .course:focus-visible { border-color: var(--orange); }
-.course img { display: block; width: 100%; height: auto; aspect-ratio: 16/6.6; object-fit: cover; background: #7fd0d8; }
+.course img { display: block; flex: none; width: 100%; height: auto; aspect-ratio: 16/6.6; object-fit: cover; background: #7fd0d8; }
 .course.shut { cursor: default; }
 .course.shut img { filter: grayscale(.8) brightness(.8); }
 .course-text { display: grid; padding: .55rem .95rem .75rem; font-weight: 500; }

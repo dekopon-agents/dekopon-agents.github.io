@@ -123,7 +123,7 @@ export class RacerView {
         if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
         this.wet(dt, c, at, speed, sin, cos, racer);
         const { x, z } = view.racers[0].root.position;
-        this.recede(Math.hypot(at.x - x, at.z - z) > 45);
+        this.recede(Math.hypot(at.x - x, at.z - z) > 28);
     }
 
     /** From far off, one draw each: no shadow, no contact shading. */
