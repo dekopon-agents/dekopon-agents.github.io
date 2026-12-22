@@ -69,12 +69,13 @@ export function build(parts, maps) {
     m.metalnessNode = skin.y.mul(surface.b);
     // Polished metal needs something dark to reflect; an open sky has nothing.
     const facingUp = normalView.y, polish = mix(float(0.42), 1.25, smoothstep(-0.35, 0.55, facingUp)).add(smoothstep(0.72, 0.92, facingUp).mul(0.55));
-    m.colorNode = vec4(base.mul(mix(float(1), polish, saturate(m.metalnessNode.mul(1.7)))), 1);
+    // Full sun burns bright yellow out to cream, so hold it back.
+    const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
+    m.colorNode = vec4(base.mul(mix(vec3(1), vec3(0.72, 0.62, 0.30), lemon)).mul(mix(float(1), polish, saturate(m.metalnessNode.mul(1.7)))), 1);
     if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)));
     if (maps.shade) m.aoNode = mix(float(1), texture(maps.shade).r, mapped);
     // Blue skylight turns yellow olive and orange mustard, so the warmer the paint, the less it takes on the sky's hue.
     const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
-    const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
     m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(mix(vec3(1.30, 1.02, 0.64), vec3(1.18, 1.16, 0.50), lemon)), warm);
     const lit = table.lit.element(at);
     let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.05))));
