@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b7f93; overflow: hidden; }
+#coast, #sea { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#sea[hidden] { display: none; }
+#sea:focus { outline: none; }
+header { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 1rem; font-family: "Zest", system-ui, sans-serif; color: #fff8e8; text-align: center; }
+header a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: .5rem; }
+h1 { margin: 0; font: 400 clamp(3rem, 10vw, 7rem)/1 "Zest Display", system-ui, sans-serif; }
+header button { font: 600 1.4rem "Zest", system-ui, sans-serif; color: #fff8e8; background: #0d6e7a; border: 3px solid #fff8e8; border-radius: 999px; padding: .6rem 2.4rem; cursor: pointer; }
+.playing header { display: none; }
+@font-face { font-family: "Zest"; src: url("fredoka.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "Zest Display"; src: url("lilita.woff2") format("woff2"); font-display: swap; }

@@ -1,0 +1,49 @@
+---
+permalink: play/zest-coast/index.html
+eleventyExcludeFromCollections: true
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b7f93">
+  <title>DEKOPON: ZEST COAST</title>
+  <link rel="icon" href="/assets/deke.svg">
+  <link rel="stylesheet" href="/assets/zest/zest.css">
+</head>
+<body>
+  <header>
+    <a href="/"><img src="/assets/deke.svg" width="28" height="28" alt=""> Dekopon</a>
+    <a class="docs" href="{{ site.releaseNotes }}">Docs {{ release.tag }}</a>
+    <h1>Zest Coast</h1>
+    <button type="button" id="start">Play</button>
+    <p id="notice" role="status"></p>
+    <noscript>Enable JavaScript to play.</noscript>
+  </header>
+  <main id="coast">
+    <canvas id="sea" tabindex="0" aria-label="Zest Coast game" hidden></canvas>
+  </main>
+  <script type="module">
+    const play = document.querySelector("#start");
+    const canvas = document.querySelector("#sea");
+    play.onclick = async () => {
+      play.disabled = true;
+      play.textContent = "Loading…";
+      try {
+        const { start } = await import("/assets/zest/main.js");
+        canvas.hidden = false;
+        await start({ canvas });
+        document.body.classList.add("playing");
+        canvas.focus();
+      } catch (error) {
+        console.warn(error);
+        canvas.hidden = true;
+        play.textContent = "Retry";
+        play.disabled = false;
+        document.querySelector("#notice").textContent = "Couldn’t load the game. Check your connection.";
+      }
+    };
+  </script>
+</body>
+</html>
