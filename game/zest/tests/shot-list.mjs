@@ -1,12 +1,43 @@
+import { readFileSync } from "node:fs";
+
 // Each setup runs in the page with the live game and leaves it framed like one concept image.
+const ride = (id, seconds, extra = "") => new Function("game", "return (async () => {" +
+    "await game.start('" + id + "', { mode: 'tour' }); game.autopilot = window.pilot(game.race);" +
+    "for (let t = 0; t < " + seconds + "; t += 1 / 60) game.update(1 / 60);" + extra + "})()");
+
+const { presets: PRESETS, base: BASE } = JSON.parse(readFileSync(new URL("../data/customizer.json", import.meta.url)));
+
 export const SHOTS = {
-    keyart: {
-        width: 1774, height: 887,
-        setup: game => {
-            game.poseKeyArt();
-        }
-    },
+    keyart: { width: 1774, height: 887, setup: () => window.poses.keyArt(window.game, window.tweak) },
     ...Object.fromEntries([["front", 0], ["three", 38], ["side", 90], ["back", 180]].map(([name, yaw]) => ["deke-" + name, {
-        width: 444, height: 887, setup: new Function("game", "game.poseStudio({ yaw: " + yaw + " })")
-    }]))
+        width: 444, height: 887, setup: new Function("game", "return window.poses.studio(game, { yaw: " + yaw + ", outfit: window.plain })")
+    }])),
+    // One of the wardrobe sheet's outfits, or whatever TWEAK puts on him.
+    look: { width: 560, height: 700, setup: () => window.poses.studio(window.game, { yaw: 24, ...window.tweak }) },
+    ...Object.fromEntries([4, 12, 20, 28, 36, 44].map(t => ["race-" + t, { width: 1280, height: 720, setup: ride("sunny-side-up", t + 3) }])),
+    ...Object.fromEntries(["cedar-cove", "sandbox-shoals", "sunset-zest"].flatMap(id => [6, 25].map(t => [id + "-" + t, { width: 1280, height: 720, setup: ride(id, t + 3) }]))),
+    ...Object.fromEntries([0, 1, 1.8, 2.6].map(t => ["start-" + t, { width: 1280, height: 720, setup: ride("sunny-side-up", t + 0.02) }])),
+    // The four course postcards.
+    ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["course-" + id, { width: 1280, height: 640, setup: new Function("game", "return window.poses.vista(game, '" + id + "', window.tweak)") }])),
+    // What the menus show: a picture of each course and one of each preset outfit.
+    ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["thumb-" + id, { width: 1280, height: 720, into: "art/course-" + id + ".webp", size: [640, 360], setup: new Function("game", "return window.poses.vista(game, '" + id + "')") }])),
+    ...Object.fromEntries(PRESETS.map(({ id, outfit }) => ["preset-" + id, { width: 768, height: 768, into: "cards/preset-" + id + ".webp", size: [256, 256], cut: true, setup: new Function("game", "return window.poses.studio(game, { backdrop: '#000000', yaw: 8, from: [0, 0.95, 5.3], at: [0, 0.80, 0], outfit: " + JSON.stringify({ ...BASE, ...outfit }) + " })") }])),
+    // Storyboard panels three to six.
+    "story-3": { width: 1160, height: 870, setup: () => window.poses.rivals(window.game, window.tweak) },
+    "story-4": { width: 1160, height: 870, setup: ride("sunset-zest", 3, "for (let i = 0; i < 60 * 60 && !(game.race.player.craft.trick?.time > 0.5 && game.race.player.craft.peak > 1.8); i++) game.update(1 / 60);") },
+    "story-5": { width: 1160, height: 870, setup: ride("sandbox-shoals", 4, "const c = game.race.player.craft; Object.assign(c, { x: -42, z: -58, yaw: 3.0, vx: 1, vz: -6 }); game.race.wipeout(game.race.player, 'landing'); for (let i = 0; i < 84; i++) game.update(1 / 60);") },
+    title: { width: 1440, height: 810, app: true, setup: async game => { game.app.save.data.seen.opening = true; game.app.panel.replaceChildren(); await game.app.go("title"); for (let i = 0; i < 90; i++) game.update(1 / 60); } },
+    courses: { width: 1440, height: 810, app: true, setup: async game => { game.app.save.data.medals = { "sunny-side-up": "gold", "cedar-cove": "silver" }; game.app.panel.replaceChildren(); await game.app.go("courses", { mode: "tour" }); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
+    paused: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 14; t += 1 / 60) game.update(1 / 60); await game.app.pause(); } },
+    hud: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 19; t += 1 / 60) game.update(1 / 60); } },
+    results: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 130 && !game.race.done; t += 1 / 60) game.update(1 / 60); for (let t = 0; t < 5; t += 1 / 60) { game.update(1 / 60); if (!(Math.round(t * 60) % 60)) await new Promise(r => setTimeout(r, 30)); } } },
+    ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["party-" + id, { width: 1160, height: 870, setup: ride(id, 1, "await game.view.painted('dusk'); game.party({ place: 1 }); for (let i = 0; i < 80; i++) game.update(1 / 60);") }])),
+    settings: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); game.app.go("settings"); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
+    wardrobe: { width: 1672, height: 941, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("wardrobe"); await game.dressUp({ ...game.outfit, face: "none", eyewear: "sunglasses", torso: "peel-jacket" }); for (let i = 0; i < 30; i++) game.update(1 / 60); } }
 };
+
+// The same screens on a phone, both ways up.
+for (const name of ["title", "courses", "hud", "paused", "results", "settings", "wardrobe"]) {
+    SHOTS[name + "-tall"] = { ...SHOTS[name], width: 390, height: 844, phone: true };
+    SHOTS[name + "-wide"] = { ...SHOTS[name], width: 844, height: 390, phone: true };
+}

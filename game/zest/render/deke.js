@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
-import { dressAll } from "./materials.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { fuse, own, reveal, tint } from "./materials.js";
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const a = v(), b = v(), c = v(), d = v(), e = v(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
@@ -10,17 +11,28 @@ export const CRAFT_SCALE = 0.82;
 /** Where hands and boots go on every craft, in the rider group's space. */
 export const FIT = { grip: v(0.291, 0.890, 0.140), foot: v(0.205, 0.485, -0.115), hips: v(0, 0.835, -0.205) };
 
+/** Where hands and boots go for each emote, seated on a craft. */
+const EMOTES = {
+    // Turned aside, he waves the far hand so it never crosses his face.
+    "wave": (t, look) => look < -0.3 ? { handL: [0.44 + Math.sin(t * 11) * 0.07, 1.50, 0.44 + Math.sin(t * 11) * 0.09], nod: -0.05, tip: -0.08 } : { handR: [-0.46 + Math.sin(t * 11) * 0.13, 1.60, 0.06], nod: -0.05, tip: 0.10 },
+    "mustache-twirl": t => ({ handR: [-0.20 + Math.cos(t * 13) * 0.035, 1.25 + Math.sin(t * 13) * 0.035, 0.34], nod: -0.12, tip: -0.12 }),
+    "leaf-spin": t => ({ handL: [0.50, 1.22, 0.1], handR: [-0.50, 1.22, 0.1], nod: 0.18 }),
+    "duck-squeak": t => ({ handL: [0.13, 1.02 + Math.sin(t * 16) * 0.02, 0.30], handR: [-0.13, 1.02 - Math.sin(t * 16) * 0.02, 0.30], nod: Math.sin(t * 16) * 0.06 }),
+    "boot-tap": t => ({ footR: [-0.48, 0.52 + Math.abs(Math.sin(t * 9)) * 0.12, 0.10], handR: [-0.42, 0.86, 0.0], nod: Math.sin(t * 9) * 0.05 }),
+    "disco-pose": t => (Math.sin(t * 5) > 0 ? { handR: [-0.52, 1.62, 0.1], handL: [0.36, 0.80, 0.0], hips: 0.10, nod: -0.1, tip: 0.14 } : { handR: [-0.12, 0.95, 0.30], handL: [0.36, 0.80, 0.0], hips: -0.08, nod: 0.05, tip: -0.1 }),
+    "sandcastle": t => ({ handL: [0.17, 0.95 + Math.sin(t * 9) * 0.09, 0.32], handR: [-0.17, 0.95 - Math.sin(t * 9) * 0.09, 0.32], nod: 0.2 })
+};
+
 export class Deke {
     constructor(gltf) {
         this.root = new THREE.Group();
-        this.model = gltf.scene;
+        this.model = clone(fuse(gltf).scene);
         this.root.add(this.model);
-        dressAll(this.model);
+        this.skin = own(this.model);
         this.bones = {};
-        this.parts = {};
         this.model.traverse(o => {
             if (o.isBone) this.bones[o.name] = o;
-            if (o.isMesh) { o.frustumCulled = false; this.parts[o.parent?.isGroup && o.parent.name && !o.parent.isBone && o.parent !== this.model ? o.parent.name : o.name] = o; }
+            if (o.isMesh) o.frustumCulled = false;
         });
         this.rest = Object.fromEntries(Object.entries(this.bones).map(([name, bone]) => [name, { q: bone.quaternion.clone(), p: bone.position.clone() }]));
         this.worn = new Map();
@@ -29,26 +41,32 @@ export class Deke {
     }
 
     /** Bind a garment's meshes to this skeleton; null takes the slot off. */
-    wear(slot, gltf) {
-        for (const mesh of this.worn.get(slot) ?? []) mesh.removeFromParent();
+    wear(slot, gltf, id, colors) {
+        const now = this.worn.get(slot);
+        if (gltf && now?.id === id) { tint(now.paint, colors); return; }
+        for (const mesh of now?.meshes ?? []) mesh.removeFromParent();
         this.worn.delete(slot);
         if (!gltf) return;
         const meshes = [];
-        dressAll(gltf.scene);
-        gltf.scene.traverse(o => {
+        fuse(gltf).scene.traverse(o => {
             if (!o.isSkinnedMesh) return;
             const mesh = o.clone();
             mesh.bind(new THREE.Skeleton(o.skeleton.bones.map(bone => this.bones[bone.name]), o.skeleton.boneInverses), o.bindMatrix);
             mesh.frustumCulled = false;
             meshes.push(mesh);
         });
-        for (const mesh of meshes) this.model.add(mesh);
-        this.worn.set(slot, meshes);
+        const group = new THREE.Group();
+        group.add(...meshes);
+        const paint = own(group);
+        tint(paint, colors);
+        this.model.add(group);
+        this.worn.set(slot, { id, meshes: [group], paint });
     }
 
-    show(name, on) {
-        this.model.traverse(o => { if (o.name === name || o.name.startsWith(name + "_")) o.visible = on; });
-    }
+    show(name, on) { reveal(this.skin, part => part.node === name, on); }
+
+    /** Hats that cover the crown take the leaf with them. */
+    sprout(on) { reveal(this.skin, part => part.kind === "leaf", on); }
 
     face(mood) {
         if (mood === this.mood) return;
@@ -110,7 +128,7 @@ export class Deke {
     }
 
     /** Sit on a craft. crouch 0..1 tucks, lean and pitch follow the craft, look turns the head. */
-    ride({ crouch = 0, lean = 0, pitch = 0, look = 0, nod = 0, wave = 0, time = 0 } = {}) {
+    ride({ crouch = 0, lean = 0, pitch = 0, look = 0, nod = 0, emote = null, ease = 1, time = 0 } = {}) {
         this.relax();
         const drop = crouch * 0.09;
         this.model.position.set(-lean * 0.10, FIT.hips.y - 0.42 - drop, FIT.hips.z - pitch * 0.12);
@@ -118,18 +136,67 @@ export class Deke {
         this.turn("hips", 0.16 + crouch * 0.30 + pitch * 0.25, 0, -lean * 0.16);
         this.turn("chest", 0.04 + crouch * 0.12, look * 0.25, -lean * 0.14);
         this.turn("head", -0.20 - crouch * 0.38 - pitch * 0.2 + nod, look * 0.75, lean * 0.12);
+        const act = EMOTES[emote]?.(time, look) ?? {};
         for (const [side, s] of [["L", 1], ["R", -1]]) {
-            this.reach("thigh" + side, "shin" + side, "foot" + side, v(FIT.foot.x * s, FIT.foot.y, FIT.foot.z), v(0.55 * s, 0.9, 0.55));
+            const foot = v(FIT.foot.x * s, FIT.foot.y, FIT.foot.z);
+            if (act["foot" + side]) foot.lerp(v(...act["foot" + side]), ease);
+            this.reach("thigh" + side, "shin" + side, "foot" + side, foot, v(0.55 * s, 0.9, 0.55));
             this.level("foot" + side, s);
-            if (wave && side === "R") {
-                const swing = Math.sin(time * 11) * 0.10 * wave;
-                this.reach("armR", "foreR", "handR", v(-0.42 - swing, 1.62, 0.02), v(-0.9, 1.0, -0.2));
-            } else {
-                const grip = v(FIT.grip.x * s, FIT.grip.y + 0.045, FIT.grip.z - 0.055);
-                this.reach("arm" + side, "fore" + side, "hand" + side, grip, v(0.85 * s, 0.72, -0.25));
-                this.palm(side, s);
+            const grip = v(FIT.grip.x * s, FIT.grip.y + 0.045, FIT.grip.z - 0.055), pole = v(0.85 * s, 0.72, -0.25);
+            const hand = act["hand" + side];
+            if (hand) {
+                grip.lerp(v(...hand), ease);
+                pole.lerp(v(0.95 * s, 1.0, -0.1), ease);
             }
+            this.reach("arm" + side, "fore" + side, "hand" + side, grip, pole);
+            if (!hand || ease < 0.4) this.palm(side, s);
         }
+        if (act.hips) this.turn("hips", 0, 0, act.hips * ease);
+        if (act.nod) this.turn("head", act.nod * ease, 0, (act.tip ?? 0) * ease);
+    }
+
+    /** Standing about: breathing, a gentle sway and any emote. */
+    stand({ time = 0, emote = null, ease = 1, look = 0 } = {}) {
+        this.relax();
+        this.root.updateMatrixWorld(true);
+        const breath = Math.sin(time * 2.1);
+        this.turn("hips", 0, 0, Math.sin(time * 1.05) * 0.025);
+        this.turn("chest", breath * 0.012, look * 0.3, 0);
+        this.turn("head", breath * -0.012, look * 0.6, Math.sin(time * 1.05 + 0.6) * -0.03);
+        const act = EMOTES[emote]?.(time, look) ?? {};
+        for (const [side, s] of [["L", 1], ["R", -1]]) {
+            const hand = act["hand" + side], foot = act["foot" + side];
+            if (hand) {
+                // Emote targets are given seated; standing he is lower.
+                const at = this.root.worldToLocal(this.bones["hand" + side].getWorldPosition(v()));
+                this.reach("arm" + side, "fore" + side, "hand" + side, at.lerp(v(hand[0] * 1.05, hand[1] - 0.42, hand[2] + 0.18), ease), v(0.95 * s, 0.55, -0.1));
+            }
+            if (foot) this.turn("thigh" + side, -0.35 * ease * (0.5 + 0.5 * Math.sin(time * 9)), 0, 0);
+        }
+        // A sword is no use pointing at the floor.
+        if (this.worn.get("hand")?.id === "cardboard-sword" && !act.handR) this.reach("armR", "foreR", "handR", v(-0.50, 0.63, 0.20), v(-0.95, 0.35, -0.25));
+        if (act.hips) this.turn("hips", 0, 0, act.hips * ease);
+        if (act.nod) this.turn("head", act.nod * ease, 0, (act.tip ?? 0) * ease);
+    }
+
+    /** Knocked off: limbs out in the air, then sat down with legs in front. */
+    sprawl(sat, time, happy = false) {
+        this.relax();
+        this.root.updateMatrixWorld(true);
+        this.model.position.set(0, sat ? -0.30 : 0, 0);
+        const flail = Math.sin(time * 18) * 0.3 * (1 - sat);
+        for (const [side, s] of [["L", 1], ["R", -1]]) {
+            this.turn("thigh" + side, sat ? -1.35 : -0.5 + flail * s, 0, s * 0.35);
+            this.turn("arm" + side, sat ? -0.3 : flail, 0, s * (sat ? 0.35 : 1.5));
+        }
+        if (sat && happy) {
+            // Hand behind the head, the other propping him up.
+            this.root.updateMatrixWorld(true);
+            this.reach("armR", "foreR", "handR", v(-0.40, 0.98 + Math.sin(time * 9) * 0.03, -0.16), v(-0.95, 0.75, 0));
+            this.turn("head", -0.08, 0.10, -0.12 + Math.sin(time * 9) * 0.03);
+            return;
+        }
+        this.turn("head", sat ? Math.sin(time * 7) * 0.05 : 0, sat ? Math.sin(time * 5) * 0.25 : 0, 0);
     }
 
     /** Flatten a boot on the deck. */
@@ -170,7 +237,8 @@ export class Deke {
         const flap = Math.sin(time * 9) * 0.10 * amount, flick = Math.sin(time * 13 + 1) * 0.08 * amount;
         this.turn("coatL", amount * 0.35 + flick, -amount * 0.5, amount * 0.9 + flap);
         this.turn("coatR", amount * 0.35 - flick, amount * 0.5, -amount * 0.9 + flap);
-        this.turn("coatB", amount * 1.0 + flap, 0, flick);
+        // Anything on his back holds the tail down.
+        this.turn("coatB", (amount * 1.0 + flap) * (this.worn.has("back") ? 0.2 : 1), 0, flick);
     }
 
     /** Springy leaf: push is acceleration in the head's frame. */
@@ -187,6 +255,12 @@ export class Deke {
         if (twist) this.turn("leaf1", twist, 0, 0);
         const x = Math.max(-0.7, Math.min(0.7, l.x)), z = Math.max(-0.7, Math.min(0.7, l.z));
         this.billow(0.10 + Math.min(0.7, Math.hypot(pushX, pushZ) * 0.012), time);
+        // Whatever stands on his hat, and the ends of his mustache.
+        const breeze = Math.hypot(pushX, pushZ);
+        if (this.worn.get("head")?.id === "propeller-beanie") this.bones.top.rotateY(this.whirl = (this.whirl ?? 0) + dt * (3 + breeze * 0.6));
+        else this.turn("top", x * 0.25, 0, z * 0.25 + Math.sin(time * 2.4) * 0.03);
+        this.turn("tacheL", 0, 0, z * 0.25 + Math.sin(time * 5.1) * 0.02);
+        this.turn("tacheR", 0, 0, z * 0.25 - Math.sin(time * 5.1) * 0.02);
         this.turn("leaf1", x * 0.6, 0, z * 0.6 + Math.sin(time * 2.1) * 0.02);
         this.turn("leaf2", x * 0.5, 0, z * 0.5 + Math.sin(time * 3.3 + 1) * 0.03);
         this.turn("leaf3", x * 0.5, 0, z * 0.5 + Math.sin(time * 4.7 + 2) * 0.05);

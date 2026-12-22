@@ -1,15 +1,13 @@
 import * as THREE from "three/webgpu";
 import { Fn, abs, attribute, cameraPosition, cos, dot, faceDirection, float, max, mix, normalize, positionWorld, pow, saturate, sin, smoothstep, texture, uniform, varying, vec2, vec3 } from "three/tsl";
 
-const ALONG = 150, OVER = 26;
+const ALONG = 320, OVER = 28;
 
 /** The sheet of water thrown off the top of the breaker. The face below it is ordinary sea. */
 export class Breaker {
     constructor({ nodes, sky, maps, colors }) {
         this.nodes = nodes;
-        this.peel = uniform(0);
-        this.curl = uniform(1);
-        const { place, size, front, window } = nodes.roller;
+        const { place, size, front, window, curl } = nodes.roller;
         const t = nodes.time;
         const positions = [], index = [];
         for (let i = 0; i <= ALONG; i++) for (let j = 0; j <= OVER; j++) positions.push(i / ALONG * 2 - 1, j / OVER, 0);
@@ -23,19 +21,24 @@ export class Breaker {
         geometry.setIndex(index);
         const grid = attribute("grid", "vec3");
 
+        // A hook in units of wave height: it leaves the face where that is steepest, goes over the top and drops.
+        const hook = (v, open) => {
+            const w = v.oneMinus(), a = w.mul(w).mul(w), b = w.mul(w).mul(v).mul(3), c = w.mul(v).mul(v).mul(3), d = v.mul(v).mul(v);
+            const bend = (from, one, two, three) => a.mul(from).add(b.mul(one)).add(c.mul(two)).add(d.mul(three));
+            return vec2(bend(0.30, 0.04, mix(float(0.14), 0.80, open), mix(float(0.18), 0.98, open)), bend(0.46, 0.94, mix(float(0.92), 1.46, open), mix(float(0.90), 0.36, open)));
+        };
         const shape = Fn(([u, v]) => {
             const across = u.mul(size.y).mul(0.46);
+            const strength = smoothstep(0.62, 1.0, abs(u)).oneMinus().mul(window);
             const wander = sin(across.mul(0.21).add(t.mul(0.5))).mul(0.10).add(sin(across.mul(0.63).sub(t.mul(0.9))).mul(0.05));
-            const open = smoothstep(1.0, 0.72, abs(u)).mul(window).mul(this.curl).mul(wander.add(0.95));
-            const h = size.x.mul(window);
-            const root = place.xy.add(place.zw.mul(front.sub(0.12))).add(vec2(place.w, place.z.negate()).mul(across));
-            const crest = nodes.surface(root).x;
-            // Leaves the crest level, arcs forward and drops.
-            const reach = v.mul(1.30).sub(pow(v, 3).mul(0.34)).mul(open);
-            const lift = v.mul(0.34).sub(v.mul(v).mul(0.46)).sub(pow(v, 4).mul(0.50)).mul(open);
-            const drip = sin(across.mul(5.1).add(t.mul(3))).mul(sin(across.mul(2.3).sub(t.mul(2)))).mul(0.045).mul(v.mul(v));
-            const a = front.add(reach.mul(h)).sub(0.12);
-            const y = crest.sub(0.06).add(h.mul(lift.sub(drip))).sub(open.oneMinus().mul(0.35));
+            // The lip folds back into the crest before the breaker itself runs out.
+            const open = saturate(smoothstep(0.36, 0.68, abs(u)).oneMinus().mul(window).mul(curl).mul(wander.add(0.95)));
+            const h = size.x.mul(strength), long = size.z;
+            const root = place.xy.add(place.zw.mul(front.add(long.mul(0.30)))).add(vec2(place.w, place.z.negate()).mul(across));
+            const at = hook(v, open);
+            const drip = sin(across.mul(2.9).add(t.mul(3))).mul(sin(across.mul(1.3).sub(t.mul(2)))).mul(0.05).mul(v.mul(v));
+            const a = front.add(long.mul(0.30)).add(at.x.sub(0.30).mul(h));
+            const y = nodes.surface(root).x.add(at.y.sub(0.46).sub(drip).mul(h)).sub(0.03);
             return vec3(place.x.add(place.z.mul(a)).add(place.w.mul(across)), y, place.y.add(place.w.mul(a)).sub(place.z.mul(across)));
         });
         const at = shape(grid.x, grid.y);
@@ -45,17 +48,20 @@ export class Breaker {
         const du = shape(grid.x.add(e), grid.y).sub(shape(grid.x.sub(e), grid.y));
         const dv = shape(grid.x, grid.y.add(e)).sub(shape(grid.x, grid.y.sub(e)));
         const normal = varying(normalize(dv.cross(du)));
-        const uvw = varying(vec3(grid.x.mul(size.y).mul(0.46), grid.y, window));
-        const lipAt = vec2(uvw.x.div(4.6), smoothstep(0.58, 1.0, uvw.y).oneMinus());
+        const uvw = varying(vec3(grid.x.mul(size.y).mul(0.46), grid.y, smoothstep(0.40, 0.56, abs(grid.x)).oneMinus().mul(smoothstep(0.05, 0.3, window))));
+        // Where the lip has folded away its loose strands go too.
+        const loose = varying(smoothstep(0.26, 0.42, abs(grid.x)).oneMinus());
+        const lipAt = vec2(uvw.x.div(4.6), smoothstep(0.58, 1.0, uvw.y).oneMinus().clamp(0.02, 0.98));
         material.colorNode = Fn(() => {
             const view = normalize(cameraPosition.sub(positionWorld));
             const n = normalize(normal).mul(faceDirection).toVar();
-            const streak = texture(maps.water, vec2(uvw.x.mul(0.21), uvw.y.mul(0.10).sub(t.mul(0.05)))).b;
-            const fine = texture(maps.water, vec2(uvw.x.mul(0.77), uvw.y.mul(0.16).sub(t.mul(0.10)))).b;
+            const strands = texture(maps.wall, vec2(uvw.x.mul(0.15), uvw.y.mul(0.55).sub(t.mul(0.16))));
             const thin = smoothstep(0.0, 0.9, uvw.y);
-            const body = mix(mix(colors.deep, colors.body, 0.55), colors.crest, saturate(thin.mul(0.30).add(0.12).add(streak.sub(0.5).mul(2.0)).add(fine.sub(0.5).mul(1.6)))).toVar();
+            const body = mix(mix(colors.deep, colors.body, thin.mul(0.6)), colors.crest, saturate(smoothstep(0.46, 1.0, strands.g).mul(0.42).add(thin.mul(0.08)))).toVar();
+            body.addAssign(vec3(1.0, 0.92, 0.72).mul(pow(strands.r, 5)).mul(0.5));
             const back = pow(saturate(dot(view.negate(), sky.uniforms.sun)), 4);
-            body.addAssign(sky.uniforms.glow.mul(back).mul(0.10));
+            // Sun through the curl turns it emerald, not grey.
+            body.mulAssign(vec3(0.62, 1.04, 0.98).add(vec3(0.10, 0.30, 0.16).mul(back)));
             // The outer side is laced with foam; the inside of the curl stays glassy.
             const lace = texture(maps.foam, vec2(uvw.x.mul(0.20), uvw.y.mul(0.70).sub(t.mul(0.08))));
             const outer = faceDirection.greaterThan(0).select(1.0, 0.0);
@@ -64,7 +70,7 @@ export class Breaker {
             const light = float(0.92).add(saturate(n.y).mul(0.12));
             return mix(mix(body, colors.foam.mul(light), veil), edge.rgb.mul(1.06), edge.a.mul(smoothstep(0.50, 0.66, uvw.y)));
         })();
-        material.opacityNode = max(smoothstep(0.80, 0.72, uvw.y), texture(maps.lip, lipAt).a).mul(smoothstep(0.0, 0.08, uvw.z));
+        material.opacityNode = max(smoothstep(0.80, 0.72, uvw.y), texture(maps.lip, lipAt).a.mul(loose)).mul(uvw.z).mul(smoothstep(0.0, 0.24, uvw.y));
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 2;
@@ -74,8 +80,9 @@ export class Breaker {
     shed(spray, sea, time, camera, amount) {
         const r = sea.waves.roller;
         if (!r) return;
-        const { front, strength } = sea.rollerAt(r.x, r.z, time);
+        const { front, window: strength } = this.nodes;
         if (strength < 0.3) return;
+        amount *= r.curl;
         const h = r.height * strength;
         const camAcross = (camera.position.x - r.x) * r.dz - (camera.position.z - r.z) * r.dx;
         for (let i = 0; i < amount; i++) {

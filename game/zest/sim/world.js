@@ -1,0 +1,75 @@
+import { Route } from "./route.js";
+import { Terrain } from "./terrain.js";
+import { Sea } from "./waves.js";
+
+/** Pickups that come in strings, and how far apart they sit. */
+const SPACING = 5;
+/** Cedar arches: half the opening, and how far the model is scaled up to span it. */
+export const ARCH = { half: 5.4, scale: 5.4 / 4.2 };
+export const RAMP = { long: 8, wide: 5, high: 1.9 };
+/** Red is passed on its right, yellow on its left. */
+export const SIDE = { red: 1, yellow: -1 };
+
+/** Everything on a course that the rules can touch, built from its JSON. */
+export class World {
+    constructor(course) {
+        this.course = course;
+        this.route = new Route(course.route);
+        this.terrain = new Terrain(course.land);
+        this.sea = new Sea(course.waves, (x, z) => this.terrain.depth(x, z));
+        const { route } = this;
+        this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
+            .sort((a, b) => a.s - b.s);
+        this.gates = [0.25, 0.5, 0.75, 1].map(f => f * route.length);
+        this.ramps = (course.ramps ?? []).map(({ s, offset = 0, turn = 0 }) => {
+            const at = route.at(s, offset);
+            return { ...at, yaw: at.yaw + turn * Math.PI / 180, s, offset, ramp: true };
+        });
+        // A pair of flags at each quarter of the lap, pulled in where the channel is narrow.
+        this.adrift = (course.adrift ?? []).map(({ name, s, offset }) => ({ name, ...route.at(s, offset) }));
+        for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
+            let offset = 11, at = route.at(s, side * offset);
+            while (offset > 7 && this.terrain.height(at.x, at.z) > -0.8) at = route.at(s, side * --offset);
+            this.adrift.push({ name: side < 0 ? "checkpoint-left" : "checkpoint-right", ...at });
+        }
+        this.rocks = (course.rocks ?? []).map(r => ({ r: 2, ...r }));
+        this.arches = (course.arches ?? []).map(({ s, offset = 0 }) => ({ s, ...route.at(s, offset) }));
+        for (const arch of this.arches) for (const side of [-1, 1])
+            this.rocks.push({ x: arch.x - Math.cos(arch.yaw) * side * ARCH.half, z: arch.z + Math.sin(arch.yaw) * side * ARCH.half, r: 0.9, post: true });
+        for (const { x, z, r } of course.props ?? []) if (r) this.rocks.push({ x, z, r, post: true });
+        this.zones = course.zones ?? [];
+        this.pickups = [];
+        for (const { kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
+            const at = x === undefined ? route.at(s + i * SPACING, offset + sway * Math.sin(i / Math.max(1, count - 1) * Math.PI)) : { x, z, yaw: 0 };
+            this.pickups.push({ id: this.pickups.length, kind, x: at.x, z: at.z, lift });
+        }
+        this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
+        this.fans = course.fans ?? [];
+    }
+
+    /** Height of whatever a hull would sit on: water, wet sand or a ramp. */
+    surface(x, z, t) {
+        let h = Math.max(this.sea.height(x, z, t), this.terrain.height(x, z) + 0.04);
+        for (const ramp of this.ramps) h = Math.max(h, this.onRamp(ramp, x, z, t));
+        return h;
+    }
+
+    /** Ramps are heavy: they ride the swell under their middle and stay level. */
+    lift(ramp, t) { return this.sea.height(ramp.x, ramp.z, t); }
+
+    onRamp(ramp, x, z, t) {
+        const dx = x - ramp.x, dz = z - ramp.z;
+        if (Math.abs(dx) > 9 || Math.abs(dz) > 9) return -Infinity;
+        const sin = Math.sin(ramp.yaw), cos = Math.cos(ramp.yaw);
+        const along = dx * sin + dz * cos, across = -dx * cos + dz * sin;
+        if (Math.abs(across) > RAMP.wide / 2 || Math.abs(along) > RAMP.long / 2) return -Infinity;
+        return this.lift(ramp, t) + (along / RAMP.long + 0.5) * (RAMP.high + 0.25) - 0.25;
+    }
+
+    /** A clear spot on the line to put someone back, a little before s. */
+    safe(s) {
+        const at = this.route.at(s - 4);
+        for (let back = 0; back < 40 && this.rocks.some(r => Math.hypot(r.x - at.x, r.z - at.z) < r.r + 4); back += 4) this.route.at(s - 4 - back, 0, at);
+        return at;
+    }
+}

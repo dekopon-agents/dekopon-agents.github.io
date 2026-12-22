@@ -16,32 +16,37 @@ eleventyExcludeFromCollections: true
   <header>
     <a href="/"><img src="/assets/deke.svg" width="28" height="28" alt=""> Dekopon</a>
     <a class="docs" href="{{ site.releaseNotes }}">Docs {{ release.tag }}</a>
-    <h1>Zest Coast</h1>
-    <button type="button" id="start">Play</button>
-    <p id="notice" role="status"></p>
-    <noscript>Enable JavaScript to play.</noscript>
+    <h1><img src="/assets/zest/art/logo.webp" width="1000" height="640" alt="Zest Coast"></h1>
+    <div class="boot">
+      <button type="button" id="start"><span>Play</span></button>
+      <p id="notice" role="status"></p>
+      <noscript>Enable JavaScript to play.</noscript>
+    </div>
   </header>
   <main id="coast">
     <canvas id="sea" tabindex="0" aria-label="Zest Coast game" hidden></canvas>
   </main>
   <script type="module">
     const play = document.querySelector("#start");
+    const label = play.firstElementChild;
     const canvas = document.querySelector("#sea");
     play.onclick = async () => {
       play.disabled = true;
-      play.textContent = "Loading…";
+      label.textContent = "Loading…";
+      const progress = part => play.style.setProperty("--loaded", part);
       try {
         const { start } = await import("/assets/zest/main.js");
         canvas.hidden = false;
-        await start({ canvas });
+        await start({ canvas, progress });
         document.body.classList.add("playing");
-        canvas.focus();
       } catch (error) {
         console.warn(error);
         canvas.hidden = true;
-        play.textContent = "Retry";
+        document.querySelector(".ui")?.remove();
+        progress(0);
+        label.textContent = "Retry";
         play.disabled = false;
-        document.querySelector("#notice").textContent = "Couldn’t load the game. Check your connection.";
+        document.querySelector("#notice").textContent = error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.";
       }
     };
   </script>

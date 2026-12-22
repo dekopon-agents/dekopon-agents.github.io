@@ -4,7 +4,7 @@ The static public site for [Dekopon](https://github.com/dekopon-agents/dekopon),
 
 ## Stack
 
-The site is compiled with [Eleventy](https://www.11ty.dev/) and Nunjucks. The optional arcade game loads Phaser locally after the visitor presses Play.
+The site is compiled with [Eleventy](https://www.11ty.dev/) and Nunjucks. The two optional games load only after the visitor presses Play.
 
 ## Site structure
 
@@ -31,6 +31,7 @@ The homepage is deliberately short. Detailed explanations live in independent st
 | Article visual design | `src/assets/field-guide.css` and `src/assets/provider-guide.css` |
 | Release, diagram, and multipage additions | `src/assets/release.css` |
 | Play Nice | `src/play.njk`, `game/` and `scripts/build-game.mjs` |
+| Zest Coast | `src/zest-coast.njk`, `game/zest/` and `scripts/build-game.mjs` |
 | Browser interaction | `src/assets/site.js` |
 
 Public concept pages must stand on their own. Repository Markdown is supplemental: each guide ends with **Read the latest in the Dekopon docs** for exact evolving fields and implementation limits, rather than sending a reader away to understand the core idea.
@@ -81,6 +82,23 @@ After changing the SVG, render it through a browser at exactly 1200×630 and rep
 The game build bundles JavaScript with esbuild and copies the art, CSS, Press Start 2P font and dependency licenses to `_site/assets/game/`. The development server watches the game sources. Refresh the page after a game rebuild. For a focused check run `npm run build && npm run test:game`.
 
 Deke and the footer portraits adapt this site's surfing mascot under the MIT license. The title art, level backgrounds and office sprites were generated for the game. The four office scenes and tournament props adapt illustrations supplied by the site owner. Phaser uses the MIT license and Press Start 2P uses the SIL Open Font License.
+
+## Zest Coast
+
+A 3D watercraft game at `/play/zest-coast/`. It runs on three.js with WebGPU, falls back to WebGL2, keeps saves in local storage and sends nothing anywhere.
+
+| Folder in `game/zest/` | Holds |
+| --- | --- |
+| `sim/` | The rules: waves, handling, tricks, rivals and scoring. No three.js and a fixed 60 Hz step, so `scripts/tests/zest.test.mjs` races whole courses in Node and ghosts replay exactly |
+| `courses/` | One file per course: route, islands, buoys, waves, pickups and scenery |
+| `render/` | Water, sky, spray, Deke, craft and scenery. `water.js` repeats the wave function from `sim/waves.js` in a shader, and a browser test compares the two |
+| `ui/`, `data/` | Menus, HUD and wardrobe |
+| `models/` | Blender and Pillow scripts for every model and texture. Their output is committed in `assets/`; CI never runs Blender |
+| `tests/` | Browser tests, plus `shots.mjs`, which renders the game at the framing of each concept picture |
+
+Rebuild a model with the command at the top of `models/build.py`, then render it in the game with `node game/zest/tests/shots.mjs keyart,wardrobe out`. Rendering needs a real GPU.
+
+The key art, storyboard, clouds, foam and spray sheets were generated for the game. three.js uses the MIT license; Fredoka and Lilita One use the SIL Open Font License.
 
 ## Deployment
 

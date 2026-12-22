@@ -16,10 +16,12 @@ function centre(sharp) {
 /**
  * Course wave settings to flat numbers.
  * swell: { from: compass degrees it travels toward, length, height, sharp }
- * roller: { x, z, toward, height, width, crest, every, speed } is the big travelling breaker.
+ * roller: { x, z, toward, height, width, run, crest, every, speed, curl } is a train of big breakers
+ * crossing a patch of sea width wide and run long, one passing any point every so many seconds.
+ * shoal: depth in metres where waves reach full height, so water near a beach stays calm.
  */
-export function pack({ swells = [], roller } = {}) {
-    const packed = { swells: [], roller: null };
+export function pack({ swells = [], roller, shoal = 3.2 } = {}) {
+    const packed = { swells: [], roller: null, shoal };
     for (let i = 0; i < SWELLS; i++) {
         const { toward = 0, length = 20, height = 0, sharp = 1.6, phase = i * 1.7, pace = 1 } = swells[i] ?? {};
         const k = 2 * Math.PI / length;
@@ -32,7 +34,8 @@ export function pack({ swells = [], roller } = {}) {
     }
     if (roller) {
         const angle = roller.toward * Math.PI / 180;
-        packed.roller = { every: 26, width: 60, crest: 5, speed: 7, height: 3.5, ...roller, dx: Math.sin(angle), dz: Math.cos(angle) };
+        const r = packed.roller = { every: 26, width: 60, run: 182, crest: 5, speed: 7, height: 3.5, curl: 1, ...roller, dx: Math.sin(angle), dz: Math.cos(angle) };
+        r.apart = r.every * r.speed;
     }
     return packed;
 }
@@ -52,18 +55,17 @@ export class Sea {
         this.depthAt = depthAt;
     }
 
-    /** Position of the roller's crest line along its direction of travel, and its strength at a point. */
+    /** Distance ahead of the nearest breaker's crest line, and how tall breakers stand at a point (0 to 1). */
     rollerAt(x, z, t) {
         const r = this.waves.roller;
         if (!r) return null;
         const px = x - r.x, pz = z - r.z;
         const along = px * r.dx + pz * r.dz;
         const across = px * r.dz - pz * r.dx;
-        const run = r.every * r.speed;
-        const front = ((t * r.speed) % run + run) % run - run / 2;
-        const window = (1 - smooth(r.width * 0.30, r.width * 0.5, Math.abs(across)))
-            * smooth(-run / 2, -run / 2 + 24, front) * (1 - smooth(run / 2 - 24, run / 2, front));
-        return { gap: along - front, across, strength: window, front };
+        const behind = along - t * r.speed + r.apart;
+        const gap = behind - Math.floor(behind / r.apart) * r.apart - r.apart / 2;
+        const strength = (1 - smooth(r.width * 0.30, r.width * 0.5, Math.abs(across))) * (1 - smooth(r.run / 2 - 24, r.run / 2, Math.abs(along - gap)));
+        return { gap, across, strength, front: along - gap };
     }
 
     height(x, z, t) {
@@ -80,7 +82,7 @@ export class Sea {
             const u = roller.gap / crest;
             h += height * roller.strength * (u < 0 ? Math.exp(-u * u * 0.22) : (1 + u * u * ROLLER_FACE) ** -1.3);
         }
-        return h * smooth(0.15, 3.2, this.depthAt(x, z));
+        return h * smooth(0.15, this.waves.shoal, this.depthAt(x, z));
     }
 
     /** Height, slope along x and z, and how fast the surface is rising. */

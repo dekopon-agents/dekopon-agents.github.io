@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { Fn, attribute, float, max, positionGeometry, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, attribute, exp, float, max, positionGeometry, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 
 const STAMPS = 192;
 
@@ -52,14 +52,13 @@ export class Wake {
     }
 
     at(p) {
-        const q = p.sub(this.center).div(this.span);
-        return vec2(q.x.add(0.5), float(0.5).sub(q.y));
+        return p.sub(this.center).div(this.span).add(0.5);
     }
 
     foam(p) {
         const at = this.at(p);
         const edge = saturate(p.sub(this.center).length().div(this.span * 0.5));
-        return saturate(this.map.sample(at).r).mul(smoothstep(1, 0.86, edge));
+        return exp(this.map.sample(at).r.mul(-1.5)).oneMinus().mul(0.80).mul(smoothstep(1, 0.86, edge));
     }
 
     lift(p) {
@@ -73,13 +72,16 @@ export class Wake {
         if (this.queue.length < STAMPS) this.queue.push([x, z, radius, foam, lift]);
     }
 
+    clear() { this.fresh = true; }
+
     update(dt, x, z) {
         const texel = this.span / this.size;
         const cx = Math.round(x / texel) * texel, cz = Math.round(z / texel) * texel;
         const c = this.center.value;
-        this.shift.value.set((cx - c.x) / this.span, -(cz - c.y) / this.span);
+        this.shift.value.set((cx - c.x) / this.span, (cz - c.y) / this.span);
         c.set(cx, cz);
-        this.fade.value = Math.exp(-dt / 2.4);
+        this.fade.value = this.fresh ? 0 : Math.exp(-dt / 2.4);
+        this.fresh = false;
         const [from, to] = this.targets;
         this.previous.value = from.texture;
         const { renderer } = this;

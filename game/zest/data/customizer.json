@@ -1,0 +1,335 @@
+{
+  "version": 1,
+  "saveKey": "deke.zestcoast.save.v1",
+  "base": {
+    "head": "none",
+    "face": "none",
+    "eyewear": "none",
+    "torso": "rash-guard",
+    "neck": "none",
+    "arms": "none",
+    "waist": "board-shorts",
+    "feet": "water-shoes",
+    "back": "none",
+    "hand": "none"
+  },
+  "slots": [
+    {
+      "id": "head",
+      "label": "Head",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "leaf-cap", "label": "Leaf Cap", "unlock": "default" },
+        { "id": "cedar-ranger-cap", "label": "Cedar Ranger Cap", "unlock": "finish:sunny-side-up", "leafMode": "under" },
+        { "id": "visor", "label": "Sunny Visor", "unlock": "default", "leafMode": "through" },
+        { "id": "bucket-hat", "label": "Bucket Hat", "unlock": "feat:sandbar-wipeout", "leafMode": "under" },
+        { "id": "pirate-bandana", "label": "Pirate Bandana", "unlock": "points:250", "leafMode": "under" },
+        { "id": "cowboy-hat", "label": "Cowboy Hat", "unlock": "points:250", "leafMode": "through" },
+        { "id": "traffic-cone", "label": "Traffic Cone", "unlock": "feat:three-trick-combo", "leafMode": "through" },
+        { "id": "propeller-beanie", "label": "Propeller Beanie", "unlock": "points:400", "leafMode": "over" },
+        {
+          "id": "robot-helmet",
+          "label": "Cardboard Robot Helmet",
+          "unlock": "points:600",
+          "leafMode": "over",
+          "hides": [
+            "head",
+            "eyewear"
+          ]
+        },
+        { "id": "snorkel", "label": "Snorkel", "unlock": "default", "leafMode": "through" },
+        { "id": "palm-tree-hat", "label": "Tiny Palm Tree", "unlock": "points:350", "leafMode": "over" }
+      ]
+    },
+    {
+      "id": "face",
+      "label": "Face",
+      "options": [
+        { "id": "none", "label": "Clean", "unlock": "default" },
+        { "id": "curly-mustache", "label": "Curly Mustache", "unlock": "default" },
+        { "id": "handlebar-mustache", "label": "Handlebar Mustache", "unlock": "points:150" },
+        { "id": "seed-freckles", "label": "Citrus-Seed Freckles", "unlock": "default" },
+        { "id": "blush", "label": "Zesty Blush", "unlock": "default" },
+        { "id": "peel-goatee", "label": "Peel Goatee", "unlock": "points:300" }
+      ]
+    },
+    {
+      "id": "eyewear",
+      "label": "Eyewear",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "sunglasses", "label": "Sunglasses", "unlock": "default" },
+        { "id": "star-shades", "label": "Star Shades", "unlock": "feat:stunt-10000" },
+        { "id": "goggles", "label": "Goggles", "unlock": "default" },
+        { "id": "snorkel-mask", "label": "Snorkel Mask", "unlock": "points:200" },
+        { "id": "monocle", "label": "Monocle", "unlock": "points:300" },
+        { "id": "heart-shades", "label": "Heart Shades", "unlock": "points:400" },
+        { "id": "safety-glasses", "label": "Cedar Safety Glasses", "unlock": "finish:cedar-cove" },
+        { "id": "eyepatch", "label": "Eyepatch", "unlock": "points:250" }
+      ]
+    },
+    {
+      "id": "torso",
+      "label": "Torso",
+      "options": [
+        { "id": "rash-guard", "label": "Turquoise Rash Guard", "unlock": "default" },
+        { "id": "peel-jacket", "label": "Citrus-Peel Jacket", "unlock": "default", "over": "rash-guard" },
+        { "id": "plaid-shirt", "label": "Cedar Plaid Shirt", "unlock": "default" },
+        { "id": "floral-shirt", "label": "Floral Shirt", "unlock": "points:200" },
+        { "id": "disco-jacket", "label": "Disco Jacket", "unlock": "feat:stunt-10000", "over": "rash-guard" },
+        { "id": "pirate-stripes", "label": "Pirate Stripes", "unlock": "points:250" },
+        { "id": "broker-vest", "label": "Weekend Broker Vest", "unlock": "default", "over": "rash-guard" },
+        { "id": "robot-chest", "label": "Cardboard Robot Chest", "unlock": "points:600" },
+        { "id": "life-vest", "label": "Life Vest", "unlock": "default", "over": "rash-guard" },
+        { "id": "cedar-hoodie", "label": "Cedar Hoodie", "unlock": "points:350" },
+        { "id": "explorer-vest", "label": "Explorer Vest", "unlock": "default", "over": "rash-guard" },
+        { "id": "fringe-vest", "label": "Fringe Vest", "unlock": "points:250", "over": "rash-guard" }
+      ]
+    },
+    {
+      "id": "neck",
+      "label": "Neck",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "flower-lei", "label": "Flower Lei", "unlock": "default" },
+        { "id": "shell-necklace", "label": "Shell Necklace", "unlock": "default" },
+        { "id": "least-wake-lanyard", "label": "Least Wake Lanyard", "unlock": "default" },
+        { "id": "red-bandana", "label": "Red Bandana", "unlock": "points:150" },
+        { "id": "bow-tie", "label": "Bow Tie", "unlock": "points:150" },
+        {
+          "id": "duck-ring",
+          "label": "Rubber-Duck Ring",
+          "unlock": "feat:duck-decoy",
+          "hides": [
+            "waist"
+          ]
+        },
+        { "id": "flamingo-ring", "label": "Flamingo Ring", "unlock": "points:300" }
+      ]
+    },
+    {
+      "id": "arms",
+      "label": "Arms",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "foil-gloves", "label": "Foil Gloves", "unlock": "points:600" },
+        { "id": "mint-wristbands", "label": "Mint Wristbands", "unlock": "default" },
+        { "id": "cedar-bracers", "label": "Cedar Bracers", "unlock": "points:250" },
+        { "id": "rubber-gloves", "label": "Rubber Gloves", "unlock": "points:150" }
+      ]
+    },
+    {
+      "id": "waist",
+      "label": "Waist",
+      "options": [
+        { "id": "board-shorts", "label": "Coral Board Shorts", "unlock": "default" },
+        { "id": "floral-shorts", "label": "Floral Shorts", "unlock": "default" },
+        { "id": "cargo-shorts", "label": "Cargo Shorts", "unlock": "default" },
+        { "id": "fanny-pack", "label": "Fanny Pack", "unlock": "default", "over": "board-shorts" },
+        { "id": "tool-belt", "label": "Tool Belt", "unlock": "points:200", "over": "board-shorts" },
+        { "id": "grass-skirt", "label": "Grass Skirt", "unlock": "points:300" },
+        { "id": "disco-flares", "label": "Disco Flares", "unlock": "feat:stunt-10000" }
+      ]
+    },
+    {
+      "id": "feet",
+      "label": "Feet",
+      "options": [
+        { "id": "water-shoes", "label": "Water Shoes", "unlock": "default" },
+        { "id": "cowboy-boots", "label": "Cowboy Boots", "unlock": "default" },
+        { "id": "flippers", "label": "Flippers", "unlock": "default" },
+        { "id": "roller-skates", "label": "Roller Skates", "unlock": "points:300" },
+        { "id": "sandals", "label": "Sandals", "unlock": "default" },
+        { "id": "robot-boxes", "label": "Robot Boxes", "unlock": "points:600" },
+        { "id": "bare-citrus", "label": "Bare Citrus", "unlock": "default" },
+        { "id": "hiking-boots", "label": "Hiking Boots", "unlock": "finish:cedar-cove" },
+        { "id": "pirate-boots", "label": "Pirate Boots", "unlock": "points:250" },
+        { "id": "disco-shoes", "label": "Disco Shoes", "unlock": "feat:stunt-10000" },
+        { "id": "clogs", "label": "Clogs", "unlock": "default" }
+      ]
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "cedar-tree-backpack", "label": "Tiny Cedar-Tree Backpack", "unlock": "finish:cedar-cove" },
+        { "id": "surfboard", "label": "Surfboard", "unlock": "default" },
+        { "id": "policy-scroll-tube", "label": "Policy-Scroll Tube", "unlock": "points:200" },
+        { "id": "leaf-jetpack", "label": "Decorative Leaf Jetpack", "unlock": "points:800" }
+      ]
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "options": [
+        { "id": "none", "label": "None", "unlock": "default" },
+        { "id": "red-shovel", "label": "Red Shovel", "unlock": "default" },
+        { "id": "cardboard-sword", "label": "Cardboard Sword", "unlock": "points:250" }
+      ]
+    },
+    {
+      "id": "craft",
+      "label": "Watercraft",
+      "options": [
+        { "id": "zest-runner", "label": "Zest Runner", "unlock": "default" },
+        { "id": "cedar-cutter", "label": "Cedar Cutter", "unlock": "finish:cedar-cove" },
+        { "id": "broker-bullet", "label": "Broker Bullet", "unlock": "points:500" },
+        { "id": "sandbox-skiff", "label": "Sandbox Skiff", "unlock": "feat:sandbar-wipeout" },
+        { "id": "duck-craft", "label": "Duck Craft", "unlock": "feat:duck-decoy" },
+        { "id": "disco-deco", "label": "Disco Deco", "unlock": "feat:stunt-10000" }
+      ]
+    },
+    {
+      "id": "emote",
+      "label": "Emote",
+      "options": [
+        { "id": "wave", "label": "Wave to Fans", "unlock": "default" },
+        {
+          "id": "mustache-twirl",
+          "label": "Mustache Twirl",
+          "unlock": "default",
+          "requiresAny": [
+            "face:curly-mustache",
+            "face:handlebar-mustache"
+          ]
+        },
+        { "id": "leaf-spin", "label": "Leaf Spin", "unlock": "default" },
+        { "id": "duck-squeak", "label": "Duck Squeak", "unlock": "feat:duck-decoy" },
+        {
+          "id": "boot-tap",
+          "label": "Cowboy Boot Tap",
+          "unlock": "default",
+          "requiresAny": [
+            "feet:cowboy-boots"
+          ]
+        },
+        { "id": "disco-pose", "label": "Disco Pose", "unlock": "feat:stunt-10000" },
+        { "id": "sandcastle", "label": "Build a Sandcastle", "unlock": "feat:sandbar-wipeout" }
+      ]
+    }
+  ],
+  "colors": [
+    { "id": "primary", "label": "Primary", "default": "#06b6c6" },
+    { "id": "secondary", "label": "Secondary", "default": "#fb6a45" },
+    { "id": "accent", "label": "Accent", "default": "#a5d03c" },
+    { "id": "decal", "label": "Decal", "default": "#ffa012" },
+    { "id": "peel", "label": "Peel", "default": "#ffae08" },
+    { "id": "leaf", "label": "Leaf", "default": "#76a90c" }
+  ],
+  "swatches": ["#06b6c6", "#0b7f93", "#2f6fd6", "#7a5cd0", "#e84a8a", "#fb6a45", "#ffa012", "#ffd23f", "#a5d03c", "#3f9b57", "#fff3d6", "#3a3230"],
+  "presets": [
+    {
+      "id": "classic",
+      "label": "Classic Deke",
+      "outfit": {}
+    },
+    {
+      "id": "beach-legend",
+      "label": "Beach Legend",
+      "outfit": {
+        "face": "curly-mustache",
+        "eyewear": "sunglasses"
+      }
+    },
+    {
+      "id": "fresh-peel",
+      "label": "Fresh Peel",
+      "outfit": {
+        "torso": "peel-jacket",
+        "feet": "cowboy-boots"
+      }
+    },
+    {
+      "id": "weekend-broker",
+      "label": "Weekend Broker",
+      "outfit": {
+        "head": "visor",
+        "neck": "least-wake-lanyard",
+        "waist": "fanny-pack"
+      }
+    },
+    {
+      "id": "cedar-ranger",
+      "label": "Cedar Ranger",
+      "outfit": {
+        "head": "cedar-ranger-cap",
+        "torso": "plaid-shirt",
+        "waist": "cargo-shorts",
+        "feet": "hiking-boots",
+        "back": "cedar-tree-backpack"
+      }
+    },
+    {
+      "id": "cowboy-citrus",
+      "label": "Cowboy Citrus",
+      "outfit": {
+        "head": "cowboy-hat",
+        "face": "handlebar-mustache",
+        "torso": "fringe-vest",
+        "neck": "red-bandana",
+        "feet": "cowboy-boots"
+      }
+    },
+    {
+      "id": "disco-deke",
+      "label": "Disco Deke",
+      "outfit": {
+        "eyewear": "star-shades",
+        "torso": "disco-jacket",
+        "waist": "disco-flares",
+        "feet": "disco-shoes"
+      }
+    },
+    {
+      "id": "sandbox-scientist",
+      "label": "Sandbox Scientist",
+      "outfit": {
+        "head": "bucket-hat",
+        "torso": "explorer-vest",
+        "arms": "mint-wristbands",
+        "hand": "red-shovel"
+      }
+    },
+    {
+      "id": "pirate-peel",
+      "label": "Pirate Peel",
+      "outfit": {
+        "head": "pirate-bandana",
+        "eyewear": "eyepatch",
+        "torso": "pirate-stripes",
+        "feet": "pirate-boots",
+        "hand": "cardboard-sword"
+      }
+    },
+    {
+      "id": "cardboard-robot",
+      "label": "Cardboard Robot",
+      "outfit": {
+        "head": "robot-helmet",
+        "torso": "robot-chest",
+        "arms": "foil-gloves",
+        "feet": "robot-boxes"
+      }
+    },
+    {
+      "id": "luau",
+      "label": "Luau",
+      "outfit": {
+        "neck": "flower-lei",
+        "waist": "floral-shorts",
+        "feet": "sandals",
+        "back": "surfboard"
+      }
+    },
+    {
+      "id": "pool-party",
+      "label": "Pool Party",
+      "outfit": {
+        "head": "traffic-cone",
+        "neck": "flamingo-ring",
+        "feet": "clogs"
+      }
+    }
+  ]
+}

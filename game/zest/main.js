@@ -1,141 +1,330 @@
-import * as THREE from "three/webgpu";
-import { vec4 } from "three/tsl";
-import { Stage } from "./render/stage.js";
-import { Sky, DAY, GOLDEN, DUSK, STUDIO } from "./render/sky.js";
-import { SeaNodes, Water, WATERS } from "./render/water.js";
-import { Breaker } from "./render/breaker.js";
-import { Wake } from "./render/wake.js";
-import { Spray } from "./render/spray.js";
-import { CRAFT_SCALE, Deke } from "./render/deke.js";
-import { dressAll } from "./render/materials.js";
-import { Sea } from "./sim/waves.js";
+import { DUSK } from "./render/sky.js";
+import { View, tall } from "./render/view.js";
+import { RacerView } from "./render/racer.js";
+import { COURSES, course } from "./courses/index.js";
+import { STEP } from "./sim/craft.js";
+import { Race } from "./sim/race.js";
+import { World } from "./sim/world.js";
+import { cleanOutfit } from "./sim/wardrobe.js";
+import { Save } from "./save.js";
+import { App } from "./ui/app.js";
 
+/** The poster outfit. */
+const HERO = { torso: "peel-jacket", eyewear: "sunglasses" };
+
+const TAU = Math.PI * 2;
+const smooth = (now, want, dt, rate) => now + (want - now) * Math.min(1, dt * rate);
+
+/** The live scene and its clock. ui/app.js decides which of these scenes is showing. */
 export class Game {
     constructor(canvas, options = {}) {
-        this.stage = new Stage(canvas, options.quality ?? "high", options);
-        this.time = 0;
+        this.canvas = canvas;
+        this.view = new View(canvas, options);
         this.manual = Boolean(options.manual);
+        this.worlds = new Map();
+        this.spare = 0;
+        this.state = null;
+        this.outfit = cleanOutfit(options.outfit ?? HERO);
+        this.wanted = 0;
     }
 
-    async load() {
-        const { stage } = this;
-        await stage.init();
-        const [water, foam, lip, caustics, sheet, day, dusk] = await Promise.all([
-            stage.texture("water"), stage.texture("foam"), stage.texture("lip", { color: true }), stage.texture("caustics"), stage.texture("spray", { color: true, repeat: false }),
-            stage.texture("clouds-day", { color: true, repeat: false }), stage.texture("clouds-dusk", { color: true, repeat: false })
-        ]);
-        this.sheets = { day, dusk };
-        this.sky = new Sky(stage.scene);
-        this.sky.light.shadow.mapSize.setScalar(stage.quality.shadow);
-        this.seaNodes = new SeaNodes();
-        this.wake = new Wake(stage.renderer, stage.quality.wake);
-        this.water = new Water({ nodes: this.seaNodes, sky: this.sky, maps: { water, foam, caustics }, wake: this.wake, quality: stage.quality });
-        this.breaker = new Breaker({ nodes: this.seaNodes, sky: this.sky, maps: { water, foam, lip }, colors: this.water.colors });
-        stage.scene.add(this.water.mesh, this.breaker.mesh);
-        this.spray = new Spray({ sheet, scale: stage.quality.spray });
-        this.spray.add(stage.scene);
+    get stage() { return this.view.stage; }
 
-        const [body, craft, ...clothes] = await Promise.all(["deke", "craft/zest-runner", "wear/rash-guard", "wear/board-shorts", "wear/water-shoes", "wear/shades", "wear/peel-jacket"].map(name => stage.model(name)));
-        this.deke = new Deke(body);
-        this.deke.wear("torso", clothes[0]);
-        this.deke.wear("waist", clothes[1]);
-        this.deke.wear("feet", clothes[2]);
-        this.deke.wear("eyewear", clothes[3]);
-        this.deke.wear("jacket", clothes[4]);
-        this.craft = dressAll(craft.scene);
-        this.craft.scale.setScalar(CRAFT_SCALE);
-        this.rider = new THREE.Group();
-        this.rider.add(this.craft, this.deke.root);
-        stage.scene.add(this.rider);
-        this.setSea({ swells: [{ toward: 20, length: 26, height: 0.7, sharp: 1.8 }, { toward: -35, length: 13, height: 0.35, sharp: 1.6 }, { toward: 75, length: 7, height: 0.14, sharp: 1.5 }] });
-        this.setLook(DAY, WATERS.bright);
+    async load(progress) {
+        await this.view.load(progress);
         return this;
     }
 
-    setSea(waves, depthAt) {
-        this.sea = new Sea(waves, depthAt);
-        this.seaNodes.load(this.sea.waves);
+    world(id) {
+        if (!this.worlds.has(id)) this.worlds.set(id, new World(course(id)));
+        return this.worlds.get(id);
     }
 
-    setLook(sky, water, tall = 1) {
-        this.sky.apply(sky, this.sheets, this.stage.renderer);
-        this.water.apply(water, tall);
+    async enter(id) {
+        const world = this.world(id);
+        this.view.indoors(false);
+        if (this.view.world !== world) await this.view.enter(world);
+        return world;
+    }
+
+    async start(id = COURSES[0].id, { ghost = null, ...options } = {}) {
+        const { view } = this;
+        this.state = "loading";
+        const world = await this.enter(id);
+        this.race = new Race(world, options);
+        await view.seatRacers(this.race, racer => racer.wear(this.outfit));
+        await view.haunt(ghost, this.outfit);
+        // The party afterwards is at sunset.
+        void view.painted("dusk").catch(() => {});
+        view.party = false;
+        view.chase.reset(this.race.player.craft);
+        view.place3d(this.race.player.craft);
+        this.state = "race";
+        this.spare = 0;
+        this.advance(0, null);
+    }
+
+    /** Title screen: Deke idling off the beach with the fans behind him. */
+    async beach() {
+        this.state = "loading";
+        const world = await this.enter(COURSES[0].id), { view } = this;
+        this.race = new Race(world, { mode: "free" });
+        await view.seatRacers(this.race, racer => racer.wear(this.outfit));
+        await view.haunt(null);
+        const c = this.race.player.craft, spot = world.course.title ?? { x: c.x, z: c.z, yaw: 180 };
+        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
+        view.racers[0].jump(c);
+        view.party = false;
+        view.place3d(c);
+        this.home = { x: spot.x, z: spot.z, yaw: c.yaw };
+        this.state = "title";
+        this.spare = 0;
+        this.idle = 0;
+    }
+
+    /** Wardrobe: Deke on the turntable. */
+    async garage(outfit) {
+        const { view } = this;
+        this.state = "loading";
+        await view.indoors(true);
+        this.model ??= new RacerView(view, "deke");
+        await this.model.wear(outfit);
+        view.show(this.model);
+        this.turn = { yaw: 0, speed: 0, to: null, zoom: 0.8, high: 0.74, want: 1, wantHigh: 0.74, craft: 0 };
+        this.state = "garage";
+    }
+
+    /** Try something on. Only the latest request wins. */
+    async dressUp(outfit, craft) {
+        const ask = ++this.wanted;
+        const pieces = await this.model.fetch(outfit);
+        if (ask === this.wanted) this.model.apply(outfit, pieces);
+        this.turn.craft = craft ? 1 : 0;
+    }
+
+    async redress(outfit) {
+        this.outfit = outfit;
+        for (const racer of [this.state === "garage" ? this.model : this.view.racers[0]]) await racer?.wear(outfit);
+    }
+
+    emote(name) { (this.state === "garage" ? this.model : this.view.racers[0])?.play(name, 2); }
+    spinTo(yaw) { this.turn.to = yaw; }
+
+    frame(slot) {
+        const [zoom, high] = { head: [1.12, 0.86], face: [1.6, 0.98], eyewear: [1.6, 1.02], neck: [1.35, 0.84], torso: [1.25, 0.74], arms: [1.2, 0.72], hand: [1.08, 0.74], waist: [1.3, 0.60], feet: [1.4, 0.44], craft: [0.92, 0.66] }[slot] ?? [1, 0.74];
+        Object.assign(this.turn, { want: zoom, wantHigh: high });
+        this.turn.to = slot === "back" ? Math.PI : this.turn.to ?? (Math.abs(Math.sin(this.turn.yaw / 2)) > 0.8 ? 0 : null);
+    }
+
+    /** Advance the rules in fixed steps and leave the remainder for easing. */
+    advance(dt, input) {
+        const { race, view } = this, player = view.racers[0];
+        this.spare += dt;
+        const act = input?.read(dt) ?? STILL;
+        let ticks = 0;
+        while (this.spare >= STEP && ticks++ < 6) {
+            this.spare -= STEP;
+            race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock) : act);
+            race.racers.forEach((racer, i) => view.racers[i].snapshot(racer.craft));
+        }
+        if (this.spare > STEP) this.spare = 0;
+        for (const event of race.drain()) this.happened(event);
+        const ease = this.spare / STEP, c = race.player.craft;
+        view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
+        if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.at.yaw + 0.5, back: 3.5, up: 0.14, high: 0.62, fov: 40 });
+        else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time });
+        if (input?.took("wave")) this.wave();
+        if (input?.took("recover")) race.recover();
+    }
+
+    /** Waving near the sand sets the fans off and pays a little Zest. */
+    wave() {
+        const { race, view } = this, { craft: c } = race.player;
+        view.racers[0].play(this.outfit.emote, 1.8);
+        this.app?.audio.cue("emote", { name: this.outfit.emote });
+        if (view.fansClose > 48 || race.clock < (this.waved ?? -9) + 6) return;
+        this.waved = race.clock;
+        c.meter = Math.min(1, c.meter + 0.10);
+        view.roar = 3;
+        this.app?.audio.cue("cheer");
+        this.app?.hud.pop("The crowd goes bananas", "+Zest", "good");
+    }
+
+    happened(event) {
+        const { view, race } = this, mine = event.racer === race.player, c = event.racer?.craft;
+        if (event.type === "land") {
+            view.splash(c.x, c.z, Math.min(1.8, 0.35 + event.hit * 0.13));
+            if (mine) view.chase.kick(Math.min(1, event.hit * 0.09));
+        }
+        if (event.type === "buoy-hit") event.buoy.kick = 1;
+        if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
+        if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
+        if (event.type === "recover") {
+            view.racers[race.racers.indexOf(event.racer)].jump(c);
+            if (mine && event.asked) view.chase.reset(c);
+        }
+        if (event.type === "pickup") view.sparkle(event);
+        this.app?.event(event);
+    }
+
+    /** Results: golden hour, trophy, everybody waving. */
+    party(results) {
+        const { view, race } = this, c = race.player.craft;
+        view.place3d(c);
+        const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
+        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0 });
+        view.racers[0].jump(c);
+        view.racers.slice(1).forEach(r => { r.root.visible = false; });
+        view.watch.set(c.x, 0, c.z);
+        view.party = true;
+        race.player.gaze = -0.75;
+        this.idle = -0.001;
+        this.state = "party";
+    }
+
+    photo({ yaw, up, back }) {
+        const { view } = this;
+        view.update(0, { race: this.race, ease: 1, time: view.time });
+        view.chase.orbit(view.racers[0].at, { yaw, up, back, fov: 46 });
+        this.render();
+    }
+
+    /** Floating gently in place, for the title and results. */
+    float(dt) {
+        const { race, view, home } = this, c = race.player.craft, player = view.racers[0];
+        this.idle += dt;
+        race.clock += dt;
+        const t = race.clock, sea = race.world;
+        const sin = Math.sin(home.yaw), cos = Math.cos(home.yaw);
+        c.yaw = home.yaw + Math.sin(t * 0.4) * 0.06;
+        const bow = sea.surface(c.x + sin * 0.8, c.z + cos * 0.8, t), stern = sea.surface(c.x - sin * 0.8, c.z - cos * 0.8, t), right = sea.surface(c.x - cos * 0.5, c.z + sin * 0.5, t), left = sea.surface(c.x + cos * 0.5, c.z - sin * 0.5, t);
+        c.y = (bow + stern + left + right) / 4;
+        c.pitch = Math.atan((bow - stern) / 1.6) * 0.8;
+        c.roll = Math.atan(left - right) * 0.6;
+        player.jump(c);
+        const partying = this.state === "party";
+        if (!player.emote && this.idle % (partying ? 4 : 7) < dt) player.play(partying && Math.random() < 0.4 ? this.outfit.emote : "wave", 2.6);
+        race.player.cheer = partying ? 1 : 0;
+        view.update(dt, { race, ease: 1, time: t });
+        const { yaw = 24, back = 4.4, up = 0.10, high = 0.85, side = 0, fov = 40 } = home.camera ?? race.world.course.title?.camera ?? {};
+        // On an upright phone the menu is below him.
+        const tall = view.camera.aspect < 0.9 ? partying ? 1.5 : 0.75 : 0;
+        view.chase.orbit({ x: c.x, y: c.y * 0.35, z: c.z }, { yaw: home.yaw + yaw * Math.PI / 180 + Math.sin(this.idle * 0.16) * (view.calm ? 0 : 0.10), back, up, high: high - tall, side: view.camera.aspect > 1.2 ? side : 0, fov });
+    }
+
+    showroom(dt) {
+        const { view, turn, model } = this;
+        if (turn.to !== null) {
+            const gap = Math.atan2(Math.sin(turn.to - turn.yaw), Math.cos(turn.to - turn.yaw));
+            turn.yaw += gap * Math.min(1, dt * 7);
+            turn.speed = 0;
+            if (Math.abs(gap) < 0.01) turn.to = null;
+        } else {
+            turn.yaw = (turn.yaw + turn.speed * dt) % TAU;
+            if (!turn.held) turn.speed *= Math.exp(-dt * 3);
+        }
+        turn.zoom = smooth(turn.zoom, turn.want, dt, 6);
+        turn.high = smooth(turn.high, turn.wantHigh, dt, 6);
+        view.showroom(dt, model, turn);
     }
 
     update(dt) {
-        this.time += dt;
-        this.director?.(dt);
-        const { stage: { camera }, sea } = this;
-        this.seaNodes.update(sea, this.time);
-        this.wake.update(dt, this.rider.position.x, this.rider.position.z);
-        this.spray.update(dt, (x, z) => sea.height(x, z, this.time));
-        this.sky.follow(this.rider.position, camera);
-        this.water.update(camera, this.sky);
-        this.breaker.update(sea.waves);
-        this.breaker.shed(this.spray, sea, this.time, camera, dt * 60 * 3 * this.stage.quality.spray);
+        const { state } = this;
+        if (state === "race") {
+            const { app } = this;
+            if (app && !app.running) {
+                if (app.screen === "photo") this.view.chase.orbit(this.view.racers[0].at, { ...app.shot, fov: 46 });
+                return;
+            }
+            this.advance(dt, app?.input);
+            app?.after(dt);
+        } else if (state === "title" || state === "party") this.float(dt);
+        else if (state === "garage") this.showroom(dt);
     }
 
-    /** Deke alone on a plain backdrop, for the wardrobe and the turnaround boards. */
-    poseStudio({ yaw = 0, craft = false, backdrop = "#fdf0e2" } = {}) {
-        const { stage: { camera, scene }, rider, deke } = this;
-        this.setLook(STUDIO, WATERS.bright);
-        this.water.mesh.visible = this.breaker.mesh.visible = this.sky.clouds.visible = false;
-        this.breaker.update = () => {};
-        const flat = new THREE.Color(backdrop);
-        scene.backgroundNode = vec4(flat.r, flat.g, flat.b, 1);
-        rider.position.set(0, 0, 0);
-        rider.rotation.set(0, yaw * Math.PI / 180, 0);
-        this.craft.visible = craft;
-        deke.relax();
-        camera.fov = 20;
-        camera.position.set(0, 0.95, 5.6);
-        camera.lookAt(0, 0.793, 0);
-        camera.updateProjectionMatrix();
-        for (let i = 0; i < 2; i++) this.update(1 / 60);
-    }
-
-    /** The poster: Deke bursting off a wave at golden hour. */
-    poseKeyArt() {
-        const { stage: { camera }, rider, deke, spray, wake } = this;
-        this.setLook(GOLDEN, WATERS.bright, 1.0);
-        const every = 26, speed = 7;
-        this.setSea({
-            swells: [{ toward: 250, length: 17, height: 0.55, sharp: 1.9 }, { toward: 300, length: 8, height: 0.26, sharp: 1.7 }, { toward: 215, length: 4.3, height: 0.12, sharp: 1.5 }, { toward: 275, length: 30, height: 0.3, sharp: 1.6 }],
-            roller: { x: 4.4, z: -8, toward: 270, height: 3.3, width: 60, crest: 3.4, every, speed }
-        });
-        this.time = every / 2 - 50 / 60;
-        rider.position.set(0.34, 0.24, 0);
-        rider.rotation.set(-0.26, -0.84, -0.16, "YXZ");
-        deke.face("laugh");
-        deke.ride({ crouch: 0.10, lean: 0.12, look: 0.42, nod: 0.10, time: 0 });
-        deke.flutter(0.01, 30, 30, 0, 0.7);
-        camera.fov = 33;
-        camera.position.set(-0.06, 0.66, 3.75);
-        camera.rotation.set(0.095, 0, 0);
-        camera.updateProjectionMatrix();
-        for (let i = 0; i < 50; i++) this.update(1 / 60);
-    }
-
-    render() { this.stage.render(); }
+    render() { this.view.render(); }
 
     run() {
         let last = performance.now();
         this.stage.renderer.setAnimationLoop(now => {
-            if (this.manual) return;
-            this.update(Math.min(0.05, (now - last) / 1000));
+            if (this.manual || this.state === "loading" || !this.state) { last = now; return; }
+            const gap = (now - last) / 1000, dt = Math.min(0.05, gap);
             last = now;
+            this.update(dt);
             this.render();
+            this.app?.tick();
+            if (this.state === "race" && this.app?.running && this.stage.settle(gap)) this.app.tooSlow();
         });
     }
 }
 
-export const LOOKS = { DAY, GOLDEN, DUSK, WATERS };
+const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false, rear: false };
 
-export async function start({ canvas, ...options }) {
-    const game = await new Game(canvas, options).load();
+/** Drag to turn, scroll or pinch to zoom, in the wardrobe and photo mode. */
+function handle(game, app, canvas) {
+    const touches = new Map();
+    let gap = 0;
+    canvas.addEventListener("pointerdown", e => {
+        if (!["wardrobe", "photo"].includes(app.screen)) return;
+        canvas.setPointerCapture(e.pointerId);
+        touches.set(e.pointerId, e);
+        if (app.screen === "wardrobe") Object.assign(game.turn, { held: true, to: null });
+    });
+    canvas.addEventListener("pointermove", e => {
+        const before = touches.get(e.pointerId);
+        if (!before) return;
+        touches.set(e.pointerId, e);
+        if (touches.size === 2) {
+            const [a, b] = [...touches.values()], now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+            if (gap) zoom(now / gap);
+            gap = now;
+            return;
+        }
+        const dx = e.clientX - before.clientX, dy = e.clientY - before.clientY;
+        if (app.screen === "wardrobe") { game.turn.yaw += dx * 0.011; game.turn.speed = dx * 0.4; } else if (app.shot) {
+            app.shot.yaw -= dx * 0.008;
+            app.shot.up = Math.max(-0.05, Math.min(1.3, app.shot.up + dy * 0.006));
+        }
+    });
+    const end = e => {
+        touches.delete(e.pointerId);
+        gap = 0;
+        if (game.turn) game.turn.held = false;
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+    const zoom = k => {
+        if (app.screen === "wardrobe") game.turn.want = Math.max(0.7, Math.min(2.4, game.turn.want * k));
+        else if (app.screen === "photo") app.shot.back = Math.max(2, Math.min(14, app.shot.back / k));
+    };
+    canvas.addEventListener("wheel", e => {
+        if (!["wardrobe", "photo"].includes(app.screen)) return;
+        e.preventDefault();
+        zoom(Math.exp(-e.deltaY * 0.0012));
+    }, { passive: false });
+}
+
+/** Start modest on phones, and at whatever this machine last proved it could manage. */
+function pickQuality({ quality, tier }) {
+    if (quality !== "auto") return quality;
+    if (tier) return tier;
+    const small = matchMedia("(pointer: coarse)").matches;
+    return small ? "low" : (navigator.hardwareConcurrency ?? 4) >= 8 ? "high" : "medium";
+}
+
+export async function start({ canvas, progress, bare = false, ...options }) {
+    const save = new Save();
+    const game = new Game(canvas, { ...options, quality: options.quality ?? pickQuality(save.data.settings), outfit: bare ? HERO : save.data.outfit });
+    await game.load(progress);
     const fit = () => game.stage.resize(canvas.clientWidth, canvas.clientHeight);
     addEventListener("resize", fit);
     fit();
+    if (!bare) {
+        const app = game.app = new App(game, save, canvas.parentElement);
+        handle(game, app, canvas);
+        await app.open();
+    }
     game.run();
     return game;
 }

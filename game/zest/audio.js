@@ -1,0 +1,228 @@
+// Every sound is made here from oscillators and noise; nothing is downloaded.
+const hz = midi => 440 * 2 ** ((midi - 69) / 12);
+
+export class Audio {
+    constructor() {
+        this.level = { sound: 0.8, music: 0.6 };
+        this.muted = false;
+        this.context = null;
+        this.beat = 0;
+        this.next = 0;
+        this.tune = null;
+    }
+
+    /** Browsers only allow sound after a tap or key press. */
+    wake() {
+        if (!this.context) {
+            const Context = window.AudioContext ?? window.webkitAudioContext;
+            if (!Context) return;
+            const context = this.context = new Context();
+            this.master = context.createDynamicsCompressor();
+            this.master.connect(context.destination);
+            this.fx = context.createGain();
+            this.band = context.createGain();
+            this.fx.connect(this.master);
+            this.band.connect(this.master);
+            const noise = this.noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+            const data = noise.getChannelData(0);
+            let brown = 0;
+            for (let i = 0; i < data.length; i++) { brown = brown * 0.86 + (Math.random() * 2 - 1) * 0.32; data[i] = brown; }
+            this.motor();
+            this.apply();
+        }
+        this.context.resume?.().catch(() => {});
+    }
+
+    set({ sound = this.level.sound, music = this.level.music, muted = this.muted }) {
+        this.level = { sound, music };
+        this.muted = muted;
+        this.apply();
+    }
+
+    apply() {
+        if (!this.context) return;
+        const now = this.context.currentTime, on = this.muted || this.paused ? 0 : 1;
+        this.fx.gain.setTargetAtTime(on * this.level.sound * 0.9, now, 0.04);
+        this.band.gain.setTargetAtTime((this.muted ? 0 : this.paused ? 0.35 : 1) * this.level.music * 0.5, now, 0.08);
+    }
+
+    pause(on) {
+        this.paused = on;
+        this.apply();
+    }
+
+    /** Hidden tab: stop completely. */
+    sleep(on) {
+        if (on) this.context?.suspend?.().catch(() => {}); else this.context?.resume?.().catch(() => {});
+    }
+
+    motor() {
+        const { context } = this;
+        const out = context.createGain(), low = context.createBiquadFilter();
+        out.gain.value = 0;
+        low.type = "lowpass";
+        low.frequency.value = 500;
+        low.connect(out).connect(this.fx);
+        const voices = [["sawtooth", 1, 0.30], ["square", 0.5, 0.26], ["triangle", 2.01, 0.12]].map(([type, ratio, gain]) => {
+            const osc = context.createOscillator(), amp = context.createGain();
+            osc.type = type;
+            amp.gain.value = gain;
+            osc.connect(amp).connect(low);
+            osc.start();
+            return { osc, ratio };
+        });
+        const wash = context.createBufferSource(), band = context.createBiquadFilter(), amount = context.createGain();
+        wash.buffer = this.noise;
+        wash.loop = true;
+        band.type = "bandpass";
+        band.frequency.value = 900;
+        band.Q.value = 0.5;
+        amount.gain.value = 0;
+        wash.connect(band).connect(amount).connect(this.fx);
+        wash.start();
+        this.engine = { out, low, voices, band, amount };
+    }
+
+    /** Called every frame with the player's craft, or null for silence. */
+    ride(c, t) {
+        if (!this.engine) return;
+        const { out, low, voices, band, amount } = this.engine, now = this.context.currentTime;
+        const speed = c ? Math.hypot(c.vx, c.vz) : 0;
+        const revs = c ? 46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5 : 40;
+        for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
+        low.frequency.setTargetAtTime(260 + speed * 22 + (c?.level ?? 0) * 60 + (c?.boosting ? 700 : 0), now, 0.06);
+        out.gain.setTargetAtTime(c && c.down <= 0 ? 0.10 + c.throttle * 0.10 : 0, now, 0.08);
+        const wet = c && !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) : 0;
+        amount.gain.setTargetAtTime(wet, now, 0.06);
+        band.frequency.setTargetAtTime(600 + speed * 45, now, 0.1);
+    }
+
+    tone(midi, length, { type = "triangle", gain = 0.3, delay = 0, slide = 0, to = this.fx } = {}) {
+        const { context } = this;
+        if (!context) return;
+        const osc = context.createOscillator(), amp = context.createGain(), t = context.currentTime + delay;
+        osc.type = type;
+        osc.frequency.setValueAtTime(hz(midi), t);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(hz(midi + slide), t + length);
+        amp.gain.setValueAtTime(0, t);
+        amp.gain.linearRampToValueAtTime(gain, t + 0.006);
+        amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
+        osc.connect(amp).connect(to);
+        osc.start(t);
+        osc.stop(t + length + 0.02);
+    }
+
+    hiss(length, { from = 900, to = 300, gain = 0.4, delay = 0, q = 0.7, out = this.fx } = {}) {
+        const { context } = this;
+        if (!context) return;
+        const source = context.createBufferSource(), filter = context.createBiquadFilter(), amp = context.createGain(), t = context.currentTime + delay;
+        source.buffer = this.noise;
+        source.loop = true;
+        filter.type = "bandpass";
+        filter.Q.value = q;
+        filter.frequency.setValueAtTime(from, t);
+        filter.frequency.exponentialRampToValueAtTime(to, t + length);
+        amp.gain.setValueAtTime(0, t);
+        amp.gain.linearRampToValueAtTime(gain, t + 0.012);
+        amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
+        source.connect(filter).connect(amp).connect(out);
+        source.start(t, Math.random());
+        source.stop(t + length + 0.02);
+    }
+
+    notes(list, gap, options) { list.forEach((midi, i) => this.tone(midi, 0.22, { ...options, delay: (options?.delay ?? 0) + i * gap })); }
+
+    /** One-off cues by name. */
+    cue(name, data = {}) {
+        if (!this.context) return;
+        const play = {
+            count: () => this.tone(67, 0.22, { type: "square", gain: 0.16 }),
+            go: () => { this.tone(79, 0.55, { type: "square", gain: 0.18 }); this.tone(83, 0.55, { type: "triangle", gain: 0.2 }); },
+            buoy: () => this.notes([72, 76, 79].map(n => n + Math.min(12, (data.streak - 1) * 2)), 0.05, { type: "triangle", gain: 0.30 }),
+            "buoy-miss": () => this.notes([57, 52], 0.11, { type: "square", gain: 0.12 }),
+            "buoy-hit": () => { this.tone(50, 0.5, { type: "square", gain: 0.2, slide: -14 }); this.tone(88, 0.6, { type: "sine", gain: 0.2 }); },
+            hop: () => this.tone(55, 0.16, { type: "triangle", gain: 0.24, slide: 9 }),
+            launch: () => { this.hiss(0.5, { from: 500, to: 2400, gain: 0.30 }); this.tone(52, 0.4, { type: "triangle", gain: 0.2, slide: 16 }); },
+            land: () => { const f = Math.min(1, data.hit / 10); this.hiss(0.35 + f * 0.4, { from: 1300, to: 240, gain: 0.25 + f * 0.5 }); this.tone(38, 0.22, { type: "sine", gain: 0.3 + f * 0.3, slide: -8 }); },
+            "trick-start": () => this.hiss(0.25, { from: 700, to: 2600, gain: 0.16, q: 2 }),
+            trick: () => this.notes([76, 81, 85], 0.045, { type: "square", gain: 0.10 }),
+            combo: () => this.notes([72, 76, 79, 84, 88].slice(0, 2 + data.times).map(n => n + data.times), 0.055, { type: "triangle", gain: 0.28 }),
+            pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 }) : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
+            duck: () => this.squeak(),
+            shield: () => this.notes([84, 79, 91], 0.05, { type: "sine", gain: 0.3 }),
+            bump: () => { this.tone(43, 0.16, { type: "square", gain: 0.2, slide: -7 }); this.hiss(0.2, { from: 800, to: 300, gain: 0.3 }); },
+            "float-hit": () => this.tone(data.kind === "beach-ball" ? 64 : 45, 0.2, { type: "sine", gain: 0.4, slide: 12 }),
+            wipeout: () => { this.tone(74, 0.7, { type: "square", gain: 0.13, slide: -28 }); this.hiss(0.9, { from: 1600, to: 200, gain: 0.7, delay: 0.42 }); },
+            recover: () => this.notes([60, 67, 72], 0.06, { type: "triangle", gain: 0.24 }),
+            gate: () => this.notes([79, 84], 0.09, { type: "triangle", gain: 0.24 }),
+            extend: () => this.notes([79, 84, 88], 0.09, { type: "square", gain: 0.12 }),
+            lap: () => this.notes([72, 79, 84, 88], 0.09, { type: "square", gain: 0.13 }),
+            pass: () => this.notes([76, 83], 0.07, { type: "triangle", gain: 0.24 }),
+            passed: () => this.notes([64, 60], 0.09, { type: "triangle", gain: 0.2 }),
+            finish: () => this.notes([72, 76, 79, 84, 79, 84, 88], 0.11, { type: "square", gain: 0.15 }),
+            cheer: () => { for (let i = 0; i < 5; i++) this.hiss(1.3, { from: 700 + i * 260, to: 900 + i * 200, gain: 0.10, delay: i * 0.06, q: 3 }); },
+            emote: () => data.name === "duck-squeak" ? this.squeak() : this.notes([76, 79, 76, 83], 0.07, { type: "triangle", gain: 0.2 }),
+            press: () => this.tone(79, 0.07, { type: "triangle", gain: 0.22 }),
+            back: () => this.tone(67, 0.08, { type: "triangle", gain: 0.2 }),
+            wear: () => { this.hiss(0.12, { from: 2400, to: 900, gain: 0.25 }); this.tone(83, 0.1, { type: "triangle", gain: 0.18 }); },
+            unlock: () => this.notes([72, 76, 79, 84, 88, 91], 0.06, { type: "triangle", gain: 0.26 }),
+            no: () => this.notes([55, 54], 0.08, { type: "square", gain: 0.09 })
+        }[name];
+        play?.();
+    }
+
+    squeak() {
+        this.tone(84, 0.13, { type: "square", gain: 0.12, slide: 7 });
+        this.tone(91, 0.12, { type: "square", gain: 0.10, slide: -9, delay: 0.14 });
+    }
+
+    /** Surf guitar over a bouncing bass. Tunes differ by key, pace and lead. */
+    play(name) {
+        if (this.tune === name) return;
+        this.tune = name;
+        this.beat = 0;
+        this.next = 0;
+    }
+
+    /** Queue the next few notes; call every frame. */
+    tick(heat = 0) {
+        const { context } = this, song = SONGS[this.tune];
+        if (!context || !song || context.state !== "running") return;
+        if (this.next < context.currentTime - 0.3) this.next = context.currentTime + 0.05;
+        while (this.next < context.currentTime + 0.12) {
+            const step = this.beat % 16, bar = Math.floor(this.beat / 16), delay = this.next - context.currentTime;
+            const chord = song.chords[bar % song.chords.length], to = this.band;
+            const length = 60 / song.pace / 4;
+            if (step % 4 === 0) this.tone(chord[0] - 24 + (step % 8 ? 7 : 0), length * 3.2, { type: "triangle", gain: 0.75, delay, to });
+            if (step % 8 === 6) this.tone(chord[0] - 12, length * 1.5, { type: "triangle", gain: 0.45, delay, to });
+            if (step % 4 === 2) for (const n of chord) this.tone(n, length * 1.3, { type: "sawtooth", gain: 0.055, delay, to });
+            const lead = song.lead[(bar % 4) * 16 + step];
+            if (lead !== undefined && lead !== null) {
+                this.tone(song.key + lead, length * 2.6, { type: "square", gain: 0.10, delay, to });
+                this.tone(song.key + lead + 0.08, length * 3.4, { type: "triangle", gain: 0.20, delay: delay + length * 0.02, to });
+                this.tone(song.key + lead, length * 2, { type: "triangle", gain: 0.05, delay: delay + length * 3, to });
+            }
+            if (step % 8 === 0) this.tone(34, 0.12, { type: "sine", gain: 0.9, slide: -12, delay, to });
+            if (step % 8 === 4) this.hiss(0.10, { from: 2200, to: 1300, gain: 0.34, delay, out: to });
+            if (step % 2 === 0) this.hiss(0.03, { from: 7000, to: 6000, gain: step % 4 === 2 ? 0.16 : 0.08, delay, q: 1.5, out: to });
+            this.beat++;
+            this.next += length / (1 + heat * 0.06) * (step % 2 ? 0.92 : 1.08);
+        }
+    }
+}
+
+const _ = null;
+const SONGS = {
+    title: { pace: 104, key: 72, chords: [[60, 64, 67], [57, 60, 64], [65, 69, 72], [55, 59, 62]],
+        lead: [0, _, _, 4, _, _, 7, _, 9, _, 7, _, 4, _, _, _, 0, _, _, 4, _, _, 9, _, 7, _, _, _, _, _, _, _, 5, _, _, 9, _, _, 12, _, 11, _, 9, _, 7, _, _, _, 5, _, 4, _, 2, _, 4, _, 2, _, _, _, _, _, _, _] },
+    "sunny-side-up": { pace: 138, key: 72, chords: [[60, 64, 67], [60, 64, 67], [65, 69, 72], [55, 59, 62]],
+        lead: [7, _, 7, 9, _, 7, _, 4, _, _, 0, _, 4, _, 7, _, 12, _, _, 11, _, 9, _, 7, _, _, _, _, 4, _, 7, _, 9, _, 9, 12, _, 9, _, 5, _, _, 5, _, 9, _, 12, _, 11, _, _, 9, _, 7, _, 2, _, _, 5, _, 4, _, 2, _] },
+    "cedar-cove": { pace: 126, key: 74, chords: [[62, 66, 69], [59, 62, 66], [67, 71, 74], [57, 61, 64]],
+        lead: [0, _, 4, _, 7, _, _, 9, _, 7, _, 4, _, _, _, _, -3, _, 0, _, 4, _, _, 7, _, 4, _, 0, _, _, _, _, 5, _, 9, _, 12, _, _, 9, _, 5, _, 9, _, _, _, _, 7, _, _, 6, _, _, 4, _, 2, _, _, _, -1, _, 2, _] },
+    "sandbox-shoals": { pace: 120, key: 77, chords: [[65, 69, 72], [70, 74, 77], [65, 69, 72], [60, 64, 67]],
+        lead: [0, _, _, 0, 4, _, 7, _, _, 4, _, _, 0, _, _, _, 5, _, _, 5, 9, _, 12, _, _, 9, _, _, 5, _, _, _, 7, _, 4, _, 0, _, 4, _, 7, _, 9, _, 7, _, _, _, 2, _, _, 4, _, _, 2, _, -1, _, _, _, _, _, _, _] },
+    "sunset-zest": { pace: 144, key: 69, chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
+        lead: [0, _, 3, _, 7, _, 3, _, 10, _, 7, _, 3, _, 0, _, -4, _, 0, _, 3, _, 8, _, 7, _, _, 3, _, _, 0, _, 3, _, 7, _, 12, _, 10, _, 7, _, _, 10, _, _, 12, _, 10, _, _, 7, _, _, 2, _, 5, _, 3, _, 2, _, -2, _] },
+    party: { pace: 132, key: 72, chords: [[60, 64, 67], [65, 69, 72], [60, 64, 67], [67, 71, 74]],
+        lead: [12, _, _, 7, _, _, 4, _, 7, _, _, _, 12, _, _, _, 14, _, _, 9, _, _, 5, _, 9, _, _, _, 14, _, _, _, 16, _, 14, _, 12, _, 7, _, 9, _, 7, _, 4, _, _, _, 7, _, 9, _, 11, _, 12, _, 14, _, _, _, 7, _, _, _] }
+};

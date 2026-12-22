@@ -1,0 +1,88 @@
+// Seabed and islands as one height map, built from a course's island list. Physics reads it for depth
+// and beaches, the water shader for colour and surf, and render/land.js for the visible ground.
+
+const hash = (x, y) => {
+    let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/** Smooth value noise in -1..1. */
+export function noise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    let u = x - i, v = y - j;
+    u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+    return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+
+const smooth = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+};
+
+/** Metres outside (+) or inside (-) an island's shoreline before wobble. */
+function outside(island, x, z) {
+    if (island.path) {
+        // A coast: a thick line through points, each [x, z, radius].
+        let best = Infinity;
+        for (let i = 0; i + 1 < island.path.length; i++) {
+            const [ax, az, ar] = island.path[i], [bx, bz, br] = island.path[i + 1];
+            const dx = bx - ax, dz = bz - az;
+            const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+            best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - ar - (br - ar) * t);
+        }
+        return best;
+    }
+    const a = (island.turn ?? 0) * Math.PI / 180;
+    const px = x - island.x, pz = z - island.z;
+    const u = (px * Math.cos(a) + pz * Math.sin(a)) / island.rx, v = (-px * Math.sin(a) + pz * Math.cos(a)) / island.rz;
+    const k = Math.hypot(u, v);
+    return (k - 1) * Math.min(island.rx, island.rz) * (k > 1 ? 1 : 0.9);
+}
+
+export class Terrain {
+    constructor({ size = 640, cells = 512, deep = 9, islands = [] }) {
+        this.size = size;
+        this.cells = cells;
+        this.cell = size / (cells - 1);
+        this.low = -deep;
+        this.grid = new Float32Array(cells * cells);
+        let top = 0;
+        for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+            const x = i * this.cell - size / 2, z = j * this.cell - size / 2;
+            let h = -deep + noise(x * 0.03, z * 0.03) * 0.8;
+            for (const island of islands) {
+                const { beach = 9, shelf = 26, height = 0.9, rugged = 0, wobble = 3, inland = 14 } = island;
+                let d = outside(island, x, z);
+                if (d > shelf + 12) continue;
+                d += noise(x * 0.045 + 7, z * 0.045) * wobble + noise(x * 0.13, z * 0.13 + 3) * wobble * 0.3;
+                let land;
+                if (d > 0) {
+                    const f = Math.min(1, d / shelf);
+                    land = Math.min(height, -deep * (f * 0.55 + f * f * 0.45));
+                } else {
+                    // Sand rises gently for the width of the beach, then the hill begins.
+                    const sand = 1.5 * smooth(0, beach, -d);
+                    const hill = smooth(beach * 0.8, beach * 0.8 + inland, -d);
+                    const rocks = rugged ? (noise(x * 0.10, z * 0.10) * 0.6 + noise(x * 0.24 + 5, z * 0.24) * 0.4) * rugged * hill : 0;
+                    land = Math.min(sand, height) + Math.max(0, height - 1.5) * hill + rocks;
+                }
+                h = Math.max(h, land);
+            }
+            this.grid[j * cells + i] = h;
+            top = Math.max(top, h);
+        }
+        this.top = top;
+    }
+
+    height(x, z) {
+        const { cells, cell, size, grid } = this;
+        const u = Math.min(cells - 1.001, Math.max(0, (x + size / 2) / cell)), v = Math.min(cells - 1.001, Math.max(0, (z + size / 2) / cell));
+        const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, at = j * cells + i;
+        const a = grid[at], b = grid[at + 1], c = grid[at + cells], d = grid[at + cells + 1];
+        return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g;
+    }
+
+    depth(x, z) { return -this.height(x, z); }
+}

@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { oneThree } from "../../../scripts/one-three.mjs";
 
+// Shaders compile on the CPU in CI, slowly.
+test.setTimeout(300000);
+
 test.beforeEach(async ({ page, baseURL }) => {
     page.errors = [];
     page.on("pageerror", error => page.errors.push(String(error)));
@@ -13,28 +16,112 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 test.afterEach(async ({ page }) => expect(page.errors).toEqual([]));
 
-test("the page loads the game on demand and draws it with WebGL2", async ({ page }) => {
-    // CI has no GPU: take the light path and step time by hand.
+// CI has no GPU: take the light path and step time by hand.
+async function open(page, { before } = {}) {
     await page.route("**/play/zest-coast/", async route => {
         const response = await route.fetch();
-        const body = (await response.text()).replace("await start({ canvas });", 'window.game = await start({ canvas, webgl: true, quality: "low", manual: true });');
+        const body = (await response.text()).replace("await start({ canvas, progress });", 'window.game = await start({ canvas, progress, webgl: true, quality: "low", manual: true });');
         await route.fulfill({ response, body });
     });
+    if (before) await page.addInitScript(before);
+    await page.goto("/play/zest-coast/");
+}
+const ready = page => page.waitForFunction(() => window.game?.app?.screen, null, { timeout: 200000 });
+const step = (page, seconds) => page.evaluate(seconds => { for (let t = 0; t < seconds; t += 1 / 60) window.game.update(1 / 60); }, seconds);
+const screen = page => page.evaluate(() => window.game.app.screen);
+
+test("by keyboard alone: opening, race, pause, results, and a reload that remembers", async ({ page }) => {
     const loaded = [];
     page.on("request", request => { if (request.url().includes("/assets/zest/")) loaded.push(request.url()); });
-    await page.goto("/play/zest-coast/");
+    await open(page);
     await expect(page.locator("#start")).toBeVisible();
-    expect(loaded.filter(url => /\.(js|glb|webp)$/.test(url))).toEqual([]);
-    await page.click("#start");
-    await page.waitForFunction(() => window.game, null, { timeout: 90000 });
+    expect(loaded.filter(url => /\.(js|glb)$/.test(url))).toEqual([]);
+    await page.locator("#start").focus();
+    await page.keyboard.press("Enter");
+    await ready(page);
     const drawn = await page.evaluate(() => {
-        for (let i = 0; i < 3; i++) window.game.update(1 / 60);
-        window.game.render();
-        const { renderer } = window.game.stage;
+        const { game } = window;
+        for (let i = 0; i < 3; i++) game.update(1 / 60);
+        game.render();
+        const { renderer } = game.stage;
         return { webgl: renderer.backend.isWebGLBackend, triangles: renderer.info.render.triangles };
     });
     expect(drawn.webgl).toBe(true);
     expect(drawn.triangles).toBeGreaterThan(10000);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => screen(page)).toBe("title");
+    await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
+    await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
+    await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
+    await expect(page.locator("#sea")).toBeFocused();
+    await page.keyboard.down("KeyW");
+    await step(page, 5);
+    expect(await page.evaluate(() => window.game.race.player.travelled)).toBeGreaterThan(5);
+    await page.keyboard.up("KeyW");
+    await page.keyboard.press("Escape");
+    await step(page, 0.05);
+    expect(await screen(page)).toBe("pause");
+    const held = await page.evaluate(() => window.game.race.time);
+    await step(page, 1);
+    expect(await page.evaluate(() => window.game.race.time)).toBe(held);
+    await page.keyboard.press("Escape");
+    expect(await screen(page)).toBe("race");
+    // Skip to the line instead of simulating ninety seconds on a software renderer.
+    await page.evaluate(() => {
+        const { race } = window.game, { player } = race, { route } = race.world;
+        const at = route.at(route.length - 12);
+        Object.assign(player.craft, { x: at.x, z: at.z, yaw: at.yaw, vx: Math.sin(at.yaw) * 15, vz: Math.cos(at.yaw) * 15 });
+        Object.assign(player, { s: route.length - 12, travelled: race.laps * route.length - 12, lap: race.laps - 1, gate: 3, lapTimes: [40] });
+    });
+    await page.keyboard.down("KeyW");
+    await step(page, 6);
+    await page.keyboard.up("KeyW");
+    await expect(page.getByRole("button", { name: "Next course" })).toBeFocused();
+    await page.unroute("**/play/zest-coast/");
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    await expect.poll(() => screen(page)).toBe("title");
+    expect(await page.evaluate(() => Object.keys(window.game.app.save.data.medals))).toEqual(["sunny-side-up"]);
+});
+
+test("the wardrobe dresses him and remembers, with storage blocked too", async ({ page }) => {
+    await open(page, { before: () => { Storage.prototype.setItem = () => { throw new Error("full"); }; } });
+    await page.click("#start");
+    await ready(page);
+    await page.evaluate(() => window.game.app.go("wardrobe"));
+    await expect(page.getByRole("tab")).toHaveCount(13);
+    await page.getByRole("tab", { name: "Eyewear" }).click();
+    await page.getByRole("button", { name: /Sunglasses/ }).first().click();
+    await expect.poll(() => page.evaluate(() => window.game.app.closet.draft.eyewear)).toBe("sunglasses");
+    await page.getByRole("button", { name: "Wear it" }).click();
+    await expect.poll(() => screen(page)).toBe("title");
+    expect(await page.evaluate(() => window.game.app.save.data.outfit.eyewear)).toBe("sunglasses");
+});
+
+test.describe("on a phone that prefers less motion", () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    test("touch steers and throttles", async ({ page }) => {
+        await open(page);
+        await page.locator("#start").tap();
+        await ready(page);
+        expect(await page.evaluate(() => window.game.view.calm)).toBe(true);
+        await page.evaluate(() => window.game.app.race("sunny-side-up", "free"));
+        await step(page, 3.2);
+        const pad = await page.locator(".touch-pad").boundingBox(), go = await page.locator(".touch-throttle").boundingBox();
+        await page.evaluate(({ pad, go }) => {
+            const send = (selector, type, id, x, y) => document.querySelector(selector).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, clientX: x, clientY: y }));
+            Element.prototype.setPointerCapture = () => {};
+            send(".touch-throttle", "pointerdown", 11, go.x + 20, go.y + 20);
+            send(".touch-pad", "pointerdown", 12, pad.x + 60, pad.y + 40);
+            send(".touch-pad", "pointermove", 12, pad.x + 110, pad.y + 40);
+        }, { pad, go });
+        const yaw = await page.evaluate(() => window.game.race.player.craft.yaw);
+        await step(page, 1.5);
+        const c = await page.evaluate(() => { const { yaw, vx, vz } = window.game.race.player.craft; return { yaw, speed: Math.hypot(vx, vz) }; });
+        expect(c.speed).toBeGreaterThan(5);
+        expect(Math.abs(c.yaw - yaw)).toBeGreaterThan(0.2);
+    });
 });
 
 test("the sea the craft rides is the sea on screen", async ({ page }) => {
@@ -50,12 +137,12 @@ test("the sea the craft rides is the sea on screen", async ({ page }) => {
                     await renderer.init();
                     const waves = {
                         swells: [{ toward: 20, length: 26, height: 1.4, sharp: 1.8 }, { toward: -35, length: 13, height: 0.6, sharp: 1.6 }, { toward: 75, length: 7, height: 0.2 }],
-                        roller: { x: 5, z: -3, toward: 200, height: 3, width: 50, crest: 4, every: 20, speed: 6 }
+                        roller: { x: 5, z: -3, toward: 200, height: 3, width: 50, crest: 4, every: 6, speed: 6, run: 160 }
                     };
                     const sea = new Sea(waves), nodes = new SeaNodes();
                     nodes.load(sea.waves);
                     const t = 9.3, span = 60, size = 24;
-                    nodes.update(sea, t);
+                    nodes.update(sea, t, { x: 0, z: 0 });
                     const material = new THREE.MeshBasicNodeMaterial();
                     material.fragmentNode = vec4(nodes.surface(uv().sub(0.5).mul(span)).xyz, 1);
                     const target = new THREE.RenderTarget(size, size, { type: THREE.FloatType, depthBuffer: false });

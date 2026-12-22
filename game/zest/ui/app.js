@@ -1,0 +1,245 @@
+import { h } from "./dom.js";
+import * as menus from "./menus.js";
+import { Hud } from "./hud.js";
+import { Wardrobe } from "./wardrobe.js";
+import { Audio } from "../audio.js";
+import { ACTIONS, Input } from "../input.js";
+import { COURSES } from "../courses/index.js";
+import { settle } from "../sim/progress.js";
+import { Ghost, Recorder } from "../ghost.js";
+
+const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
+const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Screens and the flow between them: title, courses, wardrobe, race, pause, results. */
+export class App {
+    constructor(game, save, host) {
+        this.game = game;
+        this.save = save;
+        this.view = game.view;
+        this.audio = new Audio();
+        this.input = new Input(save.data.settings.keys);
+        this.hud = new Hud(this);
+        this.panel = h("div.screen");
+        this.toasts = h("div.toasts", { role: "status" });
+        this.veil = h("div.veil");
+        this.root = h("div.ui", this.hud.root, this.panel, this.toasts, this.veil);
+        host.append(this.root);
+        this.screen = null;
+        this.feats = new Set();
+        const wake = () => this.audio.wake();
+        for (const type of ["pointerdown", "keydown"]) addEventListener(type, wake, { capture: true });
+        const touching = () => document.body.classList.add("touching");
+        if (matchMedia("(pointer: coarse)").matches) touching(); else addEventListener("touchstart", touching, { once: true, passive: true });
+        document.addEventListener("visibilitychange", () => {
+            this.audio.sleep(document.hidden);
+            if (document.hidden && this.screen === "race") this.pause();
+        });
+        still.addEventListener("change", () => this.applySettings());
+        addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
+        this.applySettings();
+    }
+
+    key(action, most = 2) {
+        const { input } = this;
+        if (input.device === "pad") return PAD_NAMES[ACTIONS[action].pad] ?? "";
+        if (input.device === "touch") {
+            const icon = this.hud.icons[action]?.cloneNode(true);
+            icon?.classList.add("glyph");
+            return icon ?? "–";
+        }
+        return [...input.keys].filter(([, a]) => a === action).slice(0, most).map(([code]) => KEY_NAMES[code] ?? code.replace(/^(Key|Digit)/, "")).join(" / ") || "–";
+    }
+
+    applySettings() {
+        const { settings } = this.save.data;
+        this.audio.set({ sound: settings.sound, music: settings.music, muted: this.save.muted });
+        const calm = settings.calm ?? still.matches;
+        this.view.calm = calm;
+        this.view.chase.steady = calm;
+        document.body.classList.toggle("calm", calm);
+    }
+
+    escape(e) {
+        if (this.screen === "pause") { e.preventDefault(); this.resume(); }
+        else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
+        else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
+        else if (["courses", "wardrobe"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
+    }
+
+    show(name, element) {
+        this.screen = name;
+        document.body.dataset.screen = name;
+        this.panel.replaceChildren(...(element ? [element] : []));
+        this.input.active = name === "race";
+        if (name !== "race") this.input.release();
+        const first = element?.querySelector("button.hot, button:not([disabled]):not([tabindex='-1'])");
+        first?.focus({ preventScroll: true, focusVisible: this.input.device !== "touch" });
+    }
+
+    toast(text) {
+        const toast = h("p", text);
+        this.toasts.replaceChildren(toast);
+        setTimeout(() => toast.remove(), 2600);
+    }
+
+    /** Sharpness is already as low as it goes: open one step lighter next time. */
+    tooSlow() {
+        const { settings } = this.save.data, { level } = this.game.stage;
+        if (settings.quality !== "auto" || this.eased || level === "low") return;
+        this.eased = true;
+        settings.tier = level === "high" ? "medium" : "low";
+        this.save.commit();
+    }
+
+    /** Hide the seams while the scene is rebuilt. */
+    async behind(work) {
+        this.veil.classList.add("on");
+        await new Promise(done => setTimeout(done, document.body.classList.contains("calm") ? 0 : 180));
+        try { await work(); } finally { this.veil.classList.remove("on"); }
+    }
+
+    async open() {
+        const { data } = this.save;
+        await this.game.beach();
+        if (data.seen.opening) return this.go("title");
+        this.show("opening", menus.opening(this, () => {
+            data.seen.opening = true;
+            this.save.commit();
+            this.go("title");
+        }));
+        this.audio.play("title");
+    }
+
+    async go(name, options = {}) {
+        if (name === "pause") { this.show("pause", menus.pause(this)); return; }
+        if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
+        if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
+        if (name === "wardrobe") {
+            await this.behind(() => this.game.garage(this.save.data.outfit));
+            this.audio.play("title");
+            this.closet = new Wardrobe(this);
+            this.show("wardrobe", this.closet.root);
+            return;
+        }
+        if (name === "title") {
+            this.hud.end();
+            this.audio.pause(false);
+            if (this.game.state !== "title" || this.screen === "wardrobe") await this.behind(() => this.game.beach());
+            this.audio.play("title");
+            this.show("title", menus.title(this));
+        }
+    }
+
+    async race(id, mode) {
+        this.course = id;
+        this.mode = mode;
+        this.feats.clear();
+        this.show("loading", null);
+        await this.behind(async () => {
+            const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
+            await this.game.start(id, { mode, ghost });
+        });
+        this.recorder = mode === "attack" ? new Recorder() : null;
+        this.over = 0;
+        this.settled = false;
+        this.audio.pause(false);
+        this.audio.play(id);
+        this.hud.begin(this.game.race);
+        this.show("race", null);
+        this.game.canvas.focus();
+        const { seen } = this.save.data;
+        if (mode !== "free" && !seen.buoys) {
+            this.hud.hint("Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ■"), ".");
+            seen.buoys = true;
+            this.save.commit();
+        } else if (mode === "free") this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
+    }
+
+    pause() {
+        if (this.screen !== "race" && this.screen !== "photo") return;
+        this.hud.root.classList.remove("away");
+        this.audio.pause(true);
+        this.audio.ride(null, 0);
+        this.show("pause", menus.pause(this));
+    }
+
+    resume() {
+        this.audio.pause(false);
+        this.show("race", null);
+        this.game.canvas.focus();
+    }
+
+    /** Freeze the world and fly the camera. */
+    photo() {
+        this.hud.root.classList.add("away");
+        this.shot = { yaw: this.view.chase.yaw + 2.6, up: 0.15, back: 4.5 };
+        const snap = () => {
+            this.game.photo(this.shot);
+            this.game.canvas.toBlob(blob => {
+                const link = h("a", { href: URL.createObjectURL(blob), download: "zest-coast.png" });
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            }, "image/png");
+        };
+        this.show("photo", h("div.photo", h("p", "Drag to orbit, scroll to zoom."), h("button.wide.hot", { type: "button", onclick: snap }, "Save photo"), h("button.wide", { type: "button", onclick: () => this.pause() }, "Done")));
+    }
+
+    dressUp(outfit, craft) { return this.game.dressUp(outfit, craft); }
+    redress() { return this.game.redress(this.save.data.outfit); }
+    emote(name) { this.game.emote(name); this.audio.cue("emote", { name }); }
+    spinTo(yaw) { this.game.spinTo(yaw); }
+    frame(slot) { this.game.frame(slot); }
+
+    get running() { return this.screen === "race" || this.screen === "results"; }
+
+    event(e) {
+        const { race } = this.game;
+        this.hud.event(e, race);
+        const mine = e.racer === race.player;
+        if (e.type === "count" || e.type === "go") this.audio.cue(e.type);
+        if (!mine) return;
+        if (e.type === "pickup") e.step = race.player.segments;
+        this.audio.cue(e.type, e);
+        if (e.type === "wipeout" && e.sandy) this.feats.add("sandbar-wipeout");
+        if (e.type === "duck") this.feats.add("duck-decoy");
+        if (e.type === "end") this.over = 0.0001;
+    }
+
+    /** After the race has moved on a frame. */
+    after(dt) {
+        const { race } = this.game;
+        this.hud.update(race, dt);
+        this.recorder?.add(race);
+        this.audio.ride(race.player.craft, race.clock);
+        if (this.screen === "race" && this.input.took("pause")) return this.pause();
+        if (this.over) {
+            this.over += dt;
+            if (this.over > (race.player.finish !== null ? 2.6 : 1.2) && !this.settled) this.finish();
+        }
+    }
+
+    finish() {
+        this.settled = true;
+        const { race } = this.game, { data } = this.save;
+        const results = race.results();
+        const news = settle(data, results, [...this.feats]);
+        if (news.records.includes("attack")) data.ghosts[results.course] = this.recorder.write();
+        this.save.commit();
+        this.hud.end();
+        this.audio.play("party");
+        this.audio.cue("cheer");
+        this.audio.ride(null, 0);
+        this.game.party(results);
+        this.show("results", menus.results(this, { results, news }));
+        if (news.medal || news.feats.length || news.opened) this.audio.cue("unlock");
+    }
+
+    tick() {
+        const race = this.game.race;
+        this.audio.tick(this.screen === "race" ? race?.player.craft.level ?? 0 : 0);
+    }
+}
+
+export { COURSES };

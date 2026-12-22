@@ -3,16 +3,16 @@ import { warmLight } from "./materials.js";
 import { Fn, attribute, cameraPosition, clamp, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 
 export const DAY = {
-    zenith: "#1a72dd", middle: "#4fa8f0", horizon: "#c4e8fb", glow: "#fff1c9", sun: "#fff3d6", sunPower: 2.5,
-    toward: 128, up: 46, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.62, ground: "#a8b8ac"
+    zenith: "#1a72dd", middle: "#4fa8f0", horizon: "#c4e8fb", glow: "#fff1c9", sun: "#fff1d2", sunPower: 3.5,
+    toward: 128, up: 40, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.84, ground: "#7fc0b8"
 };
 export const GOLDEN = {
-    zenith: "#2f86e6", middle: "#4fa6f3", horizon: "#cfe0ee", glow: "#ffdc9a", sun: "#fff0cf", sunPower: 3.9,
-    toward: 158, up: 8.5, light: { toward: -38, up: 44 }, disc: 1.0, warmth: 1.0, clouds: "day", cloudTint: "#fff0dc", ambient: 0.80, ground: "#b9b39c"
+    zenith: "#2277dc", middle: "#4aa0ee", horizon: "#d3dbe2", glow: "#ffce7a", sun: "#fff0cf", sunPower: 3.9,
+    toward: 158, up: 4.2, light: { toward: -38, up: 44 }, disc: 1.0, warmth: 1.0, clouds: "dusk", cloudTint: "#fff4e4", ambient: 0.84, ground: "#86bfae"
 };
 export const DUSK = {
-    zenith: "#6a57ad", middle: "#c07fb8", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffc58a", sunPower: 2.6,
-    toward: 14, up: 9, light: { toward: -40, up: 34 }, disc: 1.0, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.6, ground: "#8d7a86"
+    zenith: "#6a57ad", middle: "#c07fb8", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffc78a", sunPower: 3.3,
+    toward: 14, up: 8, light: { toward: -34, up: 30 }, disc: 1.0, big: 0.00085, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.80, ground: "#a88a86"
 };
 
 /** Even, warm light for the wardrobe screen and the turnaround boards. */
@@ -32,7 +32,7 @@ export class Sky {
         const color = () => uniform(new THREE.Color());
         this.uniforms = {
             zenith: color(), middle: color(), horizon: color(), glow: color(),
-            sun: uniform(new THREE.Vector3(0, 1, 0)), disc: uniform(1), warmth: uniform(1)
+            sun: uniform(new THREE.Vector3(0, 1, 0)), disc: uniform(1), big: uniform(0.0002), warmth: uniform(1)
         };
         const u = this.uniforms;
 
@@ -45,11 +45,11 @@ export class Sky {
             const flat = saturate(dot(normalize(vec3(ray.x, 0.001, ray.z)), normalize(vec3(u.sun.x, 0.001, u.sun.z))));
             const near = smoothstep(0.90, 1.0, flat);
             const warm = near.mul(smoothstep(0.30, 0.0, up)).mul(0.9).add(pow(flat, 3).mul(smoothstep(0.13, 0.0, up)).mul(0.35)).mul(u.warmth);
-            return mix(base, u.glow, saturate(warm.add(pow(toSun, 70).mul(0.45))));
+            return mix(base, u.glow, saturate(warm)).add(u.glow.mul(pow(toSun, 60).mul(0.22)));
         });
         this.sunDisc = Fn(([ray]) => {
             const toSun = saturate(dot(ray, u.sun));
-            return smoothstep(0.99974, 0.99986, toSun).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
+            return smoothstep(u.big.mul(1.3), u.big.mul(0.9), float(1).sub(toSun)).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
         });
         const look = normalize(normalWorldGeometry);
         scene.backgroundNode = vec4(this.color(look).add(vec3(1.0, 0.93, 0.74).mul(this.sunDisc(look))), 1);
@@ -77,12 +77,13 @@ export class Sky {
         for (const key of ["zenith", "middle", "horizon", "glow"]) this.uniforms[key].value.set(look[key]);
         this.uniforms.sun.value.copy(direction(look.toward, look.up));
         this.uniforms.disc.value = look.disc;
+        this.uniforms.big.value = look.big ?? 0.0002;
         this.uniforms.warmth.value = look.warmth;
         const lamp = look.light ?? look;
         this.sunward = direction(lamp.toward, lamp.up);
         this.light.color.set(look.sun);
         this.light.intensity = look.sunPower;
-        this.placeClouds(sheets[look.clouds], new THREE.Color(look.cloudTint));
+        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint));
         this.bakeEnvironment(renderer, look);
     }
 
@@ -109,17 +110,28 @@ export class Sky {
             plane.push({ kind, around, wide, y: 40 + random() ** 2.2 * 240 * (kind === 3 ? 1.2 : 0.7) });
         }
         plane.sort((a, b) => b.y - a.y);
+        const position = [], at = [], cells = [], index = [], corner = new THREE.Vector3(), stand = new THREE.Object3D();
         for (const { kind, around, wide, y } of plane) {
-            const geometry = new THREE.PlaneGeometry(wide, wide / 2);
-            const cells = new Float32Array(8);
-            for (let v = 0; v < 4; v++) cells.set([kind % 2 * 0.5, kind < 2 ? 0.5 : 0], v * 2);
-            geometry.setAttribute("cell", new THREE.BufferAttribute(cells, 2));
-            const cloud = new THREE.Mesh(geometry, material);
-            cloud.position.set(Math.sin(around) * 1500, y, Math.cos(around) * 1500);
-            cloud.lookAt(0, y * 0.6, 0);
-            cloud.renderOrder = -5;
-            this.clouds.add(cloud);
+            stand.position.set(Math.sin(around) * 1500, y, Math.cos(around) * 1500);
+            stand.lookAt(0, y * 0.6, 0);
+            stand.updateMatrix();
+            const first = position.length / 3;
+            for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+                position.push(...corner.set((u - 0.5) * wide, (v - 0.5) * wide / 2, 0).applyMatrix4(stand.matrix));
+                at.push(u, v);
+                cells.push(kind % 2 * 0.5, kind < 2 ? 0.5 : 0);
+            }
+            index.push(first, first + 1, first + 2, first, first + 2, first + 3);
         }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+        geometry.setAttribute("uv", new THREE.Float32BufferAttribute(at, 2));
+        geometry.setAttribute("cell", new THREE.Float32BufferAttribute(cells, 2));
+        geometry.setIndex(index);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.renderOrder = -5;
+        mesh.frustumCulled = false;
+        this.clouds.add(mesh);
     }
 
     bakeEnvironment(renderer, look) {

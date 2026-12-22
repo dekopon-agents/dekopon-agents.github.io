@@ -1,0 +1,171 @@
+import { card, clock, h, points } from "./dom.js";
+import { COURSES } from "../courses/index.js";
+import { FEATS } from "../save.js";
+import { courseOpen } from "../sim/progress.js";
+import { SLOTS } from "../sim/wardrobe.js";
+import { LABELS } from "../sim/tricks.js";
+import { ACTIONS } from "../input.js";
+
+const MEDAL = { gold: "Gold", silver: "Silver", bronze: "Bronze", finish: "Finished" };
+const WHO = { deke: "Deke", pip: "Pip", berry: "Berry", limey: "Limey" };
+export const MODES = {
+    tour: { label: "Weekend Tour", line: "Three rivals, two laps, one trophy." },
+    attack: { label: "Time Attack", line: "Beat the clock, then your ghost." },
+    stunt: { label: "Stunt Session", line: "Ninety seconds of showing off." },
+    free: { label: "Free Ride", line: "No clock. No rules. Bring the camera." }
+};
+const url = name => "/assets/zest/art/" + name + ".webp";
+const back = (app, to, label = "Back") => h("button.back", { type: "button", onclick: () => { app.audio.cue("back"); to(); } }, label);
+
+export function title(app) {
+    const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
+    return h("section.title", { "aria-label": "Title" },
+        h("img.logo", { src: url("logo"), alt: "Zest Coast", width: 1000, height: 640 }),
+        h("p.tagline", "Least privilege. Maximum wake."),
+        h("nav.stack",
+            go("Weekend Tour", () => app.go("courses", { mode: "tour" }), ".hot"),
+            h("div.pair", go("Time Attack", () => app.go("courses", { mode: "attack" })), go("Stunt Session", () => app.go("courses", { mode: "stunt" }))),
+            h("div.pair", go("Free Ride", () => app.go("courses", { mode: "free" })), go("Wardrobe", () => app.go("wardrobe"))),
+            h("div.small", go("Settings", () => app.go("settings", { from: "title" }), ".quiet"), h("a.wide.quiet", { href: "/play/" }, "Play Nice"), h("a.wide.quiet", { href: "/" }, "Dekopon"))));
+}
+
+export function courses(app, { mode }) {
+    const { data } = app.save;
+    const cell = (course, i) => {
+        const open = courseOpen(i, data), id = course.id, medal = data.medals[id];
+        const best = mode === "stunt" ? data.stunt[id] && points(data.stunt[id]) : mode === "attack" ? data.attack[id] && clock(data.attack[id]) : mode === "tour" ? data.best[id] && clock(data.best[id]) : null;
+        const golden = (data.golden[id] ?? []).length, all = (course.pickups ?? []).filter(p => p.kind === "golden-dekopon").length;
+        return h("button.course" + (open ? "" : ".shut"), { type: "button", disabled: !open, onclick: () => { app.audio.cue("press"); app.race(id, mode); } },
+            h("img", { src: url("course-" + id), alt: "", width: 640, height: 360 }),
+            medal && h("span.medal." + medal, { title: MEDAL[medal] }, h("span.unseen", MEDAL[medal])),
+            h("span.course-text", h("b", course.name), h("span", open ? course.line : "Finish " + COURSES[i - 1].name + " first"),
+                open && h("span.facts", best && h("i", "Best " + best), all > 0 && h("i", golden + "/" + all + " golden"))));
+    };
+    return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("p", MODES[mode].line), h("div.courses", COURSES.map(cell)));
+}
+
+export function pause(app) {
+    const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
+    return h("section.panel.narrow", { "aria-label": "Paused" }, h("h2", "Paused"),
+        go("Keep riding", () => app.resume(), ".hot"),
+        app.game.race.mode === "free" && go("Photo mode", () => app.photo()),
+        go("Start over", () => app.race(app.course, app.mode)),
+        go("Settings", () => app.go("settings", { from: "pause" })),
+        go("Back to the beach", () => app.go("title")),
+        h("dl.controls", ["throttle", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a].label), h("dd", app.key(a))])));
+}
+
+export function results(app, { results: r, news }) {
+    const won = r.place === 1;
+    const headline = r.mode === "tour" ? ["", "Maximum wake!", "So close. So zesty.", "On the podium!", "Lovely day for it."][r.place] : r.mode === "stunt" ? points(r.score) + " points" : r.finished ? clock(r.time) : "Out of time";
+    const fact = (label, value) => h("div", h("dt", label), h("dd", value));
+    const unlocks = [
+        news.opened && ["New course", COURSES.find(c => c.id === news.opened).name],
+        ...news.feats.map(id => ["Feat", FEATS[id]]),
+        news.golden && ["Golden Dekopon", "×" + news.golden]
+    ].filter(Boolean);
+    return h("section.panel.results", { "aria-label": "Results" },
+        h("h2" + (won ? ".won" : ""), headline),
+        news.medal && news.medal !== "finish" && h("p.medal-line", h("span.medal." + news.medal), MEDAL[news.medal] + " medal"),
+        r.mode === "tour" && h("ol.order", r.order.map((o, i) => h("li" + (o.who === "deke" ? ".me" : ""), h("b", i + 1), h("span", WHO[o.who]), h("time", clock(o.time))))),
+        h("dl.facts",
+            r.mode !== "stunt" && r.laps.length > 0 && fact("Best lap", clock(Math.min(...r.laps))),
+            r.mode !== "stunt" && fact("Style", points(r.score)),
+            fact("Best combo", r.best ? [points(r.best), r.bestChain.length > 0 && h("span.chain", " (" + [...new Set(r.bestChain)].map(t => LABELS[t]).join(", ") + ")")] : "–"),
+            fact("Buoys", r.buoys.clean + "/" + (r.buoys.clean + r.buoys.missed)),
+            fact("Longest air", r.longest.toFixed(1) + " s"),
+            fact("Splashes", r.wipeouts)),
+        news.records.length > 0 && h("p.record", "New best " + news.records.map(x => ({ race: "race", attack: "time", stunt: "score", lap: "lap" })[x]).join(" and ") + "!"),
+        unlocks.length > 0 && h("ul.unlocks", unlocks.map(([a, b]) => h("li", h("small", a), b))),
+        h("p.earned", "+" + points(news.points) + " Peel Points", h("small", points(app.save.data.points) + " in the jar")),
+        h("nav.pair",
+            h("button.wide.hot", { type: "button", onclick: () => { app.audio.cue("press"); news.opened ? app.race(news.opened, "tour") : app.race(r.course, r.mode); } }, news.opened ? "Next course" : "Again"),
+            h("button.wide", { type: "button", onclick: () => { app.audio.cue("press"); app.go("wardrobe"); } }, "Wardrobe"),
+            h("button.wide", { type: "button", onclick: () => { app.audio.cue("back"); app.go("title"); } }, "Beach")));
+}
+
+export function settings(app, { from }) {
+    const { save } = app, s = save.data.settings;
+    const change = (key, value) => { s[key] = value; save.commit(); app.applySettings(); };
+    const slider = (label, key) => h("label.row", h("span", label), h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(s[key]), oninput: e => change(key, Number(e.target.value)), onchange: () => app.audio.cue("buoy", { streak: 1 }) }));
+    const choice = (label, key, options, after) => h("label.row", h("span", label), h("select", { onchange: e => { change(key, JSON.parse(e.target.value)); after?.(); } }, options.map(([value, text]) => h("option", { value: JSON.stringify(value), selected: s[key] === value }, text))));
+    const mute = h("input", { type: "checkbox", checked: save.muted, onchange: e => { save.muted = e.target.checked; app.applySettings(); } });
+    const note = h("p.note", { role: "status" }, save.kept ? "" : "This browser isn’t letting the game save. Progress lasts until you close the tab.");
+    const keyRow = action => {
+        const button = h("button.key", { type: "button" }, app.key(action));
+        button.onclick = () => {
+            button.textContent = "Press a key…";
+            const take = e => {
+                e.preventDefault();
+                e.stopPropagation();
+                removeEventListener("keydown", take, true);
+                if (e.code !== "Escape" || action === "pause") {
+                    // A key does one thing: take it off whatever had it.
+                    for (const other of Object.keys(ACTIONS)) {
+                        const list = s.keys[other] ?? ACTIONS[other].keys;
+                        if (other !== action && list.includes(e.code)) s.keys[other] = list.filter(code => code !== e.code);
+                    }
+                    s.keys[action] = [e.code];
+                    save.commit();
+                    app.input.remap(s.keys);
+                }
+                keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow));
+                keys.children[Object.keys(ACTIONS).indexOf(action)].querySelector("button").focus();
+            };
+            addEventListener("keydown", take, true);
+        };
+        return h("div.row", h("span", ACTIONS[action].label), button);
+    };
+    const keys = h("div.keys", Object.keys(ACTIONS).map(keyRow));
+    const file = h("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: async e => {
+        const [picked] = e.target.files;
+        if (!picked) return;
+        note.textContent = save.import(await picked.text()) ? "Save loaded." : "That file isn’t a Zest Coast save.";
+        app.applySettings();
+        app.input.remap(save.data.settings.keys);
+        await app.redress();
+    } });
+    let sure = false;
+    return h("section.panel.settings", { "aria-label": "Settings" }, back(app, () => app.go(from)), h("h2", "Settings"),
+        slider("Sound", "sound"), slider("Music", "music"), h("label.row", h("span", "Mute"), mute),
+        choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
+        choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),
+        h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
+        h("details", h("summary", "Your save"),
+            h("div.pair", h("button", { type: "button", onclick: () => {
+                const link = h("a", { href: URL.createObjectURL(new Blob([save.export()], { type: "application/json" })), download: "zest-coast-save.json" });
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            } }, "Export"), h("button", { type: "button", onclick: () => file.click() }, "Import"), file,
+            h("button.danger", { type: "button", onclick: async e => {
+                if (!sure) { sure = true; e.target.textContent = "Really erase?"; return; }
+                save.erase();
+                app.applySettings();
+                await app.redress();
+                note.textContent = "Fresh sandbox.";
+                e.target.textContent = "Erase";
+                sure = false;
+            } }, "Erase"))),
+        note);
+}
+
+/** Friday night, then the garage. Any press moves on. */
+export function opening(app, done) {
+    const lines = ["Friday, 5:59 p.m.", "Saturday."];
+    let at = 0;
+    const picture = i => h("figure", h("img", { src: url("story-" + (i + 1)), alt: ["Deke closes a laptop beside a stack of policy binders.", "Deke runs into a beach garage, straight for the watercraft."][i] }), h("figcaption", lines[i]));
+    const stage = h("div.frames", picture(0));
+    const next = () => {
+        clearTimeout(timer);
+        if (++at >= lines.length) { root.remove(); done(); return; }
+        stage.replaceChildren(picture(at));
+        timer = setTimeout(next, 4200);
+    };
+    let timer = setTimeout(next, 4200);
+    const root = h("section.opening", { "aria-label": "Opening" }, stage, h("button.skip", { type: "button", onclick: () => { clearTimeout(timer); root.remove(); done(); } }, "Skip"));
+    root.addEventListener("click", e => { if (e.target.tagName !== "BUTTON") next(); });
+    return root;
+}
+
+export const lockText = ({ kind, value, price }) => kind === "points" ? points(price) : kind === "finish" ? "Finish " + COURSES.find(c => c.id === value)?.name : FEATS[value];
+export { SLOTS, card };
