@@ -43,10 +43,10 @@ export class Game {
         return this.worlds.get(id);
     }
 
-    async enter(id) {
+    async enter(id, how) {
         const world = this.world(id);
         this.view.indoors(false);
-        if (this.view.world !== world) await this.view.enter(world);
+        if (this.view.world !== world) await this.view.enter(world, how);
         return world;
     }
 
@@ -54,6 +54,7 @@ export class Game {
         const { view } = this;
         this.state = "loading";
         const world = await this.enter(id);
+        await view.stock();
         this.race = new Race(world, options);
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
         await view.haunt(ghost, this.outfit);
@@ -71,7 +72,7 @@ export class Game {
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
-        const world = await this.enter(COURSES[0].id), { view } = this;
+        const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
