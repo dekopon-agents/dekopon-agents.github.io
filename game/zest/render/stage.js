@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { detail } from "./materials.js";
-import { Fn, builtinAOContext, cameraPosition, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
+import { Fn, builtinAOContext, cameraPosition, context, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, output, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ssao } from "three/addons/tsl/display/SSAONode.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -31,10 +31,10 @@ const grade = Fn(([input]) => {
 
 export class Stage {
     constructor(canvas, quality = "high", { webgl = false } = {}) {
-        this.quality = QUALITY[quality];
+        this.quality = { ...QUALITY[quality] };
         this.level = quality;
         detail.full = quality !== "low";
-        this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL: webgl, antialias: this.quality.samples > 0, powerPreference: "high-performance" });
+        this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL: webgl, powerPreference: "high-performance" });
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = this.quality.shadow > 0;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -44,6 +44,14 @@ export class Stage {
         this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         this.textures = new THREE.TextureLoader();
         this.cache = new Map();
+        if (this.quality.refraction || this.quality.occlusion) {
+            // What stands in and under the water, drawn small before anything else: the sea is looked through into this
+            // and contact shade is worked out from it. Reading it back from the main pass would stop that pass three times over.
+            const beneath = this.beneath = pass(this.scene, this.camera, { samples: 0 });
+            beneath.transparent = false;
+            beneath.setResolutionScale(0.5);
+            if (this.quality.refraction) this.quality.refraction = { color: beneath.getTextureNode(), depth: beneath.getTextureNode("depth") };
+        }
         this.murk = uniform(0.0016);
         // At sunset far hills go purple against the glow instead of glowing with it.
         this.mist = uniform(new THREE.Color());
@@ -70,21 +78,25 @@ export class Stage {
 
     async init() {
         await this.renderer.init();
-        const { scene, camera, quality } = this;
-        const main = pass(scene, camera, { samples: quality.samples });
+        const { scene, camera, quality, beneath } = this;
+        // Nothing reads the separate samples afterwards, so they never have to leave the GPU's own tile memory.
+        const main = pass(scene, camera, { samples: quality.samples, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
         let color = main.getTextureNode();
         if (quality.occlusion) {
-            const before = pass(scene, camera, { type: THREE.UnsignedByteType });
-            before.transparent = false;
-            // Contact shade is for what's close: scenery on the far layer sits this pass out.
-            before.setLayers(new THREE.Layers());
-            before.setMRT(mrt({ output: packNormalToRGB(normalView) }));
-            const normals = sample(at => unpackRGBToNormal(before.getTextureNode().sample(at)));
-            const shade = this.occlusion = ssao(before.getTextureNode("depth"), normals, camera);
+            beneath.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+            const facing = beneath.getTextureNode("normal");
+            beneath.getTexture("normal").type = THREE.UnsignedByteType;
+            const shade = this.occlusion = ssao(beneath.getTextureNode("depth"), sample(at => unpackRGBToNormal(facing.sample(at))), camera);
             shade.radius.value = 0.32;
             main.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
+        } else if (beneath) main.contextNode = context({ beneath: beneath.getTextureNode() });
+        if (quality.bloom) {
+            const glow = this.bloom = bloom(color, 0.16, 0.55, 0.92);
+            // A quarter of the size instead of half: each blur then reaches twice as far, so its weight goes to the next one down.
+            glow.setResolutionScale(0.25);
+            glow.bloomTintColors = [2.04, 1.03, 1.03, 1.03, 0].map(share => new THREE.Vector3(share, share, share));
+            color = color.add(glow);
         }
-        if (quality.bloom) color = color.add(this.bloom = bloom(color, 0.16, 0.55, 0.92));
         this.pipeline = new THREE.RenderPipeline(this.renderer);
         this.pipeline.outputColorTransform = false;
         this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));

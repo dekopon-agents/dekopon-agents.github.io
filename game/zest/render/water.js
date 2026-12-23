@@ -1,8 +1,7 @@
 import * as THREE from "three/webgpu";
 import {
     Fn, If, abs, cameraFar, cameraNear, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, min, mix, normalize, perspectiveDepthToViewZ,
-    positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
-    viewportDepthTexture, viewportSharedTexture
+    positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from "three/tsl";
 import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
 
@@ -160,12 +159,14 @@ export class Water {
                 const swirl = texture(maps.water, p.mul(1 / 16).add(vec2(t.mul(0.012), t.mul(0.02)))).level(5).rg.sub(0.5);
                 const bend = sea.yz.add(swirl.mul(2.6)).negate().mul(0.085).div(here.mul(0.12).add(1));
                 const bentUv = screenUV.add(vec2(bend.x, bend.y));
-                const behindZ = uvw => perspectiveDepthToViewZ(viewportDepthTexture(uvw).r, cameraNear, cameraFar).negate();
+                const behindZ = uvw => perspectiveDepthToViewZ(quality.refraction.depth.sample(uvw).r, cameraNear, cameraFar).negate();
                 const straight = behindZ(screenUV).sub(here);
                 const bent = behindZ(bentUv).sub(here);
                 const ok = bent.greaterThan(0);
-                thickness.assign(max(ok.select(bent, straight), 0));
-                behind.assign(viewportSharedTexture(ok.select(bentUv, screenUV)).rgb);
+                // Right along the edge of a hull the small picture shows the hull itself, so go by the chart there.
+                const seen = max(bent, straight).greaterThan(0);
+                thickness.assign(seen.select(ok.select(bent, straight), nodes.depth(p).mul(1.6).max(0)));
+                behind.assign(seen.select(quality.refraction.color.sample(ok.select(bentUv, screenUV)).rgb, c.shallow));
             } else {
                 thickness.assign(nodes.depth(p).mul(1.6).max(0));
                 behind.assign(c.shallow);
