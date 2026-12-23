@@ -5,6 +5,8 @@ import { mark } from "./props.js";
 
 /** Pieces up the sheet, the most lengths of it drawn at once, and how many of them moving hulls leave for landings. */
 const ROWS = 7, MOST = 384, LANDINGS = 96;
+/** Half the width of the froth lying on the water along a sheet's foot. */
+const APRON = 0.55;
 /** Seconds between the lines of water a hull throws off, and metres of sheet to one repeat of the picture. */
 const BEAT = 1 / 30, TILE = 1.8;
 /** Seconds after it is thrown that the picture lies on it undistorted. */
@@ -60,12 +62,16 @@ const line = (x, z, foot, tip, thick, u, age = 0) => ({ x, z, foot, tip, thick, 
 const NEAREST = { rank: 0 };
 
 export class Sheets {
-    constructor({ map, nodes, wake, colors }) {
+    constructor({ map, foam, nodes, wake, colors }) {
         this.edges = new Set();
         this.loose = [];
         const geometry = new THREE.InstancedBufferGeometry(), positions = [], index = [];
         for (let i = 0; i <= ROWS; i++) positions.push(0, i / ROWS, 0, 1, i / ROWS, 0);
         for (let i = 0; i < ROWS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        // Below zero is a strip flat on the water, from one side of the foot to the other.
+        const strip = positions.length / 3;
+        for (const y of [-1, -2, -3]) positions.push(0, y, 0, 1, y, 0);
+        for (let i = 0; i < 2; i++) index.push(...[0, 1, 2, 1, 3, 2].map(k => strip + i * 2 + k));
         geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
         geometry.setIndex(index);
         this.data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * 24), 24).setUsage(THREE.DynamicDrawUsage);
@@ -76,32 +82,41 @@ export class Sheets {
         }));
         geometry.instanceCount = 0;
 
-        const up = positionGeometry.y;
+        const up = positionGeometry.y.max(0), lies = positionGeometry.y.lessThan(-0.5), across = positionGeometry.y.add(2);
         const [one, two] = ends.map(([spot, foot, tip]) => {
             // spot: x, z, age, place in the picture. The spare ends of foot and tip hold how much of its life is gone and how thick it is.
             const age = spot.z, speed = mix(foot.xyz, tip.xyz, up).toVar(), gone = exp(age.mul(-DRAG)).oneMinus().div(DRAG);
-            return { at: vec4(spot.xy.add(speed.xz.mul(gone)), speed.y.mul(gone).sub(age.mul(age).mul(GRAVITY / 2)), spot.w).toVar(), wear: vec2(foot.w, tip.w) };
+            return {
+                at: vec4(spot.xy.add(speed.xz.mul(gone)), speed.y.mul(gone).sub(age.mul(age).mul(GRAVITY / 2)), spot.w).toVar(), wear: vec2(foot.w, tip.w),
+                aside: tip.xz.sub(foot.xz).add(0.0001).normalize().mul(APRON).mul(smoothstep(0, 0.35, age).mul(0.8).add(0.2)), tall: tip.y.mul(gone).sub(age.mul(age).mul(GRAVITY / 2))
+            };
         });
-        const side = positionGeometry.x, at = mix(one.at, two.at, side).toVar(), flat = at.xy;
+        const side = positionGeometry.x, at = mix(one.at, two.at, side).toVar(), flat = at.xy.add(lies.select(mix(one.aside, two.aside, side).mul(across), vec2(0))).toVar();
         // Carried by the sea it came out of, so its foot is always in the water.
         const sea = nodes.surface(flat).x.add(wake.lift(flat));
-        const place = vec3(flat.x, sea.add(at.z.max(-0.04)), flat.y).toVar();
+        const place = vec3(flat.x, sea.add(lies.select(0.03, at.z.max(-0.04))), flat.y).toVar();
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
         material.forceSinglePass = true;
         material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place, 1)));
         const wear = varying(mix(one.wear, two.wear, side)), high = varying(at.z), away = varying(length(cameraPosition.sub(place)));
+        // Its foot tears into tongues and strings before it reaches the water, higher up the taller it stands.
+        const tear = varying(mix(one.tall, two.tall, side).mul(0.34).clamp(0.05, 0.55)), flatly = varying(lies.select(1, 0)), over = varying(across);
         const paint = texture(map, varying(vec2(at.w, up.mul(0.97).add(0.015))));
         // It opens into holes, strings and beads as it goes, and the tip goes first.
         const level = wear.y.mul(pow(wear.x.mul(1.18).min(1), 1.5).oneMinus()).oneMinus();
         // Seen close, the big holes have small ones in them.
         const fine = texture(map, varying(vec2(at.w.mul(3.1).add(0.7), up.mul(2.3)))).g.sub(0.6);
-        const left = paint.r.add(fine.mul(wear.x.mul(0.5).add(0.14))).sub(level);
-        // White where it is thick and churned, glassy where it is stretched thin.
         const broad = texture(map, varying(vec2(at.w.mul(0.37).add(0.4), up.mul(0.6).add(0.2)))).g;
+        const torn = smoothstep(1.0, 0.0, high.div(tear).add(broad.sub(0.55).mul(1.3)).add(fine.mul(1.1)));
+        const left = paint.r.add(fine.mul(wear.x.mul(0.5).add(0.14))).sub(level).sub(torn.mul(0.95));
+        // White where it is thick and churned, glassy where it is stretched thin.
         const lit = smoothstep(0.32, 0.74, paint.g.mul(0.48).add(broad.mul(0.42)).add(fine.mul(0.35)).add(0.04)).mul(smoothstep(0.02, 0.30, left).mul(0.6).add(0.4)).toVar();
-        material.colorNode = mix(mix(mix(colors.crest, colors.off, 0.5), colors.foam, 0.42), colors.foam.mul(1.04), lit);
+        // What falls from it lies along the foot as lace, thickest in the middle, and goes when it does.
+        const lace = texture(foam, varying(flat.mul(1 / 1.7))), much = over.abs().oneMinus().mul(wear.y.min(1)).mul(smoothstep(0.0, 0.14, wear.x)).mul(smoothstep(1.0, 0.55, wear.x)).toVar();
+        const froth = smoothstep(much.oneMinus(), much.oneMinus().add(0.24), lace.r.mul(0.7).add(lace.b.mul(0.3))).mul(smoothstep(0.03, 0.25, much));
+        material.colorNode = mix(mix(mix(mix(colors.crest, colors.off, 0.5), colors.foam, 0.42), colors.foam.mul(1.04), lit), colors.foam, flatly);
         // Close to the eye its edges are soft, further off they are crisp.
-        material.opacityNode = smoothstep(0.0, mix(0.34, 0.17, smoothstep(1.8, 5.5, away)), left).mul(lit.mul(0.4).add(0.6)).mul(smoothstep(-0.02, 0.05, high)).mul(smoothstep(0.9, 2.2, away)).mul(smoothstep(1.0, 0.85, wear.x));
+        material.opacityNode = mix(smoothstep(0.0, mix(0.34, 0.17, smoothstep(1.8, 5.5, away)), left).mul(lit.mul(0.4).add(0.6)).mul(smoothstep(-0.02, 0.05, high)).mul(smoothstep(0.9, 2.2, away)).mul(smoothstep(1.0, 0.85, wear.x)), froth.mul(0.92), flatly);
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 3;

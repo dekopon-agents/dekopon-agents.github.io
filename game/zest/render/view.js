@@ -9,6 +9,8 @@ import { Sparks, Spray } from "./spray.js";
 import { Props, Scenery, Sight } from "./props.js";
 import { Drip } from "./emit.js";
 import { Crowd } from "./crowd.js";
+import { Froth, feet } from "./froth.js";
+import { piers } from "./pier.js";
 import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
@@ -32,6 +34,10 @@ const LURE = 85;
 /** How high up the beach the fans' rope runs. */
 const FENCE = 0.6;
 const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
+/** What stands on the bed with its feet in the sea. */
+const ROOTED = ["cedar-arch", "start-banner"];
+/** Froth further off than this is too small to see, and how far under the surface a thing that floats is drawn. */
+const FRINGE = 65, DIP = 0.12;
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), screen = new THREE.Vector2();
 
 /** Everything on screen. The rules live in sim/ and never look in here. */
@@ -76,9 +82,10 @@ export class View {
         this.wake = new Wake(stage.renderer, this.nodes, this.quality.wake, this.quality.span);
         this.water = new Water({ nodes: this.nodes, sky: this.sky, maps, wake: this.wake, quality: this.quality });
         this.breaker = new Breaker({ nodes: this.nodes, sky: this.sky, maps, colors: this.water.colors });
-        this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
+        this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, foam: maps.foam, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
+        this.froth = new Froth({ maps, nodes: this.nodes, wake: this.wake, colors: this.water.colors });
         this.place = new THREE.Group();
-        scene.add(this.water.mesh, this.breaker.mesh, this.place);
+        scene.add(this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place);
         this.spray.add(scene);
         this.sparks = new Sparks();
         this.marker = pointer();
@@ -128,6 +135,7 @@ export class View {
         this.placed = placed;
         this.scenery = new Scenery(props, placed, { reach: this.quality.reach });
         place.add(this.land.mesh, this.scenery.group);
+        this.root(placed);
         this.markers = new Markers(this, world);
         const buoy = color => world.buoys.filter(b => b.color === color);
         this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))], ...this.markers.floating]
@@ -139,6 +147,32 @@ export class View {
         this.fresh = true;
         this.wake.clear();
         this.spray.clear();
+    }
+
+    /** Froth round whatever of this stands in the sea, and stone from the arches down to the bed. things: [{ name, matrix }] */
+    root(things) {
+        const { props, world: { terrain } } = this, posts = [];
+        for (const { name, matrix } of things) {
+            if (!ROOTED.includes(name) || !props.has(name)) continue;
+            matrix.decompose(pos, quat, size);
+            const yaw = euler.setFromQuaternion(quat, "YXZ").y, sin = Math.sin(yaw), cos = Math.cos(yaw), big = size.x;
+            for (const { x, z, a, b, square } of this.feet(name, -pos.y / big)) {
+                const foot = { x: pos.x + (x * cos + z * sin) * big, z: pos.z + (z * cos - x * sin) * big, yaw, a: a * big, b: b * big, square };
+                if (terrain.height(foot.x, foot.z) > -0.1) continue;
+                this.rooted.push(foot);
+                if (name === "cedar-arch") posts.push(foot);
+            }
+        }
+        const stone = posts.length && piers(posts, terrain, this.maps.rock);
+        if (stone) { this.place.add(stone); this.stones.push(stone); }
+    }
+
+    /** Where a model cuts the water, worked out once. */
+    feet(name, high) {
+        const key = name + high.toFixed(2);
+        this.soles ??= new Map();
+        if (!this.soles.has(key)) this.soles.set(key, feet(this.props.nodes.get(name), high));
+        return this.soles.get(key);
     }
 
     /** A friend comes onto the water as soon as his clothes are here. */
@@ -197,7 +231,7 @@ export class View {
 
     afloat(name, list, options) {
         const { center, radius } = this.props.ball(name);
-        return { list, swarm: this.props.swarm(name, list.length, options), wide: center.length() + radius };
+        return { name, list, swarm: this.props.swarm(name, list.length, options), wide: center.length() + radius };
     }
 
     /** Put out the pickups, and whatever else on the course comes in their kit. */
@@ -240,7 +274,7 @@ export class View {
             this.sky.setShadow(20);
         }
         this.inside = on;
-        for (const o of [this.water.mesh, this.breaker.mesh, this.place, sky.clouds, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
+        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
         if (!on && this.world) this.setLook(this.world.course.sky, this.world.course.water, tall(this.world.course));
     }
 
@@ -402,6 +436,9 @@ export class View {
         this.land?.mesh.geometry.dispose();
         this.land?.mesh.material.dispose();
         this.place.clear();
+        for (const stone of this.stones ?? []) { stone.geometry.dispose(); stone.material.dispose(); }
+        this.stones = [];
+        this.rooted = [];
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = [];
         this.own = null;
@@ -504,6 +541,8 @@ export class View {
         this.racers.map(rider => ({ rider, away: rider.root.position.distanceToSquared(camera.position) })).sort((a, b) => a.away - b.away).forEach(({ rider, away }, i) => { rider.rank = i; rider.plain(i > 3 && away > 400); });
         for (const racer of race?.racers ?? []) { const rider = this.rider(racer); if (rider?.root.visible && this.racers.includes(rider)) rider.update(dt, ease, racer, time); }
         this.spray.turn();
+        if (world) this.fringe();
+        this.froth.flush();
         const focus = this.focus ?? this.own?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);
         if (this.duck?.parent) this.bobDuck(time);
@@ -523,6 +562,19 @@ export class View {
         this.water.update(camera, this.sky);
         this.breaker.update(sea.waves);
         for (let due = this.torn.due(dt * 60); due > 0; due--) this.breaker.shed(this.spray, sea, time, camera, 2.2 * this.quality.spray * (this.calm ? 0.4 : 1));
+    }
+
+    /** Froth round everything that floats or stands near the camera. */
+    fringe() {
+        const { froth, world: { terrain }, sea, time, camera: { position: eye }, race } = this, near = (x, z) => Math.hypot(x - eye.x, z - eye.z) < FRINGE;
+        for (const foot of this.rooted) if (near(foot.x, foot.z)) froth.ring(foot.x, foot.z, foot.yaw, foot, { wide: 0.85, seed: foot.x % 1 });
+        for (const { name, list } of this.buoys) for (const b of list) {
+            const big = b.big ?? 1;
+            if (big < 0.05 || !near(b.x, b.z) || b.sunk > 0.1 || terrain.height(b.x, b.z) > sea.level - 0.1) continue;
+            const yaw = b.yaw + (b.ramp ? 0 : Math.PI), sin = Math.sin(yaw), cos = Math.cos(yaw);
+            for (const { x, z, a, b: long, square } of this.feet(name, b.ramp ? 0 : DIP)) froth.ring(b.x + (x * cos + z * sin) * big, b.z + (z * cos - x * sin) * big, yaw, { a: a * big, b: long * big, square }, { wide: b.ramp ? 0.5 : 0.32 * big + (b.kick ?? 0) * 0.4, seed: b.x % 1 });
+        }
+        for (const f of race?.floats ?? []) if (near(f.x, f.z) && this.floats.length && Math.abs(f.y - sea.height(f.x, f.z, time)) < 0.3) froth.ring(f.x, f.z, f.yaw, f.kind === "crate" ? { a: 0.42, square: 0.2 } : { a: 0.34 }, { wide: 0.26, seed: f.x % 1 });
     }
 
     /** What the course does by itself. Where things float is settled in render, once the camera has moved. */
@@ -571,7 +623,7 @@ export class View {
                 const sx = (sea.height(b.x + e, b.z, time) - sea.height(b.x - e, b.z, time)) / (2 * e), sz = (sea.height(b.x, b.z + e, time) - sea.height(b.x, b.z - e, time)) / (2 * e);
                 const rock = (b.kick ?? 0) * Math.sin(time * 13) * lean;
                 euler.set(sz * lean + rock, b.yaw + Math.PI, -sx * lean + Math.sin(time * 1.3 + i) * 0.07 * lean);
-                swarm.set(n++, m4.compose(pos.set(b.x, y - 0.12 * big, b.z), quat.setFromEuler(euler), size.setScalar(big)));
+                swarm.set(n++, m4.compose(pos.set(b.x, y - DIP * big, b.z), quat.setFromEuler(euler), size.setScalar(big)));
             }
             swarm.flush(n);
         }
@@ -605,6 +657,7 @@ export class View {
             if (moved) this.scenery.settle(this.sight);
             if (moved || this.adrift) this.float();
             this.fresh = this.adrift = false;
+            this.markers?.near(this.camera);
         }
         this.stage.render();
     }

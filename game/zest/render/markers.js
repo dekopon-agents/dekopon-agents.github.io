@@ -8,6 +8,8 @@ const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quat
 const LEAVING = 18;
 /** How far a tall thing leans with the slope of the water under it. */
 const LEAN = 0.35;
+/** Metres from the eye at which the arrow is drawn. */
+const CLOSE = 3.2;
 /** The top of his leaf above the craft. */
 const HEAD = 2.5;
 
@@ -20,6 +22,9 @@ export class Markers {
         const { props } = view, { turns, pins, backs, rim } = signs(world);
         Object.assign(this, { view, world, turns, backs, rim });
         this.group = new THREE.Group();
+        /** Where the arrow points, and its size there. */
+        this.spot = new THREE.Vector3();
+        this.big = 1;
         for (const o of [...world.buoys, ...pins]) o.lean = LEAN;
         for (const turn of turns) {
             turn.ground = world.terrain.height(turn.x, turn.z);
@@ -107,10 +112,17 @@ export class Markers {
         for (const k of [0.3, 0.45, 0.6, 0.8]) if (k * d > 7) y = Math.max(y, Math.min(low + 7, eye.y + (sea.height(eye.x + (x - eye.x) * k, eye.z + (z - eye.z) * k, time) + 0.6 - eye.y) / k + big));
         const body = Math.hypot(c.x - eye.x, c.z - eye.z), apart = Math.abs(wrap(Math.atan2(c.x - eye.x, c.z - eye.z) - Math.atan2(x - eye.x, z - eye.z)));
         if (d > body + 6) y += Math.max(0, eye.y + (c.y + HEAD - eye.y) / body * d + big * 1.2 - y) * ease((0.2 - apart) / 0.1);
-        marker.position.set(x, y, z);
+        this.spot.set(x, y, z);
+        this.big = big;
         marker.rotation.set(0, Math.atan2(eye.x - x, eye.z - z), -tip * Math.PI / 2);
-        marker.scale.setScalar(big);
         marker.children.forEach((m, i) => { m.visible = i === 0 || (i === 1) === (next.color === "red"); });
+    }
+
+    /** Drawn small and close instead of big and far, which looks the same from the eye but puts it in front of every post and sign on the way. Call once the camera has moved. */
+    near({ position: eye }) {
+        const { spot, big, view: { marker } } = this, close = Math.min(1, CLOSE / eye.distanceTo(spot));
+        marker.position.copy(eye).lerp(spot, close);
+        marker.scale.setScalar(big * close);
     }
 
     dispose() { this.swarm?.dispose(); }

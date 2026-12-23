@@ -168,6 +168,7 @@ export async function vista(game, id, tweak = {}) {
         prop.scale.setScalar(size);
         view.place.add(prop);
     }
+    view.root(props.map(({ name, x, z, y = 0, yaw = 0, size = 1 }) => ({ name, matrix: new THREE.Matrix4().makeRotationY(yaw * Math.PI / 180).scale(new THREE.Vector3().setScalar(size)).setPosition(x, y, z) })));
     if (friends.length && view.crowd) view.place.add((view.pals = new Crowd(view.crowd.model, friends.map(([kind, x, z, size, yaw = Math.atan2(eye[0] - x, eye[2] - z) * 180 / Math.PI]) => ({ kind, x, z, size, y: world.terrain.height(x, z) - 0.02, yaw: yaw * Math.PI / 180 })))).group);
     view.pals?.update(9, 1);
     view.time = time;
