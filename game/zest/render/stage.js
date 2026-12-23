@@ -11,9 +11,9 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 export const FAR = 1;
 
 export const QUALITY = {
-    high: { ratio: 2, samples: 4, refraction: true, occlusion: true, bloom: true, shadow: 2048, rings: [0.35, 2600, 190, 300], wake: 768, spray: 1, land: 1, density: 1, reach: 50 },
-    medium: { ratio: 1.5, samples: 4, refraction: true, occlusion: false, bloom: true, shadow: 2048, rings: [0.4, 2600, 150, 220], wake: 512, spray: 0.7, land: 2, density: 0.8, reach: 35 },
-    low: { ratio: 1, samples: 0, refraction: false, occlusion: false, bloom: false, shadow: 0, rings: [0.5, 2600, 100, 140], wake: 256, spray: 0.4, land: 2, density: 0.5, reach: 18 }
+    high: { ratio: 2, samples: 4, refraction: true, occlusion: true, bloom: true, shadow: 2048, rings: [0.35, 2600, 190, 300], wake: 768, span: 84, lead: 0, spray: 1, land: 1, density: 1, reach: 50 },
+    medium: { ratio: 1.5, samples: 4, refraction: true, occlusion: false, bloom: true, shadow: 2048, rings: [0.4, 2600, 150, 220], wake: 512, span: 56, lead: 0.6, spray: 0.7, land: 2, density: 0.8, reach: 35 },
+    low: { ratio: 1, samples: 0, refraction: false, occlusion: false, bloom: false, shadow: 0, rings: [0.5, 2600, 100, 140], wake: 384, span: 54, lead: 0.6, spray: 0.4, land: 2, density: 0.5, reach: 18 }
 };
 
 /** How much deeper the shade runs than the lights alone would leave it. Studio shots turn it off. */

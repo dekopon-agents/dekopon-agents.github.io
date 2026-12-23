@@ -129,8 +129,7 @@ export class Water {
 
         const flat = positionGeometry.xz.add(this.center);
         const surface = nodes.surface(flat);
-        const drop = wake ? wake.lift(flat) : float(0);
-        material.positionNode = vec3(flat.x, surface.x.add(drop), flat.y);
+        material.positionNode = vec3(flat.x, surface.x.add(wake.lift(flat)), flat.y);
 
         material.colorNode = Fn(() => {
             const p = positionWorld.xz;
@@ -138,6 +137,9 @@ export class Water {
             const distance = length(toEye);
             const view = toEye.div(distance);
             const sea = nodes.surface(p).toVar();
+            // Water the craft have pushed about is lit, mirrored and foamed like any other slope.
+            const stir = wake.look(p);
+            sea.xyz.addAssign(vec3(stir.height, stir.slope));
             const far = smoothstep(30, 420, distance);
 
             // Painterly streaks, mid ripples and fine chop, calming with distance.
@@ -173,6 +175,11 @@ export class Water {
                 const seen = max(bent, straight).greaterThan(0);
                 thickness.assign(seen.select(ok.select(bent, straight), nodes.depth(p).mul(1.6).max(0)));
                 behind.assign(seen.select(quality.refraction.color.sample(ok.select(bentUv, screenUV)).rgb, c.shallow));
+                // Water standing up is too churned to see through, or bits of the hull would show in its sides.
+                const chart = nodes.depth(p).max(0).toVar();
+                const torn = saturate(smoothstep(0.08, 0.26, abs(stir.height)).add(smoothstep(0.25, 0.70, length(stir.slope))).add(stir.air)).mul(smoothstep(0.4, 1.6, chart)).toVar();
+                thickness.assign(mix(thickness, chart.mul(1.6), torn));
+                behind.assign(mix(behind, c.shallow, torn));
             } else {
                 thickness.assign(nodes.depth(p).mul(1.6).max(0));
                 behind.assign(c.shallow);
@@ -202,11 +209,14 @@ export class Water {
             body.assign(mix(body, c.deep.mul(vec3(0.72, 0.80, 0.92)), smoothstep(0.02, 0.60, away.negate()).mul(0.62)));
             // Open water keeps its own blue out to the haze.
             body.assign(mix(body, c.off, smoothstep(25, 260, distance).mul(0.70).mul(glass.oneMinus())));
+            // Water full of air is pale and milky from inside, whatever the surface above it does.
+            body.assign(mix(body, mix(c.shallow, c.foam, 0.35), stir.air.mul(0.62)));
             const lit = body.mul(float(0.84).add(saturate(dot(normal, lamp)).mul(0.30)));
 
             const murk = exp(thickness.mul(this.clear).negate());
             const tinted = behind.mul(mix(c.shallow, vec3(1), murk.mul(murk)));
-            const under = mix(lit, tinted, murk);
+            // Over sand there is too little water to hide the bed, so the air only clouds it.
+            const under = mix(mix(lit, tinted, murk), mix(c.shallow, c.foam, 0.6), stir.air.mul(murk).mul(0.45));
 
             // Reflections use a calmer surface than the shading does, so the sky lands in soft bands, not speckle.
             const calm = normalize(vec3(sea.y.add(bumps.x.mul(0.30)).negate(), 1, sea.z.add(bumps.y.mul(0.30)).negate()));
@@ -249,12 +259,11 @@ export class Water {
             const surf = sin(bedDepth.mul(3.4).add(t.mul(1.15)).add(wide.r.mul(3))).mul(0.5).add(0.5);
             const edge = smoothstep(lapped, 0.0, min(bedDepth, thickness.mul(0.9)));
             const shore = max(edge.mul(0.95), smoothstep(2.4, 0.2, bedDepth).mul(pow(surf, 5)).mul(0.72));
-            const stirred = wake ? wake.foam(p) : float(0);
             // A ruffle of white round anything that breaks the surface in open water.
             const open = smoothstep(0.9, 1.8, bedDepth);
             const ruffle = quality.refraction ? smoothstep(0.62, 0.0, thickness.add(lace.r.sub(0.5).mul(0.9))).mul(open).mul(0.68) : float(0);
             if (quality.refraction) color.mulAssign(smoothstep(1.1, 0.0, thickness).mul(open).mul(0.30).oneMinus());
-            const amount = saturate(max(max(crestFoam, shore), max(stirred, ruffle))).toVar();
+            const amount = saturate(max(max(crestFoam, shore), max(stir.foam, ruffle))).toVar();
             const thin = max(lace.g, wide.g.mul(0.8)).mul(smoothstep(0.10, 0.34, amount));
             const churned = lace.b.mul(smoothstep(0.42, 0.66, amount));
             const mask = saturate(max(max(thin, churned), smoothstep(amount.oneMinus(), amount.oneMinus().add(0.20), grain).mul(smoothstep(0.02, 0.16, amount))));

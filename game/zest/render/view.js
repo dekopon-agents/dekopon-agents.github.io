@@ -71,7 +71,7 @@ export class View {
         this.bed.needsUpdate = true;
         this.nodes.bed.map = this.bed;
         this.nodes.bed.range.value.set(0, 1);
-        this.wake = new Wake(stage.renderer, this.quality.wake);
+        this.wake = new Wake(stage.renderer, this.nodes, this.quality.wake, this.quality.span);
         this.water = new Water({ nodes: this.nodes, sky: this.sky, maps, wake: this.wake, quality: this.quality });
         this.breaker = new Breaker({ nodes: this.nodes, sky: this.sky, maps, colors: this.water.colors });
         this.spray = new Spray({ sheet: maps.spray, scale: this.quality.spray });
@@ -396,7 +396,9 @@ export class View {
             this.spray.burst(x + Math.sin(a) * r, y + 0.1, z + Math.cos(a) * r, Math.sin(a) * 2.4 * amount, 2.4 + Math.random() * 2.2 * amount, Math.cos(a) * 2.4 * amount, 0.9, 0.7);
         }
         if (amount > 0.7) for (let i = 0; i < 4; i++) this.spray.crown(x + (Math.random() - 0.5) * 1.2, y, z + (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.5 * amount);
-        this.wake.stamp(x, z, 1.4 * amount, 0.9, 0.3);
+        // The blow knocks a hole in the water, but not in a ramp.
+        const wet = this.world.surface(x, z, this.time) < y + 0.3 ? amount : 0;
+        this.wake.stamp(x, z, 1.0 + 0.35 * amount, 0.35, { push: -1.6 * wet, air: 0.5 * wet });
     }
 
     /** One frame. ease is how far between simulation ticks we are; time is the simulation's clock. */
@@ -410,7 +412,9 @@ export class View {
         if (race) race.racers.forEach((racer, i) => { if (this.racers[i]?.root.visible) this.racers[i].update(dt, ease, racer, time); });
         const focus = this.focus ?? this.racers[0]?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);
-        wake.update(dt, focus.x, focus.z);
+        // Where the map is small, more of it goes where he is heading.
+        const { vx = 0, vz = 0 } = race?.player.craft ?? {}, { lead } = this.quality;
+        wake.update(dt, focus.x + vx * lead, focus.z + vz * lead);
         this.spray.update(dt, (x, z) => sea.height(x, z, time), this.top);
         if (this.party && !this.calm && Math.random() < dt * 14) this.sparks.paper(focus.x, focus.y + 3.6, focus.z, 3);
         this.sparks.update(dt);
