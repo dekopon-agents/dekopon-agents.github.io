@@ -34,8 +34,8 @@ export class Edge {
         const now = line(x, z, foot, tip, lines.length ? thick : 0, this.at, -dt);
         this.last = now;
         // The newest line stays on the hull until the next one is due.
-        if (this.wait > 0 && lines.length > 1) lines[lines.length - 1] = now;
-        else { lines.push(now); this.wait = BEAT * this.beat; }
+        if (this.wait > 1e-6 && lines.length > 1) lines[lines.length - 1] = now;
+        else { lines.push(now); this.wait = Math.max(0, this.wait + BEAT * this.beat); }
         this.sheets.keep(this);
     }
 

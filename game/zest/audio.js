@@ -93,6 +93,9 @@ export class Audio {
 
     /** Fade the motor out, stop it and let its nodes go. */
     halt() {
+        // The next race has a clock of its own.
+        this.choked = 0;
+        this.caught = -9;
         if (!this.engine) return;
         const { out, low, voices, wash, band, amount } = this.engine, now = this.context.currentTime;
         this.engine = null;
@@ -179,7 +182,7 @@ export class Audio {
             launch: () => { this.hiss(0.5, { from: 500, to: 2400, gain: 0.30 }); this.tone(52, 0.4, { type: "triangle", gain: 0.2, slide: 16 }); },
             land: () => {
                 // Flat it slaps, clean it thumps, and the further in he goes the lower and longer it is.
-                const f = Math.min(1, data.hit / 10), deep = data.plunge ?? 0, flat = 1 - (data.grade ?? 1);
+                const f = Math.min(1, Math.max(0, data.hit / 10)), deep = data.plunge ?? 0, flat = 1 - (data.grade ?? 1);
                 this.hiss(0.35 + f * 0.4, { from: 1200 + flat * 1500, to: 240, gain: 0.22 + f * 0.36 + flat * f * 0.15 });
                 this.tone(40 - deep * f * 7, 0.22 + deep * 0.28, { type: "sine", gain: 0.3 + f * 0.25 + deep * 0.2, slide: -8 - deep * 5 });
                 if (flat > 0.25) this.hiss(0.10, { from: 4200, to: 1500, gain: 0.55 * flat * f, q: 0.5 });
@@ -204,7 +207,7 @@ export class Audio {
             bump: () => { this.tone(43, 0.16, { type: "square", gain: 0.2, slide: -7 }); this.hiss(0.2, { from: 800, to: 300, gain: 0.3 }); },
             "float-hit": () => this.tone(data.kind === "beach-ball" ? 64 : 45, 0.2, { type: "sine", gain: 0.4, slide: 12 }),
             wipeout: () => { this.tone(74, 0.7, { type: "square", gain: 0.13, slide: -28 }); this.hiss(0.9, { from: 1600, to: 200, gain: 0.7, delay: 0.42 }); },
-            recover: () => this.notes([60, 67, 72], 0.06, { type: "triangle", gain: 0.24 }),
+            recover: () => { this.choked = 0; this.notes([60, 67, 72], 0.06, { type: "triangle", gain: 0.24 }); },
             gate: () => this.notes([79, 84], 0.09, { type: "triangle", gain: 0.24 }),
             extend: () => this.notes([79, 84, 88], 0.09, { type: "square", gain: 0.12 }),
             lap: () => this.notes([72, 79, 84, 88], 0.09, { type: "square", gain: 0.13 }),
@@ -252,7 +255,7 @@ export class Audio {
             this.beat -= this.beat % 16;
             return;
         }
-        if (this.next < context.currentTime - 0.3) this.next = context.currentTime + 0.05;
+        if (this.next < context.currentTime) this.next = context.currentTime + 0.05;
         while (this.next < context.currentTime + 0.12) {
             const step = this.beat % 16, bar = Math.floor(this.beat / 16), delay = this.next - context.currentTime;
             const chord = song.chords[bar % song.chords.length], to = this.band;

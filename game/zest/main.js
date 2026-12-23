@@ -164,7 +164,9 @@ export class Game {
         if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
-            view.racers[race.racers.indexOf(event.racer)].jump(c);
+            const racer = view.racers[race.racers.indexOf(event.racer)];
+            racer.jump(c);
+            racer.settle();
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
