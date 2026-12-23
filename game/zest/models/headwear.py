@@ -1796,27 +1796,31 @@ def laughing_bill(center, r, axes, skull, orange, bones):
         lift = np.where(upper, 0.34 * a ** 1.3 + 0.066 * np.sin(2.6 * a), -0.40 * a ** 0.9)
         away = np.stack([0.45 * c, 0 * c, np.where(upper, 1.0, -1.0) * a ** 0.5], 1)
         away /= np.maximum(np.linalg.norm(away, axis=1, keepdims=True), 1e-6)
-        lip = np.stack([wide, -0.70 - reach, -0.18 + lift], 1)
+        lip = np.stack([wide, np.minimum(-0.70 - reach, -0.06 - front(wide, -0.18 + lift)), -0.18 + lift], 1)
         root = np.stack([wide * 0.75, np.full(len(c), -0.54), -0.18 + np.where(upper, 0.31, -0.27) * a], 1)
         ahead = np.array([0, -0.10, 0])
 
         def lining(k):
             """The back of the mouth, kept just in front of the head."""
             x, z = wide * k, -0.18 + lift * k
-            return np.stack([x, -0.06 - front(x, z), z], 1)
-        gum = np.stack([wide * 0.84, -0.70 - reach * 0.74, -0.18 + lift * 0.80], 1)
+            return np.stack([x, -0.09 - front(x, z), z], 1)
+        gum = np.stack([wide * 0.84, np.minimum(-0.70 - reach * 0.74, -0.09 - front(wide * 0.84, -0.18 + lift * 0.80)), -0.18 + lift * 0.80], 1)
         return np.array([root, (lip + root) / 2 + away * 0.057, lip + away * 0.115, lip + away * 0.080 + ahead, lip - away * 0.057 + ahead, gum, lining(0.72), lining(0.30)])
 
-    def build(name, grid):
+    throat = material("rubber:throat", "#7c1f22", mottled(0.88, 12), rough=0.6)
+
+    def build(name, grid, first):
+        """Rows from the first on are the inside of the mouth: no varnish, so its folds can't glitter."""
         out = lofted(name, grid, orange, lambda c: np.stack([c[:, 0], 0 * c[:, 1] - 0.9, (c[:, 2] + 0.18) * 3], 1), caps=(None, grid[-1].mean(0)))
+        out.data.materials.append(throat)
+        out.data.polygons.foreach_set("material_index", (np.arange(len(out.data.polygons)) >= first * grid.shape[1]).astype(np.int32))
         bend([out], lambda p: center + (np.outer(p[:, 0], right) - np.outer(p[:, 1], face) + np.outer(p[:, 2], up)) * r)
         return out
     rows = mouth(np.arange(200) * TAU / 200)
     fine = curve(rows.reshape(len(rows), -1), 14 * (len(rows) - 1) + 1).reshape(-1, *rows.shape[1:])
-    step = np.repeat(np.arange(len(fine)) / 14, 200)
-    high = tag(build("bill", fine), np.append(smooth(step, 4.25, 4.75), 1))
+    high = build("bill", fine, 14 * 4)
     low = mouth(np.concatenate([np.linspace(0, math.pi, 13)[:-1], np.linspace(math.pi, TAU, 11)[:-1]]))
-    return high, (build("bill.low", low),), bones
+    return high, (build("bill.low", low, 4),), bones
 
 
 def duck_face(center, r, face, yellow, orange, ink, bones, happy=True, budgets=(700, 620)):
@@ -1856,13 +1860,8 @@ def duck_face(center, r, face, yellow, orange, ink, bones, happy=True, budgets=(
     return pieces
 
 
-def throat_red(n):
-    """Dark red where a bill is tagged as the inside of the mouth."""
-    return multiply(n, mottled(0.88, 12)(n), n.ramp(attribute(n), (0.0, grey(1.0)), (1.0, (0.24, 0.06, 0.16))))
-
-
 def duck_colors():
-    return (material("gloss:duck", "#ffd21a", mottled(0.92, 9), rough=0.30, coat=0.6), material("gloss:bill", "#ff7a1c", throat_red, rough=0.32, coat=0.5), material("ink:eye", "#33201a", rough=0.25, coat=0.6))
+    return (material("gloss:duck", "#ffd21a", mottled(0.92, 9), rough=0.30, coat=0.6), material("gloss:bill", "#ff7a1c", mottled(0.88, 12), rough=0.32, coat=0.5), material("ink:eye", "#33201a", rough=0.25, coat=0.6))
 
 
 def duck_ring():
@@ -2019,13 +2018,13 @@ def lab_goggles():
 def bubble_helmet():
     """A fishbowl with a rubber collar on top, so his leaf gets some air."""
     middle, r = np.array([0, 0, 1.086]), 0.456
-    ring_z, neck = 0.808, 0.072
+    ring_z, neck = 0.780, 0.072
     first, last = math.asin(neck / r), math.pi - math.acos((middle[2] - ring_z) / r)
 
     def bowl(u, v):
         a, t = u * TAU, first + (last - first) * v
         return np.stack([r * np.sin(t) * np.sin(a), -r * np.sin(t) * np.cos(a), r * np.cos(t)], -1) + middle
-    clear_ = glass("lens:bowl", "#dff3f7", 0.10, rough=0.04, coat=1.0)
+    clear_ = glass("lens:bowl", "#c4ebf3", 0.10, rough=0.04, coat=1.0)
     pieces = [cover("bowl", bowl, (120, 60), (36, 18), 0.001, clear_, ["head"], inside=False, low_rim=0)]
     base = material("gloss:primary", "#f4f5f1", mottled(0.93, 9), rough=0.30, coat=0.6)
     rubber = material("rubber:secondary", "#ff7a1c", mottled(0.88, 12), rough=0.5, coat=0.2)
@@ -2042,7 +2041,8 @@ def bubble_helmet():
             return outward(lattice(label, grid, mat, loop_u=True, loop_v=True))
         fine = curve(profile, 40, closed=True)
         return build(high, fine, name), (build(low, np.asarray(profile), name + ".low"),), ["head"]
-    pieces.append(turned_ring("base", [(foot - 0.024, ring_z - 0.030), (foot + 0.022, ring_z - 0.030), (foot + 0.032, ring_z - 0.010), (foot + 0.022, ring_z + 0.012), (foot - 0.004, ring_z + 0.022), (foot - 0.024, ring_z + 0.006)], base))
+    # Dished underneath, but open in the middle: collars, scarves and flowers come up through it.
+    pieces.append(turned_ring("base", [(0.262, ring_z - 0.060), (foot - 0.050, ring_z - 0.056), (foot + 0.014, ring_z - 0.036), (foot + 0.032, ring_z - 0.010), (foot + 0.022, ring_z + 0.012), (foot - 0.004, ring_z + 0.022), (foot - 0.030, ring_z - 0.006), (0.262, ring_z - 0.046)], base))
     pieces.append(turned_ring("seal", [(foot + 0.008, ring_z + 0.010), (foot + 0.024, ring_z + 0.012), (foot + 0.022, ring_z + 0.030), (foot + 0.004, ring_z + 0.032)], rubber))
     top = middle[2] + r * math.cos(first)
     pieces.append(turned_ring("gasket", [(neck + 0.026, top - 0.014), (neck + 0.012, top + 0.004), (neck + 0.004, top + 0.026), (neck - 0.010, top + 0.028), (neck - 0.014, top + 0.004), (neck - 0.004, top - 0.016)], rubber, 120, 20))
