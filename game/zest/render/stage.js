@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { steps } from "../pace.js";
 import { detail } from "./materials.js";
 import { Fn, builtinAOContext, cameraPosition, context, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, output, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
@@ -57,23 +58,23 @@ export class Stage {
         this.mist = uniform(new THREE.Color());
         this.misty = uniform(0);
         this.scale = 1;
-        this.pace = { slow: 0, count: 0 };
+        this.steps = steps(this.quality);
     }
 
-    /** Trade sharpness for speed when frames keep running long. Returns true once there is no more to give. */
-    settle(gap) {
-        const { pace } = this;
-        if (gap > 0.25) return false;
-        pace.count++;
-        if (gap > 0.0195) pace.slow++;
-        if (pace.count < 150) return false;
-        const share = pace.slow / pace.count;
-        pace.slow = pace.count = 0;
-        if (share < 0.35) return false;
-        if (this.scale <= 0.55) return true;
-        this.scale *= 0.82;
-        this.resize(...this.size);
-        return false;
+    /** Give up the next thing on the list while playing, without rebuilding a material. False when there is nothing left. */
+    ease() {
+        const step = this.steps.shift();
+        if (!step) return false;
+        if (step.sharp) { this.scale = step.sharp; this.resize(...this.size); }
+        // One last pass at no strength leaves the shade blank; render() then stops drawing it.
+        if (step.occlusion === false) this.occlusion.intensity.value = 0;
+        if (step.bloom === false) this.finish(this.plain);
+        return true;
+    }
+
+    finish(color) {
+        this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));
+        this.pipeline.needsUpdate = true;
     }
 
     async init() {
@@ -81,7 +82,7 @@ export class Stage {
         const { scene, camera, quality, beneath } = this;
         // Nothing reads the separate samples afterwards, so they never have to leave the GPU's own tile memory.
         const main = pass(scene, camera, { samples: quality.samples, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
-        let color = main.getTextureNode();
+        let color = this.plain = main.getTextureNode();
         if (quality.occlusion) {
             beneath.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
             const facing = beneath.getTextureNode("normal");
@@ -99,7 +100,7 @@ export class Stage {
         }
         this.pipeline = new THREE.RenderPipeline(this.renderer);
         this.pipeline.outputColorTransform = false;
-        this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));
+        this.finish(color);
         return this;
     }
 
@@ -135,5 +136,8 @@ export class Stage {
         return map;
     }
 
-    render() { this.pipeline.render(); }
+    render() {
+        this.pipeline.render();
+        if (this.occlusion?.intensity.value === 0) this.occlusion.updateBeforeType = "none";
+    }
 }

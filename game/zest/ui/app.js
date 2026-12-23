@@ -84,7 +84,7 @@ export class App {
         setTimeout(() => toast.remove(), 2600);
     }
 
-    /** Sharpness is already as low as it goes: open one step lighter next time. */
+    /** Auto has nothing left to give up while playing: open one step lighter next time. */
     tooSlow() {
         const { settings } = this.save.data, { level } = this.game.stage;
         if (settings.quality !== "auto" || this.eased || level === "low") return;

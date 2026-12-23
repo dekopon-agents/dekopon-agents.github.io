@@ -114,6 +114,8 @@ async function main() {
     };
     // What drawing the insides of closed models costs.
     if (without.includes("backs")) { const real = game.render; game.render = () => { game.stage.scene.traverse(o => { if (o.isMesh && o.material.side === 2 && !o.material.transparent) { o.material.side = 0; o.material.needsUpdate = true; } }); real.call(game); }; }
+    // The first few things Auto gives up.
+    for (let i = Number(without.find(name => name.startsWith("eased"))?.slice(5) ?? 0); i > 0; i--) game.stage.ease();
     const settled = () => backend.device ? backend.device.queue.onSubmittedWorkDone() : new Promise(done => { const { gl } = backend; gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); done(); });
 
     /** The game's own loop, left alone. */
