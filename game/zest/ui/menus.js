@@ -147,25 +147,8 @@ export function settings(app, { from }) {
                 e.target.textContent = "Erase";
                 sure = false;
             } }, "Erase"))),
+        from === "title" && h("button.quiet", { type: "button", onclick: () => { app.audio.cue("press"); app.go("opening"); } }, "Watch the story again"),
         note);
-}
-
-/** Friday night, then the garage. Any press moves on. */
-export function opening(app, done) {
-    const lines = ["Friday, 5:59 p.m.", "Saturday."];
-    let at = 0;
-    const picture = i => h("figure", h("img", { src: url("story-" + (i + 1)), alt: ["Deke closes a laptop beside a stack of policy binders.", "Deke runs into a beach garage, straight for the watercraft."][i] }), h("figcaption", lines[i]));
-    const stage = h("div.frames", picture(0));
-    const next = () => {
-        clearTimeout(timer);
-        if (++at >= lines.length) { root.remove(); done(); return; }
-        stage.replaceChildren(picture(at));
-        timer = setTimeout(next, 4200);
-    };
-    let timer = setTimeout(next, 4200);
-    const root = h("section.opening", { "aria-label": "Opening" }, stage, h("button.skip", { type: "button", onclick: () => { clearTimeout(timer); root.remove(); done(); } }, "Skip"));
-    root.addEventListener("click", e => { if (e.target.tagName !== "BUTTON") next(); });
-    return root;
 }
 
 export const lockText = ({ kind, value, price }) => kind === "points" ? points(price) : kind === "finish" ? "Finish " + COURSES.find(c => c.id === value)?.name : FEATS[value];

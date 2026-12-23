@@ -8,13 +8,13 @@ import { serve } from "./serve.mjs";
 import { SHOTS } from "./shot-list.mjs";
 
 /** Shrink the frame into assets/. cut shots are taken on black and on grey, and the difference is what shows through. */
-async function keep(page, { into, size, cut }) {
+async function keep(page, { into, size, cut, fine = 0.88 }) {
     const frames = [await page.screenshot()];
     if (cut) {
         await page.evaluate(async () => { const { game } = window; window.poses.plain(game, "#767676"); game.render(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); game.render(); });
         frames.push(await page.screenshot());
     }
-    const data = await page.evaluate(async ({ frames, size: [width, height] }) => {
+    const data = await page.evaluate(async ({ frames, size: [width, height], fine }) => {
         const layers = await Promise.all(frames.map(async frame => {
             const picture = await createImageBitmap(await (await fetch("data:image/png;base64," + frame)).blob());
             const context = new OffscreenCanvas(width, height).getContext("2d");
@@ -32,11 +32,11 @@ async function keep(page, { into, size, cut }) {
             }
             context.putImageData(pixels, 0, 0);
         }
-        const bytes = new Uint8Array(await (await context.canvas.convertToBlob({ type: "image/webp", quality: 0.88 })).arrayBuffer());
+        const bytes = new Uint8Array(await (await context.canvas.convertToBlob({ type: "image/webp", quality: fine })).arrayBuffer());
         let text = "";
         for (const byte of bytes) text += String.fromCharCode(byte);
         return btoa(text);
-    }, { frames: frames.map(frame => frame.toString("base64")), size });
+    }, { frames: frames.map(frame => frame.toString("base64")), size, fine });
     await writeFile(path.join(import.meta.dirname, "../assets", into), Buffer.from(data, "base64"));
 }
 

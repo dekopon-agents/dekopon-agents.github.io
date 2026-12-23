@@ -183,11 +183,11 @@ export async function vista(game, id, tweak = {}) {
 
 /** Storyboard panel three: everyone flat out toward the camera, buoys either side. */
 export async function rivals(game, tweak = {}) {
-    const p = { at: [44, -16], yaw: 112, speed: 17, eye: [-1.55, 3.15, 1.30], look: [-0.10, 0.70], fov: 41, pip: [4.3, -4.8, -14], berry: [-0.75, -4.3, 20], red: [2.35, -0.4, 0.62], yellow: [-1.75, 1.05, 0.46], lean: -0.30, ...tweak };
+    const p = { at: [44, -16], yaw: 112, speed: 17, eye: [-1.55, 3.15, 1.30], look: [-0.10, 0.70], fov: 41, pip: [4.3, -4.8, -14], berry: [-0.75, -4.3, 20], limey: [0, -60, 0], red: [2.35, -0.4, 0.62], yellow: [-1.75, 1.05, 0.46], lean: -0.30, ...tweak };
     await game.start("sunny-side-up", { mode: "tour" });
     const { view, race } = game, { camera } = view.stage, turn = p.yaw * Math.PI / 180, dt = 1 / 60;
     const ahead = (right, on) => [Math.sin(turn) * on - Math.cos(turn) * right, Math.cos(turn) * on + Math.sin(turn) * right];
-    const places = { deke: [0, 0, 0], pip: p.pip, berry: p.berry, limey: [0, -60, 0] };
+    const places = { deke: [0, 0, 0], pip: p.pip, berry: p.berry, limey: p.limey };
     const buoys = [["buoy-red", p.red], ["buoy-yellow", p.yellow]].map(([name, spot]) => { const o = view.props.single(name); o.scale.setScalar(spot[2]); view.place.add(o); return [o, spot]; });
     view.marker.visible = false;
     race.clock = 20;
@@ -197,10 +197,10 @@ export async function rivals(game, tweak = {}) {
         x += Math.sin(turn) * p.speed * dt;
         z += Math.cos(turn) * p.speed * dt;
         for (const [n, racer] of race.racers.entries()) {
-            const [right, on, way] = places[racer.who], [dx, dz] = ahead(right, on), c = racer.craft, yaw = turn + way * Math.PI / 180;
+            const [right, on, way, up = 0, flip = 0] = places[racer.who], [dx, dz] = ahead(right, on), c = racer.craft, yaw = turn + way * Math.PI / 180;
             const high = (a, b) => race.world.surface(x + dx + a, z + dz + b, race.clock);
             const sin = Math.sin(yaw), cos = Math.cos(yaw);
-            Object.assign(c, { x: x + dx, z: z + dz, yaw, vx: Math.sin(turn) * p.speed, vz: Math.cos(turn) * p.speed, y: high(0, 0) + 0.05, pitch: Math.atan(high(sin, cos) - high(-sin, -cos)) * 0.3 + 0.16, lean: racer.who === "deke" ? p.lean : 0.12, flying: false, down: 0, level: 3 });
+            Object.assign(c, { x: x + dx, z: z + dz, yaw, vx: Math.sin(turn) * p.speed, vz: Math.cos(turn) * p.speed, y: high(0, 0) + 0.05 + up, flip, pitch: Math.atan(high(sin, cos) - high(-sin, -cos)) * 0.3 + 0.16, lean: racer.who === "deke" ? p.lean : 0.12, flying: up > 0, down: 0, level: 3 });
             racer.cheer = racer.who === "deke" ? 1 : 0;
             view.racers[n].jump(c);
         }

@@ -315,6 +315,8 @@ export class View {
         this.crowd = null;
         for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
         this.buoys = this.pickups = this.floats = [];
+        this.finale?.dispose?.();
+        this.finale = null;
         this.scenery?.dispose();
         this.scenery = null;
         this.land?.mesh.geometry.dispose();

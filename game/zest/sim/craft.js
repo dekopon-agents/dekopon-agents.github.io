@@ -71,7 +71,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
 
     // Shallows drag on the hull; dry sand stops it.
     const depth = world.depth(c.x, c.z);
-    const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.9 * world.packed(c.x, c.z));
+    const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.5 * world.packed(c.x, c.z));
     c.shallow = c.flying ? 0 : beached;
 
     const top = topSpeed(c) * swift * (1 - beached * 0.62);

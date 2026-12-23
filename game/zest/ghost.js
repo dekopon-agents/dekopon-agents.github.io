@@ -4,7 +4,7 @@ const SCALE = [40, 80, 40, 5000, 5000, 5000, 5000, 5000, 5000, 5000];
 const EVERY = 6;
 const LONGEST = 2000;
 /** Raised whenever the rules change: a run recorded under older ones would mislead. */
-const RULES = "3:";
+const RULES = "4:";
 
 export class Recorder {
     constructor() {
