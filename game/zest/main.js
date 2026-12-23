@@ -356,7 +356,10 @@ export async function start({ canvas, progress, bare = false, ...options }) {
     if (!bare) {
         const app = game.app = new App(game, save, canvas.parentElement);
         handle(game, app, canvas);
-        game.stage.renderer.onDeviceLost = () => app.lost();
+        game.stage.renderer.onDeviceLost = () => {
+            game.stage.renderer.setAnimationLoop(null);
+            app.lost();
+        };
         await app.open();
     }
     game.run();

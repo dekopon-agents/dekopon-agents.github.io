@@ -420,7 +420,10 @@ export class View {
         this.spray.update(dt, (x, z) => sea.height(x, z, time), this.top);
         if (this.party && !this.calm && Math.random() < dt * 14) this.sparks.paper(focus.x, focus.y + 3.6, focus.z, 3);
         this.sparks.update(dt);
-        if (this.ghost && race) this.spirit.drift(dt, this.ghost, race);
+        if (this.ghost && race) {
+            this.spirit.root.visible = race.time > 0 && race.time < this.ghost.length;
+            if (this.spirit.root.visible) this.spirit.drift(dt, this.ghost, race);
+        }
         this.roar = Math.max(0, (this.roar ?? 0) - dt);
         if (this.dug > 0 && (this.dug -= dt) <= 0) this.crater.removeFromParent();
         this.sky.follow(focus, camera);
