@@ -10,6 +10,9 @@ const RAIL = {
 };
 const TINT_NAME = { primary: "Main", secondary: "Trim", decal: "Slice", peel: "Peel", leaf: "Leaf" };
 
+/** Safari clears a site's save after a week without a visit, unless it is on the Home Screen. */
+const forgetful = () => /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
+
 /** Cream rail, big teal grid, dice, swatches, presets and the hanger. Changes show at once; Wear keeps them. */
 export class Wardrobe {
     constructor(app) {
@@ -46,6 +49,7 @@ export class Wardrobe {
             this.note);
         this.open("head");
         this.show();
+        if (forgetful()) app.toast("Safari forgets this after a week away. Add the game to your Home Screen.");
     }
 
     open(slot) {
@@ -119,7 +123,7 @@ export class Wardrobe {
     keep() {
         const { app } = this;
         app.save.data.outfit = this.draft;
-        app.save.commit();
+        app.keepSave();
         app.audio.cue("unlock");
         app.emote(this.draft.emote);
         app.toast("Looking zesty.");

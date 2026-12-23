@@ -43,7 +43,7 @@ export async function serve({ quality = "high", webgl = false, self = null } = {
             try { await route.fulfill({ path: path.join("_site", decodeURIComponent(pathname)), contentType: types[path.extname(pathname)] }); } catch { await route.fulfill({ status: 404 }); }
         });
         await page.route("**/play/zest-coast/", async route => route.fulfill({ contentType: "text/html", body: wire(await readFile("_site/play/zest-coast/index.html", "utf8"), options) }));
-        await page.route("**/assets/zest/main.js", route => route.fulfill({ contentType: "text/javascript", body: bundle.text }));
+        await page.route("**/assets/zest/main.js*", route => route.fulfill({ contentType: "text/javascript", body: bundle.text }));
     }
     return { base: "http://127.0.0.1:" + server.address().port, close: () => server.close(), dress };
 }

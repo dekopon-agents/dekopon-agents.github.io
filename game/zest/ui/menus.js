@@ -5,6 +5,7 @@ import { courseOpen } from "../sim/progress.js";
 import { SLOTS } from "../sim/wardrobe.js";
 import { LABELS } from "../sim/tricks.js";
 import { ACTIONS } from "../input.js";
+import { NAME, cleanName } from "../name.js";
 
 const MEDAL = { gold: "Gold", silver: "Silver", bronze: "Bronze", finish: "Finished" };
 export const MODES = {
@@ -25,6 +26,7 @@ export function title(app) {
         h("p.tagline", "Least privilege. Maximum wake."),
         h("nav.stack",
             go("Weekend Tour", () => app.go("courses", { mode: "tour" }), ".hot"),
+            go("Race friends", () => app.go("friends")),
             h("div.pair", go("Time Attack", () => app.go("courses", { mode: "attack" })), go("Stunt Session", () => app.go("courses", { mode: "stunt" }))),
             h("div.pair", go("Free Ride", () => app.go("courses", { mode: "free" })), go("Wardrobe", () => app.go("wardrobe"))),
             h("div.small", go("Settings", () => app.go("settings", { from: "title" }), ".quiet"), h("a.wide.quiet", { href: "/play/" }, "Play Nice"), h("a.wide.quiet", { href: "/" }, "Dekopon"))));
@@ -64,6 +66,21 @@ export function pause(app) {
         go("Settings", () => app.go("settings", { from: "pause" })),
         go("Back to the beach", () => app.go("title")),
         h("dl.controls", ["throttle", "brake", "steer", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a]?.label ?? "Steer"), h("dd", a === "steer" ? steering(app) : app.key(a))])));
+}
+
+/** The menu among friends, who ride on meanwhile. */
+export function room(app) {
+    const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label), { friends } = app, { me, state } = friends.room;
+    return h("section.panel.narrow", { "aria-label": "Menu" }, h("h2", "Menu"),
+        go("Keep riding", () => app.resume(), ".hot"),
+        (state.phase === "lobby" || friends.home) && go(me?.ready ? "Not ready" : "Ready", () => { friends.ready(); app.resume(); }),
+        go("Share link", () => friends.share()),
+        go("Settings", () => app.go("settings", { from: "pause" })),
+        go("Leave friends", () => app.go("title")));
+}
+
+export function calling(app) {
+    return h("section.panel.narrow", { "aria-label": "Race friends" }, h("h2", "Race friends"), h("p", { role: "status" }, "Paddling out…"), back(app, () => app.go("title")));
 }
 
 export function results(app, { results: r, news }) {
@@ -142,6 +159,8 @@ export function settings(app, { from, said }) {
     } });
     let sure = false;
     return h("section.panel.settings", { "aria-label": "Settings" }, back(app, () => app.go(from)), h("h2", "Settings"),
+        // The room has had his name since he came in.
+        h("label.row", h("span", "Name for friends"), h("input", { type: "text", maxlength: NAME, value: save.data.name, disabled: Boolean(app.friends), onchange: e => { e.target.value = save.data.name = cleanName(e.target.value); save.commit(); } })),
         slider("Sound", "sound"), slider("Music", "music"), h("label.row", h("span", "Mute"), mute),
         choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; delete s.slow; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
         choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),

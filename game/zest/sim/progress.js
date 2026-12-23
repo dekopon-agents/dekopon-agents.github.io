@@ -10,6 +10,13 @@ export const courseOpen = (index, save) => index === 0 || Boolean(save.medals[CO
 const better = (now, before, lower) => before === undefined || (lower ? now < before : now > before);
 const RANK = { gold: 3, silver: 2, bronze: 1, finish: 0 };
 
+/** Points for a race with friends: the place, the style and the surprise. It opens nothing, or two friends could take turns to win everything. */
+export function reward(save, { place, finished, score, bonus }) {
+    const points = (finished ? PRIZE[place] ?? 40 : 0) + Math.min(120, Math.floor(score / 400)) + (bonus ? FINALE : 0);
+    save.points += points;
+    return points;
+}
+
 /** Fold a finished session into the save. Returns what to celebrate. */
 export function settle(save, results, feats = []) {
     const news = { points: 0, medal: null, records: [], feats: [], golden: 0, opened: null };

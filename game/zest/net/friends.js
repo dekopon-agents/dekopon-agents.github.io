@@ -1,0 +1,370 @@
+// Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
+import { Room } from "./room.js";
+import { hear, settle } from "./guests.js";
+import { RULES, TICKS, pack } from "./wire.js";
+import { STEP } from "../sim/craft.js";
+import { Race } from "../sim/race.js";
+import { cleanOutfit, option } from "../sim/wardrobe.js";
+import { reward } from "../sim/progress.js";
+import { PLACE } from "../ui/dom.js";
+import { Crew } from "../ui/crew.js";
+
+export { naming, outOf } from "../ui/crew.js";
+
+const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
+/** Ticks away after which nobody plays out what they missed. */
+const AWAY = 600;
+/** Missed ticks that are ridden with his own hands on the bars; before those he only coasts. */
+const HANDS = 6;
+/** Ticks for which a jump is told, so that a lost packet doesn't lose it. */
+const TELL = 10;
+const DUCK = 4;
+/** Milliseconds without a frame that are this machine's own fault. */
+const HITCH = 200;
+const ADDRESS = "wss://zest-coast.xavierlange.com/play", SEAT = "zest.room", RELOADED = "zest.rules";
+
+/** Somewhere else to look for the server, for a page that runs on this machine. */
+export function address({ hostname, search }) {
+    const other = new URLSearchParams(search).get("server");
+    return other && ["localhost", "127.0.0.1"].includes(hostname) && /^[a-z0-9.-]+(:\d+)?$/i.test(other) ? "ws://" + other + "/play" : ADDRESS;
+}
+
+export const codeIn = hash => /^#([A-Z2-9]{6})$/i.exec(hash)?.[1].toUpperCase() ?? null;
+
+const kept = (key, value) => {
+    try {
+        if (value === undefined) return JSON.parse(sessionStorage.getItem(key));
+        if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value));
+    } catch { /* storage blocked: a refresh joins as somebody new */ }
+    return null;
+};
+
+/** Anybody's clothes, whatever they sent. */
+function dressed(kit) {
+    try { return cleanOutfit(JSON.parse(kit)); } catch { return cleanOutfit({}); }
+}
+
+export class Friends {
+    constructor(app, { url = address(location), open } = {}) {
+        this.app = app;
+        this.game = app.game;
+        this.room = new Room({ url, open, tell: (what, ...rest) => this["on_" + what](...rest) });
+        this.crew = new Crew(this);
+        this.world = null;
+        this.riding = false;
+        this.settled = null;
+        this.movedAt = this.hopAt = this.boostAt = this.sent = -Infinity;
+        this.seen = () => this.room.wake(!document.hidden);
+    }
+
+    get save() { return this.app.save; }
+    get state() { return this.room.state; }
+    get race() { return this.game.race; }
+    /** In a race that counts, and not home yet. */
+    get racing() { return this.riding && this.race.mode === "tour"; }
+
+    /** Resolves once he is on the water, or with why not. */
+    join(code) {
+        const { data } = this.save, seat = kept(SEAT);
+        document.addEventListener("visibilitychange", this.seen);
+        return new Promise(done => {
+            this.done = done;
+            this.room.join({ code, token: code && seat?.code === code && typeof seat.token === "string" ? seat.token : null, name: data.name, kit: JSON.stringify(data.outfit), setup: { course: this.app.course ?? "sunny-side-up", laps: 2, catch_up: true } });
+        });
+    }
+
+    on_in({ code, token, away, progress }) {
+        kept(SEAT, { code, token });
+        history.replaceState(null, "", "#" + code);
+        this.back = progress && { ...progress, away };
+        this.retell = true;
+        this.crew.lost = false;
+        void this.awake();
+    }
+
+    on_lost() { this.crew.lost = true; }
+
+    on_out(why) {
+        if (why === "no_room" || why === "elsewhere") kept(SEAT, null);
+        this.stop();
+        if (this.done) { this.done(why); this.done = null; } else this.app.out(why);
+    }
+
+    on_room(state) {
+        const best = Math.max(...state.players.map(p => p.rules));
+        // Somebody has a newer game. Once for each, or a made-up number could do it for ever.
+        if (best > RULES && state.phase === "lobby" && kept(RELOADED) !== best) {
+            kept(RELOADED, best);
+            try { sessionStorage.setItem("zest.retry", "1"); } catch { return; }
+            return location.reload();
+        }
+        void this.follow();
+    }
+
+    on_kit({ seat, kit }) {
+        const racer = this.riding && this.race.racers.find(r => r.seat === seat);
+        if (!racer?.guest) return;
+        racer.outfit = dressed(kit);
+        void this.dress(racer);
+    }
+
+    on_emote({ seat, id }) {
+        const racer = this.riding && this.race.racers.find(r => r.seat === seat);
+        if (racer?.guest && option("emote", id)) this.game.view.rider(racer)?.play(id, 1.8);
+    }
+
+    on_duck({ from, to }) {
+        if (!this.racing || to !== this.room.seat) return;
+        const { race, app } = this, { route } = race.world, at = route.at(race.player.s + 24);
+        this.game.view.decoy({ x: at.x, z: at.z, yaw: at.yaw, until: race.clock + DUCK });
+        app.audio.cue("duck");
+        app.hud.pop("Quack!", "From " + (this.state.players.find(p => p.seat === from)?.name ?? "a friend"), "bad");
+    }
+
+    on_crafts(crafts) {
+        if (!this.riding || this.world !== this.state.world) return;
+        for (const craft of crafts) {
+            const racer = this.race.racers.find(r => r.seat === craft.seat);
+            if (racer?.guest) hear(this.race, racer, craft);
+        }
+    }
+
+    /** Bring this screen to what the room last said. While something loads only the latest matters. */
+    async follow() {
+        if (this.following) return;
+        this.following = true;
+        try {
+            while (this.room.in && this.at !== this.state) {
+                const state = this.state;
+                if (!await this.turn(state)) return;
+                this.at = state;
+            }
+        } catch (error) {
+            console.warn(error);
+            this.on_out("lost");
+        } finally { this.following = false; }
+    }
+
+    async turn(state) {
+        const { game, app, room } = this, { race: on } = state, racing = state.phase === "race" && Boolean(on) && !on.over, course = racing ? on.course : state.setup.course;
+        this.pay(state);
+        if (this.world !== state.world || !this.riding) {
+            const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
+            if (!game.known(course)) return this.on_out("old_page"), false;
+            if (moved) {
+                this.riding = false;
+                if (!await app.behind(() => game.enter(course), () => app.go("friends"))) return this.leave(), false;
+                // It may all have moved on meanwhile.
+                if (!room.in) return false;
+                if (this.state !== state) return true;
+            }
+            this.launch(state, racing, moved);
+        }
+        const { race } = this, playing = racing ? on.riders : [];
+        if (racing) race.lastLap = on.last_lap;
+        for (const racer of [...race.racers]) if (racer.guest && !state.players.some(p => p.seat === racer.seat)) { race.dismiss(racer); game.view.unboard(racer, true); }
+        for (const p of state.players) {
+            let racer = race.racers.find(r => r.seat === p.seat);
+            if (!racer && p.rules === RULES) race.admit({ ...this.rider(p), loose: racing && !playing.some(r => r.seat === p.seat) });
+            racer ??= race.racers.find(r => r.seat === p.seat);
+            if (!racer) continue;
+            racer.name = p.name;
+            const rider = playing.find(r => r.seat === p.seat);
+            if (racer.guest && rider) racer.finish = rider.finish === null ? null : (rider.finish - on.start) * STEP;
+        }
+        const mine = playing.find(r => r.seat === room.seat);
+        if (mine?.place && this.placed !== on.race) {
+            this.placed = on.race;
+            app.hud.shout(PLACE[mine.place] + "!", "finish", 2400);
+        }
+        if (this.back && race.mode === "tour" && this.back.world === state.world) this.restore(this.back, mine);
+        this.back = null;
+        // Home while the line was down.
+        if (this.retell && mine?.finish === null && race.mode === "tour" && race.player.finish !== null) room.say("finish", { tick: this.finishTick });
+        this.retell = false;
+        this.crew.draw();
+        const { load } = state;
+        void Promise.all(race.racers.map(racer => this.dress(racer))).then(() => {
+            if (this.loaded === load && room.me?.loaded || this.state?.load !== load) return;
+            this.loaded = load;
+            room.say("loaded", { load });
+        });
+        this.done?.(null);
+        this.done = null;
+        return true;
+    }
+
+    rider({ seat, name }) {
+        const mine = seat === this.room.seat;
+        return { seat, name, mine, outfit: mine ? this.save.data.outfit : dressed(this.room.kits.get(seat)) };
+    }
+
+    async dress(racer) {
+        try { await this.game.view.board(this.race, racer); } catch (error) { console.warn(error); }
+    }
+
+    /** Another world: the water between races, or a race on the grid. */
+    launch(state, racing, moved) {
+        const { game, app, room } = this, { race: on } = state, before = this.riding ? this.race : null, tick = Math.floor(room.tick);
+        const able = state.players.filter(p => p.rules === RULES || p.seat === room.seat), entered = racing ? on.riders.flatMap(r => able.find(p => p.seat === r.seat) ?? []) : able;
+        const rest = able.filter(p => !entered.includes(p)), mine = entered.some(p => p.seat === room.seat);
+        const riders = [...entered.map(p => this.rider(p)), ...rest.map(p => ({ ...this.rider(p), loose: true }))];
+        const race = game.race = new Race(game.view.world, racing
+            ? { mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
+            : { mode: "free", riders, tick, start: 0 });
+        // Off the end of a race everybody rides on from where they are.
+        const on2 = before && !moved && !racing;
+        if (on2) for (const racer of race.racers) {
+            const was = before.racers.find(r => r.seat === racer.seat);
+            if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent"]) if (was[key] !== undefined) racer[key] = was[key];
+        }
+        this.world = state.world;
+        this.movedAt = race.tick;
+        this.sent = this.gate = -Infinity;
+        this.riding = true;
+        this.home = false;
+        void game.muster(race, !on2);
+        app.afloat(race);
+    }
+
+    /** Back in a race after a refresh or a drop. */
+    restore({ lap, at, away, keep }, mine) {
+        const { race } = this, { player } = race;
+        let more = {};
+        try { more = JSON.parse(keep) ?? {}; } catch { /* only the lap, then */ }
+        const whole = (v, high) => Number.isInteger(v) && v >= 0 && v <= high ? v : 0;
+        if (mine?.finish) { player.finish = (mine.finish - race.start) * STEP; race.end(); return; }
+        // Still here with everything he had: only the line was down.
+        if (player.travelled > at && away < AWAY) return;
+        if (lap >= race.laps) return;
+        race.resume({ lap, gate: whole(more.gate, race.world.gates.length - 1), at: away >= AWAY ? 0 : at });
+        player.score = Math.max(player.score, whole(more.score, 1e6));
+        player.craft.meter = whole(more.meter, 100) / 100;
+        player.craft.level = whole(more.level, 5);
+        this.movedAt = race.tick;
+    }
+
+    /** Points for the race just over, once however often its results come round. */
+    pay({ race: on }) {
+        const mine = on?.over && on.riders.find(r => r.seat === this.room.seat);
+        if (!mine) return;
+        const { data } = this.save, key = this.room.code + "#" + on.race, was = this.riding && this.race.mode === "tour" ? this.race : null;
+        if (data.paid.includes(key)) return;
+        const score = Math.min(1e6, was?.player.score ?? 0);
+        this.earned = { race: on.race, points: reward(data, { place: mine.place, score, bonus: Boolean(was?.player.bonus), finished: mine.finish !== null }) };
+        data.paid = [...data.paid.slice(-19), key];
+        this.save.commit();
+        this.app.audio.cue("cheer");
+    }
+
+    /** As many ticks as the room's clock says are due. A slow machine runs all it missed. */
+    advance(act, autopilot) {
+        const { game: { view }, room, race } = this, now = performance.now();
+        room.clock.ease(Math.min(1000, now - (this.then ?? now)), this.racing);
+        // After this machine has stood still there is a pile of packets to read before anybody can be called gone.
+        if (now - (this.then ?? -Infinity) > HITCH) this.stood = now;
+        this.then = now;
+        const due = room.tick, whole = Math.floor(due);
+        let behind = whole - race.tick;
+        if (behind > AWAY || behind < -30) {
+            race.at(whole);
+            if (behind > AWAY && race.mode === "tour" && race.player.finish === null && race.time > 0) race.resume({ lap: race.player.lap, gate: race.player.gate });
+            behind = 0;
+        }
+        for (; behind > 0; behind--) {
+            race.step(behind > HANDS ? STILL : autopilot ? autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
+            settle(race);
+            const { pressed } = race.player;
+            if (pressed.hop) this.hopAt = race.tick;
+            if (pressed.boost) this.boostAt = race.tick;
+            for (const racer of race.racers) view.rider(racer)?.snapshot(racer.shown ?? racer.craft);
+        }
+        for (const racer of race.racers) if (racer.guest) view.rider(racer)?.thin(Boolean(racer.silent) && now - this.stood > 2 * HITCH);
+        return Math.max(0, Math.min(1, due - race.tick));
+    }
+
+    /** Once everything that happened has been told, where that left him. */
+    report() {
+        const { race, room } = this, { player: p, tick } = race;
+        this.room.busy ||= Math.abs(p.act?.throttle ?? 0) > 0.5;
+        if (this.world !== this.state?.world || tick - this.sent < 2) return;
+        this.sent = tick;
+        room.send({ seat: p.seat, tick, body: pack(p.craft, {
+            act: p.act ?? STILL, moved: tick - this.movedAt < TELL, shield: p.shield, hop: tick - this.hopAt, boost: tick - this.boostAt, travelled: p.travelled
+        }) });
+        if (this.racing && p.finish === null && race.time > 0 && (tick - (this.kept ?? 0) >= TICKS || p.gate !== this.gate)) this.keep();
+    }
+
+    keep() {
+        const { player: p, tick } = this.race;
+        this.kept = tick;
+        this.gate = p.gate;
+        this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100), level: p.craft.level }) });
+    }
+
+    /** What happened on this screen that others have to know. */
+    event(e) {
+        const { race, room } = this;
+        if (e.racer !== race.player) return;
+        if (e.type === "recover") this.movedAt = race.tick;
+        if (e.type === "duck") room.say("duck", { to: e.to });
+        if (e.type === "finish") {
+            this.finishTick = race.tick;
+            room.say("finish", { tick: race.tick });
+        }
+        if (e.type === "end") this.app.later(() => { this.home = true; this.crew.draw(); }, 2400);
+    }
+
+    emote(id) { this.room.say("emote", { id }); }
+
+    ready(on = !this.room.me?.ready) { this.room.say("ready", { on }); }
+
+    wear() {
+        const { outfit } = this.save.data;
+        this.room.wear(JSON.stringify(outfit));
+        const me = this.riding && this.race.player;
+        if (me) { me.outfit = outfit; void this.dress(me); }
+    }
+
+    get link() { return location.origin + location.pathname + "#" + this.room.code; }
+
+    /** The phone's own way of sharing where there is one, or else the clipboard. */
+    async share() {
+        const { link: url } = this;
+        try {
+            if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: "Zest Coast", text: "Race me!", url });
+            else {
+                await navigator.clipboard.writeText(url);
+                this.app.toast("Link copied.");
+            }
+        } catch (error) { if (error?.name !== "AbortError") this.app.toast(url); }
+    }
+
+    /** Phones dim in the middle of a race otherwise. */
+    async awake() {
+        const hold = async () => { try { if (!document.hidden && !this.gone) this.lock = await navigator.wakeLock?.request("screen"); } catch { /* it may dim */ } };
+        if (!this.holding) document.addEventListener("visibilitychange", this.holding = hold);
+        await hold();
+    }
+
+    leave() {
+        this.room.leave();
+        kept(SEAT, null);
+        this.stop();
+    }
+
+    stop() {
+        if (this.gone) return;
+        this.gone = true;
+        this.riding = false;
+        document.removeEventListener("visibilitychange", this.seen);
+        document.removeEventListener("visibilitychange", this.holding);
+        void this.lock?.release?.().catch(() => {});
+        history.replaceState(null, "", location.pathname + location.search);
+        this.crew.root.remove();
+        this.crew.names.root.remove();
+        const { view } = this.game;
+        for (const racer of this.race?.racers ?? []) if (racer.guest) view.unboard(racer, true);
+        this.app.friends = this.game.friends = null;
+    }
+}

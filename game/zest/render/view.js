@@ -481,7 +481,7 @@ export class View {
         this.props.time.value = time;
         // The nearest riders throw all the water there is to see; the fifth and after make do with less.
         this.racers.map(rider => ({ rider, away: rider.root.position.distanceToSquared(camera.position) })).sort((a, b) => a.away - b.away).forEach(({ rider, away }, i) => { rider.rank = i; rider.plain(i > 3 && away > 400); });
-        for (const racer of race?.racers ?? []) { const rider = this.rider(racer); if (rider?.root.visible) rider.update(dt, ease, racer, time); }
+        for (const racer of race?.racers ?? []) { const rider = this.rider(racer); if (rider?.root.visible && this.racers.includes(rider)) rider.update(dt, ease, racer, time); }
         this.spray.turn();
         const focus = this.focus ?? this.own?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);

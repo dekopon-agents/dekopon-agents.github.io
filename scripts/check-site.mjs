@@ -315,7 +315,7 @@ for (const file of htmlFiles) {
     for (const reference of references) {
         if (/^(?:https?:|mailto:|tel:|data:|javascript:)/.test(reference)) continue;
 
-        const [rawPath, fragment] = reference.split("#", 2);
+        const [address, fragment] = reference.split("#", 2), [rawPath] = address.split("?", 1);
         let target;
 
         if (!rawPath) {

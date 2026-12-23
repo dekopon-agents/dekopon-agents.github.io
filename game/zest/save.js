@@ -1,6 +1,7 @@
 import data from "./data/customizer.json";
 import { COURSES } from "./courses/index.js";
 import { cleanOutfit, known } from "./sim/wardrobe.js";
+import { cleanName } from "./name.js";
 
 export const KEY = data.saveKey;
 const VERSION = 1;
@@ -13,7 +14,7 @@ export const FEATS = {
 };
 
 const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h" });
-export const fresh = () => ({ version: VERSION, outfit: cleanOutfit({}), bought: [], feats: [], points: 0, medals: {}, best: {}, laps: {}, attack: {}, stunt: {}, golden: {}, ghosts: {}, lines: { ...LINES }, seen: {}, settings: settings() });
+export const fresh = () => ({ version: VERSION, name: "", outfit: cleanOutfit({}), bought: [], feats: [], points: 0, medals: {}, best: {}, laps: {}, attack: {}, stunt: {}, golden: {}, ghosts: {}, lines: { ...LINES }, seen: {}, paid: [], settings: settings() });
 
 /** Which layout of each course the saved times were set on. A new layout starts them again. */
 const LINES = Object.fromEntries(COURSES.map(c => [c.id, c.revision ?? 1]));
@@ -26,6 +27,9 @@ const record = (value, check) => Object.fromEntries(Object.entries(value && type
 export function tidy(raw) {
     const out = fresh();
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || !(raw.version >= 1 && raw.version <= VERSION)) return out;
+    if (typeof raw.name === "string") out.name = cleanName(raw.name);
+    // The races with friends already paid for.
+    if (Array.isArray(raw.paid)) out.paid = raw.paid.filter(key => typeof key === "string" && key.length < 24).slice(-20);
     out.points = Math.floor(number(raw.points, 0, 1e9) ?? 0);
     out.bought = [...new Set(Array.isArray(raw.bought) ? raw.bought.filter(id => typeof id === "string" && known(id)) : [])];
     out.feats = Object.keys(FEATS).filter(id => Array.isArray(raw.feats) && raw.feats.includes(id));

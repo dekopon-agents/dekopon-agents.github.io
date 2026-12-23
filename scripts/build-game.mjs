@@ -1,10 +1,21 @@
 import { build } from "esbuild";
 import { oneThree } from "./one-three.mjs";
-import { copyFile, cp, mkdir, watch } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, watch, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const output = "_site/assets/game";
 const zest = "_site/assets/zest";
+
+/** The page asks for these files by what is in them, so that a reload after a release never gets the old game. */
+async function stamp(page = "_site/play/zest-coast/index.html") {
+    let html = await readFile(page, "utf8");
+    for (const name of ["main.js", "zest.css"]) {
+        const sum = createHash("sha256").update(await readFile(zest + "/" + name)).digest("hex").slice(0, 10);
+        html = html.replace(new RegExp("/assets/zest/" + name.replace(".", "\\.") + "(\\?v=\\w+)?"), "/assets/zest/" + name + "?v=" + sum);
+    }
+    await writeFile(page, html);
+}
 
 const font = "node_modules/@fontsource/press-start-2p";
 async function compile() {
@@ -31,6 +42,7 @@ async function compile() {
 }
 
 await compile();
+if (!process.argv.includes("--watch")) await stamp();
 if (process.argv.includes("--watch")) {
     const server = spawn(process.execPath, ["node_modules/@11ty/eleventy/cmd.cjs", "--serve"], { stdio: "inherit" });
     server.on("exit", code => process.exit(code ?? 0));

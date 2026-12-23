@@ -8,6 +8,7 @@ import { ACTIONS, Input } from "../input.js";
 import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
+import { cleanName } from "../name.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
 
@@ -16,6 +17,8 @@ const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigg
 /** Milliseconds with nothing arriving before the player is offered a Retry. */
 const STALL = 20000;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+/** A friend's link ends in the code of their room. */
+const linked = () => /^#([A-Z2-9]{6})$/i.exec(location.hash)?.[1].toUpperCase();
 
 /** Screens and the flow between them: title, courses, wardrobe, race, pause, results. */
 export class App {
@@ -39,12 +42,19 @@ export class App {
         if (matchMedia("(pointer: coarse)").matches) touching(); else addEventListener("touchstart", touching, { once: true, passive: true });
         document.addEventListener("visibilitychange", () => {
             this.audio.sleep(document.hidden);
-            if (document.hidden && this.screen === "race") this.pause();
+            if (document.hidden && this.screen === "race" && !this.friends) this.pause();
         });
         still.addEventListener("change", () => this.applySettings());
         // Another tab saved: take its medals before writing anything, or they are lost.
         addEventListener("storage", e => { if (e.key === KEY) this.reread(); });
         addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
+        // A link opened in a tab that has the game already.
+        addEventListener("hashchange", () => {
+            const code = linked();
+            if (!code || code === this.friends?.room.code) return;
+            this.friends?.leave();
+            void this.go("friends", { code });
+        });
         this.applySettings();
         padMenus(this);
     }
@@ -80,7 +90,7 @@ export class App {
         if (this.screen === "pause") { e.preventDefault(); this.resume(); }
         else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
         else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
-        else if (["courses", "wardrobe", "failed"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
+        else if (["courses", "wardrobe", "failed", "friends"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
     }
 
     show(name, element) {
@@ -145,6 +155,8 @@ export class App {
         const { data } = this.save;
         await this.game.beach();
         if (this.save.newer) this.toast(menus.unsaved(this.save));
+        const code = linked();
+        if (code) return this.go("friends", { code });
         if (data.seen.opening) return this.go("title");
         // The first picture comes in with the game, not onto an empty frame.
         await first();
@@ -153,7 +165,7 @@ export class App {
     }
 
     async go(name, options = {}) {
-        if (name === "pause") { this.show("pause", menus.pause(this)); return; }
+        if (name === "pause") { this.show("pause", this.friends ? menus.room(this) : menus.pause(this)); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
         if (name === "opening") {
             // Seen once it is finished or skipped, so a closed tab brings it back.
@@ -164,6 +176,7 @@ export class App {
             }));
             return;
         }
+        if (name === "friends") return this.meet(options);
         if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
         if (name === "wardrobe") {
             if (!await this.behind(() => this.game.garage(this.save.data.outfit), () => this.go("wardrobe"))) return;
@@ -173,9 +186,11 @@ export class App {
             return;
         }
         if (name === "title") {
+            this.friends?.leave();
             this.hud.end();
             this.audio.pause(false);
             if ((this.game.state !== "title" || this.screen === "wardrobe") && !await this.behind(() => this.game.beach(), () => this.go("title"))) return;
+            this.tune = null;
             this.audio.play("title");
             this.show("title", menus.title(this));
         }
@@ -202,6 +217,54 @@ export class App {
         if (mode === "free" && this.save.data.seen.drive) this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
     }
 
+    /** Race friends: a name the first time, then into their room, or a new one. Nothing of this is loaded or asked for before. */
+    async meet({ code = null, named = false } = {}) {
+        const { data } = this.save;
+        this.code = code;
+        let net;
+        if (!await this.behind(async () => { net = this.net = await import("../net/friends.js"); }, () => this.meet({ code }))) return;
+        if (!named && !data.name) return this.show("friends", net.naming(this, { code, go: name => {
+            data.name = cleanName(name) || "Deke";
+            this.keepSave();
+            void this.meet({ code, named: true });
+        } }));
+        const friends = this.friends = new net.Friends(this);
+        this.show("friends", menus.calling(this));
+        const why = await friends.join(code);
+        if (why) this.out(why);
+    }
+
+    /** No more friends, and why. */
+    out(why) {
+        this.hud.end();
+        this.audio.ride(null, 0);
+        this.show("friends", this.net.outOf(this, why));
+    }
+
+    /** On the water with friends: between races, and again as each one starts. */
+    afloat(race) {
+        const { crew } = this.friends, id = race.world.course.id;
+        Object.assign(this, { course: id, mode: race.mode, recorder: null, over: 0, settled: true });
+        this.game.friends = this.friends;
+        if (this.tune !== id) this.audio.play(this.tune = id);
+        this.hud.begin(race);
+        if (!crew.root.isConnected) { this.hud.root.before(crew.names.root); this.hud.root.after(crew.root); }
+        this.show("race", null);
+        this.game.canvas.focus({ preventScroll: true });
+    }
+
+    /** Ask the browser not to clear the save away. */
+    keepSave() {
+        if (!this.save.commit()) this.toast(menus.unsaved(this.save));
+        void navigator.storage?.persist?.().catch(() => {});
+    }
+
+    /** Do something in a while, if the same friends are still here. */
+    later(work, ms) {
+        const { friends } = this;
+        setTimeout(() => { if (friends && this.friends === friends) work(); }, ms);
+    }
+
     /** The browser took the graphics away. Only a fresh page gets them back. */
     lost() {
         this.pause();
@@ -211,6 +274,8 @@ export class App {
     pause() {
         if (this.screen !== "race" && this.screen !== "photo") return;
         this.hud.root.classList.remove("away");
+        // Friends don't stop for one of them.
+        if (this.friends) return this.show("pause", menus.room(this));
         this.audio.pause(true);
         this.audio.ride(null, 0);
         this.show("pause", menus.pause(this));
@@ -238,17 +303,21 @@ export class App {
     }
 
     dressUp(outfit, craft) { return this.game.dressUp(outfit, craft).catch(() => this.missed()); }
-    redress() { return this.game.redress(this.save.data.outfit).catch(() => this.missed()); }
+    redress() {
+        this.friends?.wear();
+        return this.game.redress(this.save.data.outfit).catch(() => this.missed());
+    }
     missed() { this.toast("Couldn’t download that. Try it again."); }
     emote(name) { this.game.emote(name); this.audio.cue("emote", { name }); }
     spinTo(yaw) { this.game.spinTo(yaw); }
     frame(slot) { this.game.frame(slot); }
 
-    get running() { return this.screen === "race" || this.screen === "results"; }
+    get running() { return this.screen === "race" || this.screen === "results" || Boolean(this.friends?.riding); }
 
     event(e) {
         const { race } = this.game;
         this.hud.event(e, race);
+        this.friends?.event(e);
         const mine = e.racer === race.player;
         if (e.type === "count" || e.type === "go") this.audio.cue(e.type);
         if (!mine) return;
@@ -256,7 +325,7 @@ export class App {
         this.audio.cue(e.type, e);
         if (e.type === "wipeout" && e.sandy) this.feats.add("sandbar-wipeout");
         if (e.type === "duck") this.feats.add("duck-decoy");
-        if (e.type === "end") this.over = 0.0001;
+        if (e.type === "end" && !this.friends) this.over = 0.0001;
     }
 
     /** After the race has moved on a frame. */
@@ -265,6 +334,7 @@ export class App {
         this.hud.update(race, dt);
         this.recorder?.add(race);
         this.audio.ride(race.player.craft, race.clock);
+        this.friends?.crew.update();
         if (this.screen === "race" && this.input.took("pause")) return this.pause();
         if (this.over) {
             this.over += dt;

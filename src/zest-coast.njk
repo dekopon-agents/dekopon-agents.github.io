@@ -9,6 +9,14 @@ eleventyExcludeFromCollections: true
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b7f93">
   <title>DEKOPON: ZEST COAST</title>
+  <meta name="description" content="Race a dekopon round the bay, alone or with friends.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ site.url }}{{ page.url }}">
+  <meta property="og:title" content="Zest Coast">
+  <meta property="og:description" content="Race a dekopon round the bay, alone or with friends.">
+  <meta property="og:image" content="{{ site.url }}/assets/zest/art/poster.webp">
+  <meta property="og:image:alt" content="Deke riding his watercraft past a cheering beach">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/assets/deke.svg">
   <link rel="stylesheet" href="/assets/zest/zest.css">
 </head>
@@ -32,6 +40,8 @@ eleventyExcludeFromCollections: true
     const canvas = document.querySelector("#sea");
     const notice = document.querySelector("#notice");
     let retry = false, timer;
+    // Somebody sent him the link to their room.
+    if (/^#[A-Z2-9]{6}$/i.test(location.hash)) label.textContent = "Join friends";
     // A browser remembers a module that failed to download, so only a fresh page can try again.
     const offer = text => {
       retry = true;

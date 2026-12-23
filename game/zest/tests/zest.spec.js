@@ -14,18 +14,20 @@ test.beforeEach(async ({ page, baseURL }) => {
         if (/^https?:/.test(request.url()) && !request.url().startsWith(baseURL + "/")) page.errors.push(request.url());
     });
     page.on("response", response => { if (response.status() >= 400) page.errors.push(response.url()); });
+    // Riding alone talks to nobody.
+    page.on("websocket", socket => page.errors.push(socket.url()));
 });
 test.afterEach(async ({ page }) => expect(page.errors).toEqual([]));
 
 // CI has no GPU: take the light path and step time by hand.
-async function open(page, { before } = {}) {
+async function open(page, { before, hash = "" } = {}) {
     await page.route("**/play/zest-coast/", async route => {
         const response = await route.fetch();
         const body = (await response.text()).replace("await start({ canvas, progress });", 'window.game = await start({ canvas, progress, webgl: true, quality: "low", manual: true });');
         await route.fulfill({ response, body });
     });
     if (before) await page.addInitScript(before);
-    await page.goto("/play/zest-coast/");
+    await page.goto("/play/zest-coast/" + hash);
 }
 const ready = page => page.waitForFunction(() => window.game?.app?.screen, null, { timeout: 200000 });
 const step = (page, seconds) => page.evaluate(seconds => { for (let t = 0; t < seconds; t += 1 / 60) window.game.update(1 / 60); }, seconds);
@@ -128,6 +130,69 @@ test.describe("on a phone that prefers less motion", () => {
         expect(c.speed).toBeGreaterThan(5);
         expect(Math.abs(c.yaw - yaw)).toBeGreaterThan(0.2);
     });
+});
+
+/** A room with one friend in it, who never moves, played by the test. */
+async function friend(page, name) {
+    const began = Date.now(), now = () => Math.floor((Date.now() - began) * 60 / 1000), room = { sockets: [], said: [] };
+    const state = {
+        t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
+        players: [{ seat: 0, name, rules: 1, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: 1, ready: false, loaded: false, away: false, points: 0 }]
+    };
+    room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
+    room.start = () => {
+        const riders = state.players.map(({ seat, name }) => ({ seat, name, finish: null, place: null, points: 0 }));
+        room.tell({ world: 2, phase: "race", race: { race: 1, course: "sunny-side-up", laps: 1, catch_up: true, start: now() + 60, last_lap: null, ends: null, over: false, riders } });
+    };
+    await page.routeWebSocket("wss://zest-coast.xavierlange.com/play", socket => {
+        room.sockets.push(socket);
+        socket.onMessage(message => {
+            if (typeof message !== "string") {
+                if (message[0] !== 1) return;
+                const answer = Buffer.alloc(13);
+                message.copy(answer, 0, 0, 9);
+                answer.writeUInt32LE(Date.now() - began, 9);
+                return socket.send(answer);
+            }
+            const said = JSON.parse(message);
+            room.said.push(said);
+            if (said.t !== "hello") return;
+            state.players[1].name = said.name;
+            socket.send(JSON.stringify({ t: "welcome", v: 1, code: "K7M2QX", seat: 1, token: "0".repeat(32), now: now(), away: 0, progress: null }));
+            socket.send(JSON.stringify({ t: "kit", seat: 0, kit: "{\"head\":\"<img src=x>\"}" }));
+            room.tell();
+        });
+    });
+    return room;
+}
+
+test("a link leads to friends: a name, the water, a race, and home when the server goes", async ({ page }) => {
+    const room = await friend(page, "<img src=x>");
+    await open(page, { hash: "#K7M2QX" });
+    await expect(page.locator("#start")).toHaveText("Join friends");
+    await page.click("#start");
+    await ready(page);
+    await page.getByLabel("Your name").fill("Pip");
+    await page.getByRole("button", { name: "Join" }).click();
+    await expect(page.locator(".crew-list li")).toHaveText([/^<img src=x>/, /^Pip/], { timeout: 100000 });
+    expect(room.said[0]).toMatchObject({ t: "hello", name: "Pip", room: "K7M2QX", token: null });
+    await expect.poll(() => room.said.some(m => m.t === "loaded")).toBe(true);
+    await step(page, 0.1);
+    await expect(page.locator(".name-tag img, .crew img")).toHaveCount(0);
+    // Nothing a friend sends stops the ride.
+    for (const bad of ["{", '{"t":"room"}', '{"t":"kit","seat":0,"kit":7}', '{"t":"emote","seat":0,"id":"nope","now":1}', Buffer.from([2, 1, 0, 0, 0, 40, 1, 1]), Buffer.from([2, 1, 0, 0, 0, 40, 1, 0, 0, 0, ...Array(40).fill(255)])]) room.sockets.at(-1).send(bad);
+    await page.getByRole("button", { name: "Ready" }).click();
+    await expect.poll(() => room.said.some(m => m.t === "ready" && m.on)).toBe(true);
+    room.start();
+    await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
+    await expect(page.locator(".crew")).toBeHidden();
+    await step(page, 0.1);
+    expect(await page.evaluate(() => window.game.race.racers.map(r => r.name))).toEqual(["<img src=x>", "Pip"]);
+    room.sockets.at(-1).send(JSON.stringify({ t: "bye", why: "restart" }));
+    await expect(page.getByRole("heading", { name: "The server is having a nap" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to the beach" }).click();
+    await expect.poll(() => screen(page), { timeout: 60000 }).toBe("title");
+    expect(new URL(page.url()).hash).toBe("");
 });
 
 test("the sea the craft rides is the sea on screen", async ({ page }) => {

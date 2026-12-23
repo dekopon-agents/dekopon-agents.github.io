@@ -67,6 +67,22 @@ export class Game {
         this.advance(0, null);
     }
 
+    known(id) { return COURSES.some(c => c.id === id); }
+
+    /** Friends on the water. Whoever is dressed is there at once, the others as their clothes arrive. */
+    muster(race, fresh) {
+        const { view } = this;
+        this.state = "race";
+        view.party = false;
+        view.finale?.clear?.();
+        void view.haunt(null);
+        const all = view.muster(race);
+        if (!fresh) return all;
+        view.chase.reset(race.player.craft);
+        view.place3d(race.player.craft);
+        return all;
+    }
+
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
@@ -123,18 +139,14 @@ export class Game {
 
     /** Advance the rules in fixed steps and leave the remainder for easing. */
     advance(dt, input) {
-        const { race, view } = this, player = view.own;
-        this.spare += dt;
-        const act = input?.read(dt) ?? STILL;
-        let ticks = 0;
-        while (this.spare >= STEP && ticks++ < 6) {
-            this.spare -= STEP;
-            race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
-            for (const racer of race.racers) view.rider(racer).snapshot(racer.craft);
-        }
-        if (this.spare > STEP) this.spare = 0;
+        const { race, view, friends } = this, player = view.own, act = input?.read(dt) ?? STILL;
+        // With friends the ticks come from the clock they share.
+        const ease = friends ? friends.advance(act, this.autopilot) : this.ticks(dt, act);
         for (const event of race.drain()) this.happened(event);
-        const ease = this.spare / STEP, c = race.player.craft;
+        friends?.report();
+        const c = race.player.craft;
+        // Among friends his own clothes may still be on their way.
+        if (!player) return;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
         if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 3.5, up: 0.14, high: 0.62, fov: 40 });
         else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time });
@@ -142,11 +154,25 @@ export class Game {
         if (input?.took("recover")) race.recover();
     }
 
+    ticks(dt, act) {
+        const { race, view } = this;
+        let ticks = 0;
+        this.spare += dt;
+        while (this.spare >= STEP && ticks++ < 6) {
+            this.spare -= STEP;
+            race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
+            for (const racer of race.racers) view.rider(racer).snapshot(racer.craft);
+        }
+        if (this.spare > STEP) this.spare = 0;
+        return this.spare / STEP;
+    }
+
     /** Waving near the sand sets the fans off. */
     wave() {
         const { race, view } = this;
         view.own.play(this.outfit.emote, 1.8);
         this.app?.audio.cue("emote", { name: this.outfit.emote });
+        this.friends?.emote(this.outfit.emote);
         if (view.fansClose > 48) return;
         view.roar = 3;
         this.app?.audio.cue("cheer");
@@ -156,7 +182,7 @@ export class Game {
     happened(event) {
         const { view, race } = this, mine = event.racer === race.player, c = event.racer?.craft;
         if (event.type === "land") {
-            view.rider(event.racer).hit(event, c);
+            view.rider(event.racer)?.hit(event, c);
             // Sinking softens the jolt.
             if (mine) { view.chase.kick(Math.min(1, event.hit * 0.09) * (1 - event.plunge * 0.5)); view.chase.thump(Math.min(16, event.hit) * event.plunge); }
         }
@@ -164,7 +190,7 @@ export class Game {
         if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
-            view.rider(event.racer).jump(c);
+            view.rider(event.racer)?.jump(event.racer.shown ?? c);
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
