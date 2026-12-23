@@ -73,6 +73,15 @@ test("a newer game's save is not written over, and two tabs keep each other's me
     assert.deepEqual(new Save(both).data.medals, { "sunny-side-up": "gold" });
 });
 
+test("a wave with a full meter keeps its reward for later", () => {
+    const race = new Race(new World(CALM), { mode: "tour" });
+    race.player.craft.meter = 1;
+    assert.equal(race.payWave(), false);
+    race.player.craft.meter = 0.5;
+    assert.equal(race.payWave(), true);
+    assert.equal(race.player.craft.meter, 0.6);
+});
+
 test("red buoys are passed on the right, yellow on the left", () => {
     const world = new World(CALM);
     const pass = (index, offset) => {
