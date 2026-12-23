@@ -1,5 +1,5 @@
 import { DUSK } from "./render/sky.js";
-import { View, tall } from "./render/view.js";
+import { SKIES, View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
 import { COURSES, course } from "./courses/index.js";
 import { STEP } from "./sim/craft.js";
@@ -43,7 +43,10 @@ export class Game {
         return this.worlds.get(id);
     }
 
-    async enter(id, how = {}) {
+    /** One at a time, or two would build into one scene: he can leave his friends while their next course is loading. */
+    enter(id, how) { return this.entering = Promise.resolve(this.entering).catch(() => {}).then(() => this.arrive(id, how)); }
+
+    async arrive(id, how = {}) {
         const world = this.world(id);
         this.view.indoors(false);
         if (this.view.world !== world) await this.view.enter(world, how);
@@ -70,6 +73,33 @@ export class Game {
         this.state = "race";
         this.spare = 0;
         this.advance(0, null);
+    }
+
+    /** Fetch what a course is made of and work out its ground and water ahead of time, so that entering it is quick. */
+    async prepare(id) {
+        const { view, stage } = this, { kits = ["course", "beach", "land"], sky } = course(id), { clouds } = SKIES[sky] ?? sky, files = [...new Set([...kits, "pickups"])];
+        const all = Promise.all([
+            stage.model("cast/fans").catch(() => {}),
+            // One that failed is asked for again next time.
+            view.painted(clouds).catch(error => { delete view.sheets[clouds]; throw error; }),
+            Promise.all(files.map(file => stage.model("props/" + file))).then(() => view.props.load(...files))
+        ]);
+        all.catch(() => {});
+        // This takes a while the first time, so whatever is said about it goes on the screen first.
+        await new Promise(done => setTimeout(done, 30));
+        this.world(id);
+        await all;
+    }
+
+    /** What a race that was called off had in the air. */
+    clear() {
+        const { view, race } = this;
+        race.finale?.rest();
+        race.drain();
+        view.spray.clear();
+        view.sparks.pool.clear();
+        for (const thing of [view.duck, view.crater]) if (thing) thing.removeFromParent();
+        view.dug = view.roar = 0;
     }
 
     known(id) { return COURSES.some(c => c.id === id); }
@@ -166,7 +196,7 @@ export class Game {
         while (this.spare >= STEP && ticks++ < 6) {
             this.spare -= STEP;
             race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
-            for (const racer of race.racers) view.rider(racer).snapshot(racer.craft);
+            for (const racer of race.racers) view.rider(racer)?.snapshot(racer.craft);
         }
         if (this.spare > STEP) this.spare = 0;
         return this.spare / STEP;

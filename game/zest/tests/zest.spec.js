@@ -154,9 +154,9 @@ async function friend(page, name) {
         players: [{ seat: 0, name, rules: RULES, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: RULES, ready: false, loaded: false, away: false, points: 0 }]
     };
     room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
-    room.start = () => {
+    room.start = (course = "sunny-side-up", world = 2) => {
         const riders = state.players.map(({ seat, name }) => ({ seat, name, finish: null, place: null, points: 0 }));
-        room.tell({ world: 2, phase: "race", race: { race: 1, course: "sunny-side-up", laps: 1, catch_up: true, start: now() + 60, last_lap: null, ends: null, over: false, riders } });
+        room.tell({ world, phase: "race", race: { race: world, course, laps: 1, catch_up: true, start: now() + 60, last_lap: null, ends: null, over: false, riders } });
     };
     await page.routeWebSocket("wss://zest-coast.xavierlange.com/play", socket => {
         room.sockets.push(socket);
@@ -208,6 +208,60 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     await page.getByRole("button", { name: "Back to the beach" }).click();
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("title");
     expect(new URL(page.url()).hash).toBe("");
+});
+
+test("the host moves a race to another course at once, on a server that can, and nothing of the old race is left", async ({ page }) => {
+    const room = await friend(page, "<img src=x>"), change = page.getByRole("button", { name: "Change course" }), news = page.locator(".news");
+    const menu = async () => { await page.locator("#sea").focus(); await page.keyboard.press("Escape"); await step(page, 0.05); await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible(); };
+    await open(page, { hash: "#K7M2QX" });
+    await page.click("#start");
+    await ready(page);
+    await page.getByLabel("Your name").fill("Pip");
+    await page.getByRole("button", { name: "Join" }).click();
+    await expect(page.locator(".crew-list li")).toHaveCount(2, { timeout: 100000 });
+    room.tell({ host: 1 });
+    room.start();
+    await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
+    // This server is from before, and would hang up.
+    await menu();
+    await expect(change).toHaveCount(0);
+    const setup = { course: "sunny-side-up", laps: 1, catch_up: true, more: '{"night":true}' };
+    room.tell({ setup });
+    await expect(change).toBeVisible();
+    // Somebody else's race to stop.
+    room.tell({ host: 0 });
+    await expect(change).toHaveCount(0);
+    room.tell({ host: 1 });
+    await page.evaluate(() => {
+        const { game } = window, { friends, app, race } = game;
+        friends.on_duck({ from: 0, to: 1 });
+        app.hud.shout("Final lap!", "lap", 60000);
+        race.player.craft.cough = 1;
+        race.player.score = 500;
+    });
+    await change.click();
+    await expect(page.getByRole("button", { name: /^Sunny Side Up/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await change.click();
+    expect(room.said.some(m => m.t === "switch")).toBe(false);
+    await page.getByRole("button", { name: /^Cedar Cove/ }).click();
+    await expect.poll(() => room.said.find(m => m.t === "switch")).toEqual({ t: "switch", world: 2, ...setup, course: "cedar-cove" });
+    const points = await page.evaluate(() => window.game.app.save.data.points);
+    room.tell({ world: 3, load: 2, phase: "loading", race: null, setup: { ...setup, course: "cedar-cove" } });
+    await expect(news).toContainText("You switched to");
+    await expect(news).toContainText("Cedar Cove");
+    await expect(page.locator(".hud")).toBeHidden();
+    await expect.poll(() => room.said.some(m => m.t === "loaded" && m.load === 2), { timeout: 100000 }).toBe(true);
+    await step(page, 0.1);
+    expect(await page.evaluate(() => { const { race, view, app } = window.game, { player: p } = race; return [race.world.course.id, p.craft.cough > 0, p.score, Boolean(view.duck?.parent), app.hud.big.childElementCount, app.hud.pops.childElementCount]; })).toEqual(["cedar-cove", false, 0, false, 0, 0]);
+    room.start("cedar-cove", 4);
+    await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
+    expect(await page.evaluate(() => window.game.app.save.data.points)).toBe(points);
+    // The friend does it this time, and his name is only ever a name.
+    room.tell({ world: 5, load: 3, host: 0, phase: "loading", race: null, setup });
+    await expect(news).toContainText("<img src=x> switched to");
+    await expect(news.locator("img")).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => window.game.race.world.course.id), { timeout: 100000 }).toBe("sunny-side-up");
 });
 
 test("the sea the craft rides is the sea on screen", async ({ page }) => {
