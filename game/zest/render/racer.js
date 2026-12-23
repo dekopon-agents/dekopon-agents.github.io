@@ -94,7 +94,8 @@ export class RacerView {
         tint(this.deke.skin, tints.body);
         this.deke.sprout(layers(outfit).leaf);
         for (const slot of [...this.deke.worn.keys()]) if (!clothes.some(p => p.slot === slot)) this.deke.wear(slot, null);
-        for (const { slot, id, tint: from, gltf } of clothes) this.deke.wear(slot, gltf, id, from ? tints[from] : undefined);
+        // Clothes that leave him bare bring their own skin.
+        for (const { slot, id, tint: from, gltf } of clothes) this.deke.wear(slot, gltf, id, { ...tints[from], peel: tints.body?.peel });
         if (this.riding !== outfit.craft) {
             this.riding = outfit.craft;
             this.mount(craft);
