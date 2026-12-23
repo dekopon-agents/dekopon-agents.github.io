@@ -95,6 +95,46 @@ class WaveView {
     paid(racer) { burst(this.view, racer.craft); }
 }
 
+/** A big golden dekopon bouncing over the way in. */
+class Beacon {
+    constructor(view, spot, high = 3.2) {
+        Object.assign(this, { view, spot, high });
+        this.model = view.props.has("golden-dekopon") ? view.props.single("golden-dekopon") : new THREE.Group();
+    }
+
+    update(dt, on, size = 2.4) {
+        const { view, spot: { x, z }, model } = this, { time } = view;
+        model.visible = on > 0.02;
+        if (!model.visible) return;
+        model.position.set(x, view.sea.level + this.high + Math.abs(Math.sin(time * 2.6)) * 0.9, z);
+        model.rotation.y = time * 1.6;
+        model.scale.setScalar(size * on);
+        if (!view.calm && Math.random() < dt * 8) view.sparks.glint(x, model.position.y + 1, z, [0, 0, 1, 5], 3);
+    }
+}
+
+class TideView {
+    constructor(view, world, site) {
+        Object.assign(this, { view, world, site });
+        const [x, z] = site.at(18);
+        this.group = new THREE.Group();
+        this.beacon = new Beacon(view, { x, z });
+        this.group.add(this.beacon.model);
+    }
+
+    update(dt, race) {
+        const { view, site } = this, k = race?.finale?.k ?? 0;
+        this.beacon.update(dt, race?.player.bonus || race?.player.cut ? 0 : k);
+        // Sun on the wet sand.
+        if (k > 0.5 && !view.calm && Math.random() < dt * 14) {
+            const [x, z] = site.at(14 + Math.random() * (site.long - 30), (Math.random() - 0.5) * 9);
+            view.sparks.glint(x, view.world.surface(x, z, view.time) + 0.15, z, [5, 0], 1);
+        }
+    }
+
+    paid(racer) { burst(this.view, racer.craft); }
+}
+
 /** Paper, glints and a roar for whoever pulled it off. */
 function burst(view, c) {
     if (view.calm) return;
@@ -104,4 +144,4 @@ function burst(view, c) {
     view.roar = 3;
 }
 
-const KINDS = { vault: VaultView, wave: WaveView };
+const KINDS = { vault: VaultView, wave: WaveView, tide: TideView };

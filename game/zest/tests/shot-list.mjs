@@ -73,6 +73,10 @@ export const SHOTS = {
     "finale-sunny-side-up-open": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.gap > -30 && player.gap < -14"),
     "finale-sunny-side-up-top": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.leap"),
     "finale-sunny-side-up-paid": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.bonus", 0.25),
+    "finale-sandbox-shoals-before": surprise("sandbox-shoals", "race.time > 2 && player.s > 430", "player.s > 446"),
+    "finale-sandbox-shoals-open": surprise("sandbox-shoals", "player.lap === 1 && player.s > 432 && player.s < 600", "player.s > 446"),
+    "finale-sandbox-shoals-across": surprise("sandbox-shoals", "player.lap === 1 && player.s > 440", "player.cut && player.leap && player.s > 490"),
+    "finale-sandbox-shoals-paid": surprise("sandbox-shoals", "player.lap === 1 && player.s > 560", "player.bonus", 0.25),
     settings: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); game.app.go("settings"); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
     wardrobe: { width: 1672, height: 941, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("wardrobe"); await game.dressUp({ ...game.outfit, face: "none", eyewear: "sunglasses", torso: "peel-jacket" }); for (let i = 0; i < 30; i++) game.update(1 / 60); } }
 };

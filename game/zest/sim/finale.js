@@ -177,7 +177,65 @@ class Wave {
     }
 }
 
-const KINDS = { vault: Vault, wave: Wave };
+/** Sandbox Shoals: the tide goes out and leaves a bar of packed wet sand, straight across a bend. */
+class Tide {
+    constructor(world, { s, to, drop, path, wide }) {
+        this.takes = 7;
+        Object.assign(this, { s, to, drop, wide });
+        // Along the bar, and how far round the lap each metre of it counts for.
+        this.parts = path.slice(1).map(([x, z], i) => { const [fx, fz] = path[i]; return { spot: new Spot(fx, fz, Math.atan2(x - fx, z - fz)), long: Math.hypot(x - fx, z - fz) }; });
+        this.long = this.parts.reduce((sum, part) => sum + part.long, 0);
+        this.spot = new Spot(...this.at(this.long / 2), this.parts[0].spot.yaw);
+    }
+
+    set(world, k) { world.sea.level = 0 - this.drop * k; }
+
+    at(along, across = 0) {
+        let left = along;
+        for (const part of this.parts) {
+            if (left <= part.long || part === this.parts.at(-1)) { const { x, z } = part.spot.at(left, across); return [x, z]; }
+            left -= part.long;
+        }
+    }
+
+    /** How far along the bar he is and how far off the middle of it. */
+    on(c) {
+        let best = null, before = 0;
+        for (const { spot, long } of this.parts) {
+            const along = clamp(spot.along(c.x, c.z), 0, long), off = Math.hypot(spot.along(c.x, c.z) - along, spot.across(c.x, c.z));
+            if (!best || off < best.off) best = { along: before + along, off };
+            before += long;
+        }
+        return best;
+    }
+
+    /** While he is on the bar his place in the race runs along it, and the buoys it goes past don't count. */
+    guide(racer, near) {
+        const { along, off } = this.on(racer.craft), was = racer.cut;
+        // He joins it at the near end, coming off the line, and leaves by the sides or the far end.
+        racer.cut = off < this.wide && along < this.long - 1 && (was || along < 30 && along > 0 && near.distance > 8 && Math.abs(racer.s - this.s) < 30);
+        if (racer.cut) near.s = this.s + (this.to - this.s) * along / this.long;
+        if (racer.cut && !was) racer.leap = { along };
+        if (was && !racer.cut && racer.leap) racer.leap = { through: along >= this.long - 1 };
+        return racer.cut;
+    }
+
+    passed(racer) {
+        if (racer.leap.through === false) racer.leap = null;
+        return Boolean(racer.leap?.through);
+    }
+
+    landed() { return false; }
+
+    line(racer, reach) {
+        const { craft: c, s, cut } = racer, until = this.s - s;
+        if (!cut && (until > -2 || until < -20)) return null;
+        const { along } = this.on(c), [x, z] = this.at(Math.max(along + reach * 0.8, 10));
+        return { x, z };
+    }
+}
+
+const KINDS = { vault: Vault, wave: Wave, tide: Tide };
 
 /** What a course has in store, where it stands. */
 export function setPiece(world) {

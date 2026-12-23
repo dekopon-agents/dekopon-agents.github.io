@@ -662,3 +662,40 @@ test("the golden dekopon rides the crest, and only going over the top beside it 
     race.finale.rest();
     assert.equal(roller.height, small);
 });
+
+test("the tide bares a bar that is wet all the way, rides fast only when it is out, and saves time", () => {
+    const world = WORLDS.find(w => w.course.finale?.kind === "tide"), site = world.finale, { route } = world;
+    const cross = mode => {
+        const race = new Race(world, { mode, rivals: [] }), { player } = race, c = player.craft;
+        race.time = 0;
+        const [x, z] = site.at(2), yaw = site.parts[0].spot.yaw;
+        Object.assign(c, { x, z, yaw, vx: Math.sin(yaw) * 18, vz: Math.cos(yaw) * 18 });
+        player.s = site.s;
+        for (let t = 0; t < 40; t += 1 / 60) {
+            const { along } = site.on(c);
+            if (along > site.long - 3) return t;
+            const [tx, tz] = site.at(along + 12), turn = Math.atan2(tx - c.x, tz - c.z) - c.yaw;
+            race.step({ ...REST, throttle: 1, steer: Math.max(-1, Math.min(1, -2.5 * Math.atan2(Math.sin(turn), Math.cos(turn)))) });
+            assert.ok(!race.drain().some(e => e.type === "recover"), "never put back");
+        }
+        return 40;
+    };
+    const low = cross("stunt"), high = cross("tour");
+    assert.ok(high > low * 1.4, "low water " + low + ", high water " + high);
+    const race = new Race(world, { mode: "stunt" });
+    assert.equal(world.sea.level, -site.drop);
+    let bare = 0;
+    for (let along = 0; along <= site.long; along += 1) {
+        const [x, z] = site.at(along);
+        assert.ok(world.terrain.height(x, z) < guide.DRY, "dry at " + along);
+        if (world.depth(x, z) < 0) bare++;
+    }
+    assert.ok(bare > 25, "a bar to see: " + bare);
+    // The racing line still floats a hull at low water, and what is drawn, ridden and measured is the same sea.
+    for (let s = 0; s < route.length; s += 2) { const { x, z } = route.at(s); assert.ok(world.depth(x, z) > 0.1, "aground at " + s); }
+    let sum = 0;
+    for (let i = 0; i < 400; i++) sum += world.sea.height(150 + i * 0.7, -10 + i * 0.3, i * 0.31);
+    assert.ok(Math.abs(sum / 400 + site.drop) < 0.15, "mean level " + sum / 400);
+    race.finale.rest();
+    assert.equal(world.sea.level, 0);
+});

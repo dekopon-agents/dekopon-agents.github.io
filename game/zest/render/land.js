@@ -4,7 +4,7 @@ import { stood } from "../sim/garden.js";
 
 /** Ground and seabed. Deep bed the eye can't reach is left out. */
 export class Land {
-    constructor({ terrain, maps, time, look, step = 1 }) {
+    constructor({ terrain, maps, time, level = float(0), look, step = 1 }) {
         const { cells, cell, size, grid } = terrain;
         const positions = [], normals = [], index = [], ids = new Map();
         const at = (i, j) => grid[Math.min(cells - 1, Math.max(0, j)) * cells + Math.min(cells - 1, Math.max(0, i))];
@@ -29,6 +29,8 @@ export class Land {
         const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 });
         const p = positionWorld;
         const rockTint = new THREE.Color(look.rock ?? "#ffe3cd").multiplyScalar(1.12), sandTint = new THREE.Color(look.sand ?? "#ffffff"), greenTint = new THREE.Color(look.green ?? "#ffffff");
+        const bared = h => smoothstep(0.12, -0.05, h).mul(smoothstep(0.0, -0.5, level));
+        material.roughnessNode = mix(float(0.92), float(0.34), bared(p.y));
         material.colorNode = Fn(() => {
             const flat = normalWorldGeometry.y;
             const broad = texture(maps.water, p.xz.mul(1 / 37)).b;
@@ -43,6 +45,8 @@ export class Land {
             const wet = smoothstep(0.62, 0.18, h.add(broad.sub(0.5).mul(0.3)));
             out.assign(mix(out, out.mul(vec3(0.80, 0.70, 0.60)), wet));
             out.assign(mix(out, bed.mul(vec3(1.0, 0.98, 0.92)), smoothstep(-0.2, -1.0, h)));
+            // Sand the tide has just left is dark and shines.
+            out.mulAssign(mix(vec3(1), vec3(0.80, 0.74, 0.69), bared(h)));
             const growth = smoothstep(1.55, 2.05, h.add(broad.sub(0.5).mul(1.0)));
             out.assign(mix(out, green, growth.mul(smoothstep(0.40, 0.58, flat.add(broad.sub(0.5).mul(0.35))))));
             // Green takes every ledge it can hold on to; bare rock is for the steepest faces and the foot of a cliff.
@@ -53,7 +57,7 @@ export class Land {
             const drift = vec2(sin(t.mul(0.4)).mul(0.03), t.mul(0.018));
             const one = texture(maps.caustics, p.xz.mul(1 / 6.5).add(drift)).r, two = texture(maps.caustics, p.zx.mul(1 / 5.1).sub(drift)).r;
             const net = max(one.mul(two).mul(2.6), one.min(two).mul(1.1));
-            const lit = smoothstep(0.0, -0.6, h).mul(smoothstep(-7.5, -1.5, h));
+            const lit = smoothstep(0.0, -0.6, h.sub(level)).mul(smoothstep(-7.5, -1.5, h));
             out.addAssign(vec3(0.95, 1.0, 0.86).mul(net).mul(lit).mul(0.95));
             return out;
         })();
