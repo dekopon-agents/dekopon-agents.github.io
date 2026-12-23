@@ -37,10 +37,12 @@ export async function serve({ quality = "high", webgl = false, self = null } = {
     /** app: with menus and saves; otherwise just the scene. */
     async function dress(page, { app = false } = {}) {
         const options = { bare: !app, manual: true, webgl, quality };
-        await page.route("**/play/zest-coast/", async route => {
-            const reply = await route.fetch();
-            await route.fulfill({ response: reply, body: wire(await reply.text(), options) });
+        // Straight from disk: a busy machine can run out of ports.
+        await page.route(url => url.port === String(server.address().port), async route => {
+            const { pathname } = new URL(route.request().url());
+            try { await route.fulfill({ path: path.join("_site", decodeURIComponent(pathname)), contentType: types[path.extname(pathname)] }); } catch { await route.fulfill({ status: 404 }); }
         });
+        await page.route("**/play/zest-coast/", async route => route.fulfill({ contentType: "text/html", body: wire(await readFile("_site/play/zest-coast/index.html", "utf8"), options) }));
         await page.route("**/assets/zest/main.js", route => route.fulfill({ contentType: "text/javascript", body: bundle.text }));
     }
     return { base: "http://127.0.0.1:" + server.address().port, close: () => server.close(), dress };

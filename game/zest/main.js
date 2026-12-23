@@ -7,6 +7,7 @@ import { Race } from "./sim/race.js";
 import { World } from "./sim/world.js";
 import { cleanOutfit } from "./sim/wardrobe.js";
 import { Save } from "./save.js";
+import { Beat, Judge } from "./pace.js";
 import { App } from "./ui/app.js";
 
 /** The poster outfit. */
@@ -21,6 +22,7 @@ export class Game {
         this.canvas = canvas;
         this.view = new View(canvas, options);
         this.manual = Boolean(options.manual);
+        this.chosen = Boolean(options.chosen);
         this.worlds = new Map();
         this.spare = 0;
         this.state = null;
@@ -246,16 +248,41 @@ export class Game {
 
     render() { this.view.render(); }
 
+    /** What the picture depends on while nothing in it moves, or null when something does. */
+    get still() {
+        const { app, stage } = this;
+        if (!app) return null;
+        // The opening pictures cover the whole canvas.
+        if (app.screen === "opening") return "covered";
+        if (this.state !== "race" || app.running) return null;
+        const { yaw, up, back } = app.screen === "photo" ? app.shot : {};
+        return [yaw, up, back, ...stage.size].join();
+    }
+
+    /** Only while the player leaves the choice to us. */
+    get auto() { return this.app?.save.data.settings.quality === "auto" && !this.chosen; }
+
     run() {
-        let last = performance.now();
+        const beat = new Beat(), judge = new Judge();
+        let last = performance.now(), drawn = null, until = 0;
+        document.addEventListener("visibilitychange", () => { drawn = null; });
         this.stage.renderer.setAnimationLoop(now => {
-            if (this.manual || this.state === "loading" || !this.state) { last = now; return; }
-            const gap = (now - last) / 1000, dt = Math.min(0.05, gap);
+            const due = beat.due(now);
+            if (this.manual || this.state === "loading" || !this.state) { last = now; drawn = null; judge.rest(); return; }
+            if (!due) return;
+            const gap = now - last, { still } = this;
             last = now;
-            this.update(dt);
+            if (still === null) drawn = null;
+            else {
+                judge.rest();
+                // A little longer than one frame, for anything still arriving.
+                if (still !== drawn) { drawn = still; until = now + 250; }
+                if (now > until) { this.app.tick(); return; }
+            }
+            this.update(Math.min(0.05, gap / 1000));
             this.render();
             this.app?.tick();
-            if (this.state === "race" && this.app?.running && this.stage.settle(gap)) this.app.tooSlow();
+            if (still === null && this.auto && judge.add(gap, beat.frame) && !this.stage.ease()) this.app.tooSlow();
         });
     }
 }
@@ -316,7 +343,7 @@ function pickQuality({ quality, tier }) {
 
 export async function start({ canvas, progress, bare = false, ...options }) {
     const save = new Save();
-    const game = new Game(canvas, { ...options, quality: options.quality ?? pickQuality(save.data.settings), outfit: bare ? HERO : save.data.outfit });
+    const game = new Game(canvas, { ...options, chosen: Boolean(options.quality), quality: options.quality ?? pickQuality(save.data.settings), outfit: bare ? HERO : save.data.outfit });
     await game.load(progress);
     const fit = () => game.stage.resize(canvas.clientWidth, canvas.clientHeight);
     addEventListener("resize", fit);

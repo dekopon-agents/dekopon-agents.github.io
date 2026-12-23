@@ -6,7 +6,8 @@ import { SeaNodes, WATERS, Water } from "./water.js";
 import { Breaker } from "./breaker.js";
 import { Wake } from "./wake.js";
 import { Sparks, Spray } from "./spray.js";
-import { Props, Scenery } from "./props.js";
+import { Props, Scenery, Sight } from "./props.js";
+import { Drip } from "./emit.js";
 import { Crowd } from "./crowd.js";
 import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
@@ -28,7 +29,7 @@ const BED = 512;
 /** How high up the beach the fans' rope runs. */
 const FENCE = 0.6;
 const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
-const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler();
+const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), screen = new THREE.Vector2();
 
 /** Everything on screen. The rules live in sim/ and never look in here. */
 /** Whitecaps belong on crests, so the shader needs to know how big this sea runs. */
@@ -41,6 +42,9 @@ export class View {
         this.calm = false;
         this.time = 0;
         this.racers = [];
+        this.cast = new Map();
+        this.sight = new Sight();
+        this.torn = new Drip();
         this.watch = new THREE.Vector3();
     }
 
@@ -96,6 +100,7 @@ export class View {
     setSea(sea) {
         this.sea = sea;
         this.nodes.load(sea.waves);
+        this.chop = sea.waves.swells.reduce((sum, s) => sum + s.amp * (2 - s.mean), 0);
     }
 
     /** Build a course's ground, plants, buoys, pickups and fans. */
@@ -120,15 +125,17 @@ export class View {
         this.scenery = new Scenery(props, placed, { reach: this.quality.reach });
         place.add(this.land.mesh, this.scenery.group);
 
+        const afloat = (name, list, options) => { const { center, radius } = props.ball(name); return { list, swarm: props.swarm(name, list.length, options), wide: center.length() + radius }; };
         const buoy = color => world.buoys.filter(b => b.color === color);
         this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))]]
-            .filter(([name, list]) => list.length && props.has(name)).map(([name, list]) => ({ list, swarm: props.swarm(name, list.length) }));
-        this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, list, swarm: props.swarm(kind, list.length, { far: true }) }));
-        this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, list, swarm: props.swarm(kind, list.length, { far: true }) }));
+            .filter(([name, list]) => list.length && props.has(name)).map(([name, list]) => afloat(name, list));
+        this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
+        this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.buoys, ...this.pickups, ...this.floats]) place.add(swarm.group);
         place.add(this.marker);
         this.finale = staged(this, world);
         if (this.finale) place.add(this.finale.group);
+        this.fresh = true;
         this.wake.clear();
         this.spray.clear();
     }
@@ -139,11 +146,11 @@ export class View {
         if (Boolean(this.inside) === on) return;
         if (on) {
             this.plate ??= await this.stage.texture("../art/garage", { color: true, repeat: false });
-            this.shape = uniform(new THREE.Vector2(1, 1));
+            this.shape ??= uniform(new THREE.Vector2(1, 1));
             this.outside = scene.backgroundNode;
-            scene.backgroundNode = vec4(texture(this.plate, vec2(screenUV.x, screenUV.y.oneMinus()).sub(vec2(0.5, 0.5)).mul(this.shape).add(0.5)).rgb, 1);
+            scene.backgroundNode = this.backdrop ??= vec4(texture(this.plate, vec2(screenUV.x, screenUV.y.oneMinus()).sub(vec2(0.5, 0.5)).mul(this.shape).add(0.5)).rgb, 1);
             await this.props.load("garage");
-            this.table = this.props.has("turntable") ? this.props.single("turntable") : new THREE.Group();
+            this.table ??= this.props.has("turntable") ? this.props.single("turntable") : new THREE.Group();
             this.table.scale.set(0.84, 1, 0.84);
             this.set(STUDIO_WARM);
             scene.add(this.table);
@@ -179,18 +186,20 @@ export class View {
         const plate = 1536 / 1024, ratio = camera.aspect / plate;
         this.shape.value.set(Math.min(1, ratio), Math.min(1, 1 / ratio));
         this.chase.orbit({ x: 0, y: 0, z: 0 }, { yaw: 0, up: 0.05, back: ((wide ? 5.1 : 5.6) + this.slide * 0.9) / zoom, high, fov: 30, side: 0 });
-        const { width, height } = this.stage.renderer.getSize(new THREE.Vector2()), shift = wide ? 0.075 : 0, drop = wide ? 0.152 : 0.165;
+        const { width, height } = this.stage.renderer.getSize(screen), shift = wide ? 0.075 : 0, drop = wide ? 0.152 : 0.165;
         camera.setViewOffset(width, height, width * shift, height * drop, width, height);
         this.sky.follow(model.root.position, camera);
     }
 
     /** A see-through copy of a best run. */
     async haunt(ghost, outfit) {
-        this.spirit?.root.removeFromParent();
         this.ghost = ghost;
-        this.spirit = null;
-        if (!ghost) return;
-        const spirit = this.spirit = new RacerView(this, "ghost");
+        if (!ghost) {
+            this.spirit?.dispose();
+            this.spirit = null;
+            return;
+        }
+        const spirit = this.spirit = this.spirit?.reset() ?? new RacerView(this, "ghost");
         await spirit.wear(outfit);
         spirit.fade(0.38);
         this.stage.scene.add(spirit.root);
@@ -203,7 +212,15 @@ export class View {
         this.spray.clear();
         this.camera.clearViewOffset();
         this.watch.set(c.x, 0, c.z);
+        this.strike();
+    }
+
+    /** Clear the results away. */
+    strike() {
+        this.friends?.dispose();
         this.trophy?.removeFromParent();
+        this.trophy?.traverse(o => { if (o.isMesh) o.dispose(); });
+        this.friends = this.trophy = null;
     }
 
     /** Results: pulled up in the shallows at sunset with friends, bunting and a trophy round him. Returns where he and the camera go. */
@@ -294,28 +311,31 @@ export class View {
     }
 
     leave() {
-        this.crowd?.group.traverse(o => o.geometry?.dispose());
+        this.crowd?.dispose();
         this.crowd = null;
+        for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
         this.buoys = this.pickups = this.floats = [];
         this.scenery?.dispose();
         this.scenery = null;
         this.land?.mesh.geometry.dispose();
+        this.land?.mesh.material.dispose();
         this.place.clear();
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = [];
     }
 
+    /** Everyone keeps their body, paint and craft from one race to the next. */
     async seatRacers(race, outfit) {
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = await Promise.all(race.racers.map(async racer => {
-            const view = new RacerView(this, racer.who);
+            const known = this.cast.get(racer.who), view = known?.reset() ?? new RacerView(this, racer.who);
             if (racer.who === "deke") await outfit(view);
-            else {
-                if (!(await this.stage.model("cast/" + racer.who).catch(() => null))) { view.seat(await this.stage.model("deke")); view.mount(await this.stage.model("craft/zest-runner"), RIVAL_PAINT[racer.who]); view.jump(racer.craft); return view; }
-                const [body, craft] = await Promise.all([this.stage.model("cast/" + racer.who), this.stage.model("craft/zest-runner")]);
+            else if (!known) {
+                const [body, craft] = await Promise.all([this.stage.model("cast/" + racer.who).catch(() => this.stage.model("deke")), this.stage.model("craft/zest-runner")]);
                 view.seat(body);
                 view.mount(craft, RIVAL_PAINT[racer.who]);
             }
+            this.cast.set(racer.who, view);
             view.jump(racer.craft);
             return view;
         }));
@@ -384,12 +404,14 @@ export class View {
         const { sea, world, camera, wake } = this;
         this.time = time;
         this.nodes.update(sea, time, camera.position);
+        /** No wave stands higher than this. The breakers can grow during a race. */
+        this.top = this.chop + (sea.waves.roller?.height ?? 0);
         this.props.time.value = time;
-        if (race) race.racers.forEach((racer, i) => this.racers[i]?.update(dt, ease, racer, time));
+        if (race) race.racers.forEach((racer, i) => { if (this.racers[i]?.root.visible) this.racers[i].update(dt, ease, racer, time); });
         const focus = this.focus ?? this.racers[0]?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);
         wake.update(dt, focus.x, focus.z);
-        this.spray.update(dt, (x, z) => sea.height(x, z, time));
+        this.spray.update(dt, (x, z) => sea.height(x, z, time), this.top);
         if (this.party && !this.calm && Math.random() < dt * 14) this.sparks.paper(focus.x, focus.y + 3.6, focus.z, 3);
         this.sparks.update(dt);
         if (this.ghost && race) this.spirit.drift(dt, this.ghost, race);
@@ -398,48 +420,28 @@ export class View {
         this.sky.follow(focus, camera);
         this.water.update(camera, this.sky);
         this.breaker.update(sea.waves);
-        this.breaker.shed(this.spray, sea, time, camera, dt * 60 * 2.2 * this.quality.spray * (this.calm ? 0.4 : 1));
+        for (let due = this.torn.due(dt * 60); due > 0; due--) this.breaker.shed(this.spray, sea, time, camera, 2.2 * this.quality.spray * (this.calm ? 0.4 : 1));
     }
 
+    /** What the course does by itself. Where things float is settled in render, once the camera has moved. */
     dressing(dt, race, focus) {
-        const { sea, wake, time, world } = this;
-        for (const { list, swarm } of this.buoys) {
-            list.forEach((b, i) => {
-                const e = 0.8, y = sea.height(b.x, b.z, time);
-                const sx = (sea.height(b.x + e, b.z, time) - sea.height(b.x - e, b.z, time)) / (2 * e), sz = (sea.height(b.x, b.z + e, time) - sea.height(b.x, b.z - e, time)) / (2 * e);
-                if (b.ramp) {
-                    swarm.set(i, m4.makeRotationY(b.yaw).setPosition(b.x, world.lift(b, time), b.z));
-                    if (Math.hypot(b.x - focus.x, b.z - focus.z) < 38) for (const k of [-1, 0, 1]) wake.stamp(b.x + Math.sin(b.yaw) * k * 3, b.z + Math.cos(b.yaw) * k * 3, 3.1, 0.35 * dt);
-                    return;
-                }
-                b.kick = Math.max(0, (b.kick ?? 0) - dt * 0.7);
-                const rock = b.kick * Math.sin(time * 13) * 0.7;
-                euler.set(sz * 0.7 + rock, b.yaw + Math.PI, -sx * 0.7 + Math.sin(time * 1.3 + i) * 0.05);
-                m4.compose(pos.set(b.x, y - 0.12 * (b.big ?? 1), b.z), quat.setFromEuler(euler), size.setScalar(b.big ?? 1));
-                swarm.set(i, m4);
-                if (Math.abs(b.x - focus.x) < 38 && Math.abs(b.z - focus.z) < 38) wake.stamp(b.x, b.z, 1.25 * (b.big ?? 1), 0.36 * dt);
-            });
-            swarm.flush();
+        const { wake, world } = this;
+        this.adrift = true;
+        this.race = race;
+        for (const { list } of this.buoys) for (const b of list) {
+            const close = Math.abs(b.x - focus.x) < 38 && Math.abs(b.z - focus.z) < 38;
+            if (b.ramp) {
+                if (close && Math.hypot(b.x - focus.x, b.z - focus.z) < 38) for (let k = -1; k <= 1; k++) wake.stamp(b.x + Math.sin(b.yaw) * k * 3, b.z + Math.cos(b.yaw) * k * 3, 3.1, 0.35 * dt);
+                continue;
+            }
+            b.kick = Math.max(0, (b.kick ?? 0) - dt * 0.7);
+            if (close) wake.stamp(b.x, b.z, 1.25 * (b.big ?? 1), 0.36 * dt);
         }
-        for (const rock of this.world.rocks) if (Math.abs(rock.x - focus.x) < 40 && Math.abs(rock.z - focus.z) < 40) wake.stamp(rock.x, rock.z, rock.r * 1.5, 0.45 * dt);
-        for (const { kind, list, swarm } of this.pickups) {
-            list.forEach((p, i) => {
-                const until = race?.taken.get(p.id);
-                const gone = until !== undefined && (kind === "golden-dekopon" || until > race.clock);
-                p.shown = Math.max(0, Math.min(1, (p.shown ?? 1) + (gone ? -dt * 7 : dt * 3)));
-                const y = (p.lift ? p.lift + 0.6 + sea.level : sea.height(p.x, p.z, time) + 0.75) + Math.sin(time * 2.2 + i * 0.7) * 0.09;
-                euler.set(0, time * 1.9 + i * 0.5, 0);
-                swarm.set(i, m4.compose(pos.set(p.x, y + (1 - p.shown) * 1.2, p.z), quat.setFromEuler(euler), size.setScalar(Math.max(0.0001, p.shown * (kind === "golden-dekopon" ? 1.25 : 1.1)))));
-            });
-            swarm.flush();
-        }
-        const floats = race?.floats ?? [];
-        for (const { kind, swarm } of this.floats) {
-            floats.filter(f => f.kind === kind).forEach((f, i) => {
-                euler.set(f.spin * 0.9 + Math.sin(time + i) * 0.08, f.yaw + f.spin * 0.3, 0);
-                swarm.set(i, m4.compose(pos.set(f.x, f.y, f.z), quat.setFromEuler(euler), size.setScalar(1)));
-            });
-            swarm.flush();
+        for (const rock of world.rocks) if (Math.abs(rock.x - focus.x) < 40 && Math.abs(rock.z - focus.z) < 40) wake.stamp(rock.x, rock.z, rock.r * 1.5, 0.45 * dt);
+        for (const { kind, list } of this.pickups) for (const p of list) {
+            const until = race?.taken.get(p.id);
+            const gone = until !== undefined && (kind === "golden-dekopon" || until > race.clock);
+            p.shown = Math.max(0, Math.min(1, (p.shown ?? 1) + (gone ? -dt * 7 : dt * 3)));
         }
         if (this.crowd) {
             let close = Infinity;
@@ -450,6 +452,49 @@ export class View {
         this.finale?.update(dt, race, focus);
         if (this.party) this.friends?.update(dt, 1);
         this.point(race);
+    }
+
+    /** Set everything that floats on the water, leaving out what the camera can't see. */
+    float() {
+        const { sea, sight, time, world, top } = this;
+        // Shadows reach no further than the sun's map, 20 m round the player.
+        const seen = (x, y, z, radius) => sight.reach(x, y, z, radius + top, 30) !== Infinity;
+        for (const { list, swarm, wide } of this.buoys) {
+            let n = 0;
+            for (let i = 0; i < list.length; i++) {
+                const b = list[i], big = b.big ?? 1;
+                if (!seen(b.x, 0, b.z, wide * big)) continue;
+                if (b.ramp) { swarm.set(n++, m4.makeRotationY(b.yaw).setPosition(b.x, world.lift(b, time), b.z)); continue; }
+                const e = 0.8, y = sea.height(b.x, b.z, time);
+                const sx = (sea.height(b.x + e, b.z, time) - sea.height(b.x - e, b.z, time)) / (2 * e), sz = (sea.height(b.x, b.z + e, time) - sea.height(b.x, b.z - e, time)) / (2 * e);
+                const rock = (b.kick ?? 0) * Math.sin(time * 13) * 0.7;
+                euler.set(sz * 0.7 + rock, b.yaw + Math.PI, -sx * 0.7 + Math.sin(time * 1.3 + i) * 0.05);
+                swarm.set(n++, m4.compose(pos.set(b.x, y - 0.12 * big, b.z), quat.setFromEuler(euler), size.setScalar(big)));
+            }
+            swarm.flush(n);
+        }
+        for (const { kind, list, swarm, wide } of this.pickups) {
+            let n = 0;
+            for (let i = 0; i < list.length; i++) {
+                const p = list[i], shown = p.shown ?? 1;
+                if (!shown || !seen(p.x, p.lift ?? 0, p.z, wide * 1.25 + 2)) continue;
+                const y = (p.lift ? p.lift + 0.6 + sea.level : sea.height(p.x, p.z, time) + 0.75) + Math.sin(time * 2.2 + i * 0.7) * 0.09;
+                euler.set(0, time * 1.9 + i * 0.5, 0);
+                swarm.set(n++, m4.compose(pos.set(p.x, y + (1 - shown) * 1.2, p.z), quat.setFromEuler(euler), size.setScalar(shown * (kind === "golden-dekopon" ? 1.25 : 1.1))));
+            }
+            swarm.flush(n);
+        }
+        for (const { kind, swarm, wide } of this.floats) {
+            let n = 0, i = -1;
+            for (const f of this.race?.floats ?? []) {
+                if (f.kind !== kind) continue;
+                i++;
+                if (!seen(f.x, f.y, f.z, wide)) continue;
+                euler.set(f.spin * 0.9 + Math.sin(time + i) * 0.08, f.yaw + f.spin * 0.3, 0);
+                swarm.set(n++, m4.compose(pos.set(f.x, f.y, f.z), quat.setFromEuler(euler), size.setScalar(1)));
+            }
+            swarm.flush(n);
+        }
     }
 
     /** A bouncing arrow over the next buoy, on the side to pass. */
@@ -465,7 +510,12 @@ export class View {
     }
 
     render() {
-        this.scenery?.settle(this.camera);
+        if (this.scenery && !this.inside) {
+            const moved = this.sight.look(this.camera) || this.fresh;
+            if (moved) this.scenery.settle(this.sight);
+            if (moved || this.adrift) this.float();
+            this.fresh = this.adrift = false;
+        }
         this.stage.render();
     }
 }

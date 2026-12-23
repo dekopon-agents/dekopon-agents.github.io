@@ -1,8 +1,7 @@
 import * as THREE from "three/webgpu";
 import {
     Fn, If, abs, cameraFar, cameraNear, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, min, mix, normalize, perspectiveDepthToViewZ,
-    positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
-    viewportDepthTexture, viewportSharedTexture
+    positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from "three/tsl";
 import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
 
@@ -125,6 +124,8 @@ export class Water {
         const t = nodes.time;
         const material = this.material = new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false });
         material.depthWrite = true;
+        // It carries what is under it already, so the GPU can skip shading the bed twice.
+        if (quality.refraction) material.blending = THREE.NoBlending;
 
         const flat = positionGeometry.xz.add(this.center);
         const surface = nodes.surface(flat);
@@ -164,12 +165,14 @@ export class Water {
                 const swirl = texture(maps.water, p.mul(1 / 16).add(vec2(t.mul(0.012), t.mul(0.02)))).level(5).rg.sub(0.5);
                 const bend = sea.yz.add(swirl.mul(2.6)).negate().mul(0.085).div(here.mul(0.12).add(1));
                 const bentUv = screenUV.add(vec2(bend.x, bend.y));
-                const behindZ = uvw => perspectiveDepthToViewZ(viewportDepthTexture(uvw).r, cameraNear, cameraFar).negate();
+                const behindZ = uvw => perspectiveDepthToViewZ(quality.refraction.depth.sample(uvw).r, cameraNear, cameraFar).negate();
                 const straight = behindZ(screenUV).sub(here);
                 const bent = behindZ(bentUv).sub(here);
                 const ok = bent.greaterThan(0);
-                thickness.assign(max(ok.select(bent, straight), 0));
-                behind.assign(viewportSharedTexture(ok.select(bentUv, screenUV)).rgb);
+                // Right along the edge of a hull the small picture shows the hull itself, so go by the chart there.
+                const seen = max(bent, straight).greaterThan(0);
+                thickness.assign(seen.select(ok.select(bent, straight), nodes.depth(p).mul(1.6).max(0)));
+                behind.assign(seen.select(quality.refraction.color.sample(ok.select(bentUv, screenUV)).rgb, c.shallow));
             } else {
                 thickness.assign(nodes.depth(p).mul(1.6).max(0));
                 behind.assign(c.shallow);
@@ -263,7 +266,8 @@ export class Water {
             // The last film of water thins out over the sand, creeping in and out.
             const creep = sin(t.mul(0.9).add(p.x.add(p.y).mul(0.06))).mul(0.025).add(0.045).add(wide.r.mul(0.07));
             const film = smoothstep(0.0, 0.07, bedDepth.sub(creep));
-            return vec4(mix(color, sky.color(normalize(vec3(view.x.negate(), 0.012, view.z.negate()))), haze), film);
+            const hazy = mix(color, sky.color(normalize(vec3(view.x.negate(), 0.012, view.z.negate()))), haze);
+            return quality.refraction ? vec4(mix(quality.refraction.color.sample(screenUV).rgb, hazy, film), 1) : vec4(hazy, film);
         })();
 
         this.mesh = new THREE.Mesh(rings(...quality.rings), material);

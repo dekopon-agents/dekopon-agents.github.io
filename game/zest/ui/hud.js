@@ -1,4 +1,4 @@
-import { ORDINAL, clock, h, points, svg } from "./dom.js";
+import { ORDINAL, clock, h, points, svg, tenths } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 
@@ -110,32 +110,33 @@ export class Hud {
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
         this.dots = [...this.map.querySelectorAll("circle")].reverse();
+        this.drawn = this.dots.map(() => ({}));
     }
 
     end() { this.root.hidden = true; }
 
-    text(key, element, value) {
+    /** say puts a value into words, and is only asked when it has changed. */
+    text(key, element, value, say = String) {
         if (this.last[key] === value) return;
         this.last[key] = value;
-        element.textContent = value;
+        element.textContent = say(value);
     }
 
     /** Every frame; touches the page only where something changed. */
     update(race, dt) {
         const p = race.player, c = p.craft;
         if (race.mode === "tour") {
-            this.text("place", this.place, ORDINAL[p.place].slice(0, 1));
-            this.text("small", this.placeSmall, ORDINAL[p.place].slice(1));
+            this.text("place", this.place, p.place, n => ORDINAL[n].slice(0, 1));
+            this.text("small", this.placeSmall, p.place, n => ORDINAL[n].slice(1));
         }
-        if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, "Lap " + Math.min(race.laps, p.lap + 1) + "/" + race.laps);
-        const tenths = race.left === Infinity ? clock(Math.max(0, p.finish ?? race.time)) : clock(race.left);
-        if (race.mode !== "free") this.text("time", this.time, tenths);
+        if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, Math.min(race.laps, p.lap + 1), lap => "Lap " + lap + "/" + race.laps);
+        if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
         this.shown = this.shown === undefined || p.score < this.shown ? p.score : this.shown + (p.score - this.shown) * Math.min(1, dt * 9);
         if (p.score - this.shown < 1) this.shown = p.score;
-        this.text("score", this.score, points(this.shown));
-        this.text("speed", this.speed, Math.round(Math.hypot(c.vx, c.vz) * 3.6) + " km/h");
+        this.text("score", this.score, Math.round(this.shown), points);
+        this.text("speed", this.speed, Math.round(Math.hypot(c.vx, c.vz) * 3.6), speed => speed + " km/h");
         const meter = Math.round(c.meter * 100);
         if (this.last.meter !== meter) { this.last.meter = meter; this.meter.style.strokeDasharray = meter + " 100"; this.gauge.classList.toggle("full", meter >= 98); }
         if (this.last.boosting !== c.boosting) { this.last.boosting = c.boosting; this.gauge.classList.toggle("boosting", c.boosting); }
@@ -175,8 +176,8 @@ export class Hud {
         if (this.last.lost !== Boolean(back)) { this.last.lost = Boolean(back); this.lost.classList.toggle("on", Boolean(back)); }
         if (back) {
             this.text("way", this.way, "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);
-            const turn = bearing(back.x - c.x, back.z - c.z) - heading;
-            this.lost.firstChild.style.transform = "rotate(" + turn.toFixed(0) + "deg)";
+            const turn = Math.round(bearing(back.x - c.x, back.z - c.z) - heading);
+            if (this.last.turn !== turn) { this.last.turn = turn; this.lost.firstChild.style.transform = "rotate(" + turn + "deg)"; }
         }
         const notice = playing && c.down <= 0 ? sandNotice(p.beached, race.mode) : null;
         const said = notice ? notice.count ?? this.app.input.device : "";
@@ -194,13 +195,16 @@ export class Hud {
 
     plot(race) {
         race.racers.forEach((r, i) => {
-            const at = onMap(r.craft.x, r.craft.z, this.box, 12), dot = this.dots[i];
-            dot.setAttribute("cx", at.x.toFixed(1));
-            dot.setAttribute("cy", at.z.toFixed(1));
+            const at = onMap(r.craft.x, r.craft.z, this.box, 12), dot = this.dots[i], was = this.drawn[i];
+            const x = Math.round(at.x * 10) / 10, z = Math.round(at.z * 10) / 10, turn = Math.round(at.turn);
+            if (was.x === x && was.z === z && was.turn === turn && was.away === at.away) return;
+            Object.assign(was, { x, z, turn, away: at.away });
+            dot.setAttribute("cx", x);
+            dot.setAttribute("cy", z);
             if (r !== race.player) return;
             dot.style.display = at.away ? "none" : "";
             this.away.style.display = at.away ? "inline" : "none";
-            if (at.away) this.away.setAttribute("transform", "translate(" + at.x.toFixed(1) + " " + at.z.toFixed(1) + ") rotate(" + at.turn.toFixed(0) + ")");
+            if (at.away) this.away.setAttribute("transform", "translate(" + x + " " + z + ") rotate(" + turn + ")");
         });
     }
 

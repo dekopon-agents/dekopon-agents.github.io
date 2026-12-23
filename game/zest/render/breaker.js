@@ -96,5 +96,6 @@ export class Breaker {
         }
     }
 
-    update(waves) { this.mesh.visible = Boolean(waves.roller); }
+    /** Below this strength the sheet is fully clear. */
+    update(waves) { this.mesh.visible = Boolean(waves.roller) && this.nodes.roller.window.value > 0.05; }
 }

@@ -20,13 +20,15 @@ const { outputFiles: [bundle] } = await build({
             export { courseOpen, settle } from "./sim/progress.js";
             export { FEATS, KEY, Save, fresh, tidy } from "./save.js";
             export { Ghost, Recorder } from "./ghost.js";
+            export { Beat, Judge, steps } from "./pace.js";
             export * as guide from "./sim/guide.js";
+            export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, Audio, LUMPS, SHAPES, lumps, turned } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, LUMPS, SHAPES, lumps, turned } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -176,6 +178,47 @@ test("a ghost comes back where it went", () => {
         assert.ok(Math.hypot(at.x - x, at.z - z) < 0.6, time + "s");
     }
     assert.equal(Ghost.read("not a ghost"), null);
+});
+
+test("frames are evenly spaced on every kind of screen, about 60 a second", () => {
+    for (const [screen, fps] of [[60, 60], [75, 75], [90, 45], [120, 60], [144, 72], [165, 55], [240, 60]]) {
+        const beat = new Beat(), drawn = [];
+        // Timestamps rounded to the millisecond, as some browsers hand them out.
+        for (let i = 0; i < screen * 3; i++) if (beat.due(Math.round(i * 1000 / screen)) && i > screen) drawn.push(i);
+        const gaps = new Set(drawn.slice(1).map((at, i) => at - drawn[i]));
+        assert.deepEqual([...gaps], [screen / fps], screen + " Hz");
+        assert.ok(Math.abs(beat.frame - 1000 / Math.min(fps, screen === 75 ? 60 : fps)) < 1.5, screen + " Hz frame of " + beat.frame);
+    }
+});
+
+test("a screen that turns out faster is noticed, and a missed refresh is made up", () => {
+    const beat = new Beat();
+    let now = 0;
+    for (let i = 0; i < 60; i++) beat.due(now += 1000 / 60);
+    for (let i = 0; i < 60; i++) beat.due(now += 1000 / 120);
+    assert.equal(beat.every, 2);
+    while (!beat.due(now += 1000 / 120));
+    assert.ok(beat.due(now + 3000 / 120), "draws straight away after a late one");
+});
+
+test("Auto steps down for a slow machine, never for a hitch", () => {
+    const play = (gaps, frame = 1000 / 60) => { const judge = new Judge(); return gaps.filter(gap => judge.add(gap, frame)).length; };
+    const steady = (gap, seconds) => Array(Math.round(seconds * 1000 / gap)).fill(gap);
+    const smooth = steady(1000 / 60, 30);
+    assert.equal(play(smooth), 0);
+    assert.equal(play(smooth.map((gap, i) => i % 200 === 100 ? 180 : gap)), 0, "a hitch now and then");
+    assert.equal(play(smooth.map((gap, i) => i === 400 ? 5000 : gap)), 0, "a tab left in the background");
+    assert.equal(play(steady(1000 / 30, 0.9)), 0, "the first second is for building");
+    assert.equal(play(steady(1000 / 30, 3.2)), 1);
+    assert.ok(play(steady(1000 / 30, 20)) >= 5, "keeps going while it stays slow");
+    assert.equal(play(steady(200, 4)), 1, "very slow");
+    assert.equal(play(steady(1000 / 45, 20), 1000 / 45), 0, "45 is right on a 90 Hz screen");
+});
+
+test("Auto only gives up what the level has", () => {
+    const names = quality => steps(quality).map(step => Object.keys(step)[0]);
+    assert.deepEqual(names({ occlusion: true, bloom: true }), ["sharp", "occlusion", "sharp", "bloom", "sharp"]);
+    assert.deepEqual(names({ occlusion: false, bloom: false }), ["sharp", "sharp", "sharp"]);
 });
 
 /** How far the outline of a hull is inside the rocks, worked out apart from the rules' own check. */
@@ -528,6 +571,28 @@ test("sounds leave the graph when done, and silence makes none", () => {
     audio.ride(craft, 0);
     assert.ok(audio.engine);
     delete globalThis.window;
+});
+
+test("a faster screen throws no more spray", () => {
+    const { Drip, rolls } = emit, seconds = 60;
+    for (const fps of [30, 60, 120, 144]) {
+        const drip = new Drip();
+        let seed = 7, drops = 0, bursts = 0, sure = 0;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let i = 0; i < seconds * fps; i++) {
+            const ticks = 60 / fps;
+            drops += drip.due(ticks * 3);
+            bursts += rolls(0.4, ticks, random);
+            sure += rolls(2.5, ticks, random);
+        }
+        assert.ok(Math.abs(drops - seconds * 180) <= 1, fps + " fps trails " + drops);
+        assert.ok(Math.abs(bursts / (seconds * 24) - 1) < 0.08, fps + " fps bursts " + bursts);
+        assert.ok(Math.abs(sure / (seconds * 60) - 1) < 0.03, fps + " fps at full tilt " + sure);
+    }
+    // At 60 fps it is the plain once-a-frame roll.
+    const drip = new Drip();
+    for (let i = 0; i < 600; i++) assert.equal(drip.due(1 / 60 * 60 * 3), 3);
+    for (const [odds, roll, thrown] of [[0.4, 0.39, 1], [0.4, 0.41, 0], [1.7, 0.99, 1]]) assert.equal(rolls(odds, 1, () => roll), thrown);
 });
 
 test("brushing a rock on the way down is a bump, landing on it is not, and he never leaves the world", () => {

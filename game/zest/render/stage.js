@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
+import { steps } from "../pace.js";
 import { detail } from "./materials.js";
-import { Fn, builtinAOContext, cameraPosition, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
+import { Fn, builtinAOContext, cameraPosition, context, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, output, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ssao } from "three/addons/tsl/display/SSAONode.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -31,10 +32,10 @@ const grade = Fn(([input]) => {
 
 export class Stage {
     constructor(canvas, quality = "high", { webgl = false } = {}) {
-        this.quality = QUALITY[quality];
+        this.quality = { ...QUALITY[quality] };
         this.level = quality;
         detail.full = quality !== "low";
-        this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL: webgl, antialias: this.quality.samples > 0, powerPreference: "high-performance" });
+        this.renderer = new THREE.WebGPURenderer({ canvas, forceWebGL: webgl, powerPreference: "high-performance" });
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = this.quality.shadow > 0;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -44,50 +45,62 @@ export class Stage {
         this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         this.textures = new THREE.TextureLoader();
         this.cache = new Map();
+        if (this.quality.refraction || this.quality.occlusion) {
+            // What stands in and under the water, drawn small before anything else: the sea is looked through into this
+            // and contact shade is worked out from it. Reading it back from the main pass would stop that pass three times over.
+            const beneath = this.beneath = pass(this.scene, this.camera, { samples: 0 });
+            beneath.transparent = false;
+            beneath.setResolutionScale(0.5);
+            if (this.quality.refraction) this.quality.refraction = { color: beneath.getTextureNode(), depth: beneath.getTextureNode("depth") };
+        }
         this.murk = uniform(0.0016);
         // At sunset far hills go purple against the glow instead of glowing with it.
         this.mist = uniform(new THREE.Color());
         this.misty = uniform(0);
         this.scale = 1;
-        this.pace = { slow: 0, count: 0 };
+        this.steps = steps(this.quality);
     }
 
-    /** Trade sharpness for speed when frames keep running long. Returns true once there is no more to give. */
-    settle(gap) {
-        const { pace } = this;
-        if (gap > 0.25) return false;
-        pace.count++;
-        if (gap > 0.0195) pace.slow++;
-        if (pace.count < 150) return false;
-        const share = pace.slow / pace.count;
-        pace.slow = pace.count = 0;
-        if (share < 0.35) return false;
-        if (this.scale <= 0.55) return true;
-        this.scale *= 0.82;
-        this.resize(...this.size);
-        return false;
+    /** Give up the next thing on the list while playing, without rebuilding a material. False when there is nothing left. */
+    ease() {
+        const step = this.steps.shift();
+        if (!step) return false;
+        if (step.sharp) { this.scale = step.sharp; this.resize(...this.size); }
+        // One last pass at no strength leaves the shade blank; render() then stops drawing it.
+        if (step.occlusion === false) this.occlusion.intensity.value = 0;
+        if (step.bloom === false) this.finish(this.plain);
+        return true;
+    }
+
+    finish(color) {
+        this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));
+        this.pipeline.needsUpdate = true;
     }
 
     async init() {
         await this.renderer.init();
-        const { scene, camera, quality } = this;
-        const main = pass(scene, camera, { samples: quality.samples });
-        let color = main.getTextureNode();
+        const { scene, camera, quality, beneath } = this;
+        // Nothing reads the separate samples afterwards, so they never have to leave the GPU's own tile memory.
+        const main = pass(scene, camera, { samples: quality.samples, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
+        let color = this.plain = main.getTextureNode();
         if (quality.occlusion) {
-            const before = pass(scene, camera, { type: THREE.UnsignedByteType });
-            before.transparent = false;
-            // Contact shade is for what's close: scenery on the far layer sits this pass out.
-            before.setLayers(new THREE.Layers());
-            before.setMRT(mrt({ output: packNormalToRGB(normalView) }));
-            const normals = sample(at => unpackRGBToNormal(before.getTextureNode().sample(at)));
-            const shade = this.occlusion = ssao(before.getTextureNode("depth"), normals, camera);
+            beneath.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+            const facing = beneath.getTextureNode("normal");
+            beneath.getTexture("normal").type = THREE.UnsignedByteType;
+            const shade = this.occlusion = ssao(beneath.getTextureNode("depth"), sample(at => unpackRGBToNormal(facing.sample(at))), camera);
             shade.radius.value = 0.32;
             main.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
+        } else if (beneath) main.contextNode = context({ beneath: beneath.getTextureNode() });
+        if (quality.bloom) {
+            const glow = this.bloom = bloom(color, 0.16, 0.55, 0.92);
+            // A quarter of the size instead of half: each blur then reaches twice as far, so its weight goes to the next one down.
+            glow.setResolutionScale(0.25);
+            glow.bloomTintColors = [2.04, 1.03, 1.03, 1.03, 0].map(share => new THREE.Vector3(share, share, share));
+            color = color.add(glow);
         }
-        if (quality.bloom) color = color.add(this.bloom = bloom(color, 0.16, 0.55, 0.92));
         this.pipeline = new THREE.RenderPipeline(this.renderer);
         this.pipeline.outputColorTransform = false;
-        this.pipeline.outputNode = renderOutput(vec4(grade(color.rgb), 1));
+        this.finish(color);
         return this;
     }
 
@@ -123,5 +136,8 @@ export class Stage {
         return map;
     }
 
-    render() { this.pipeline.render(); }
+    render() {
+        this.pipeline.render();
+        if (this.occlusion?.intensity.value === 0) this.occlusion.updateBeforeType = "none";
+    }
 }
