@@ -68,6 +68,8 @@ export class Markers {
     /** The buoy he comes to next, unless he needs showing back to the course first. */
     next(race) {
         if (!race || race.player.finish !== null || race.done || this.view.party) return null;
+        // On the title screen he sits in a Free Ride that never starts.
+        if (race.mode === "free" && race.time < 0) return null;
         const { player: p } = race, { buoys } = this.world;
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST || p.cut) return null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
