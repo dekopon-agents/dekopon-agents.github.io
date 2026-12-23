@@ -82,9 +82,8 @@ NAVEL = (0.0, 0.550)
 
 
 def shoulders(p):
-    """The top of each arm, sinking into the real one before the elbow."""
-    q = np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
-    return deke.limb_field("L")(q) - 0.0025 + 0.030 * smooth(q[..., 0], 0.200, 0.265)
+    """A ball round each arm's joint: the arm turns in it, so it stays put when he waves."""
+    return np.sqrt((np.abs(p[..., 0]) - 0.188) ** 2 + p[..., 1] ** 2 + (p[..., 2] - 0.746) ** 2) - 0.0825
 
 
 def midriff(p):
@@ -118,7 +117,7 @@ def bikini_top():
     """A bandeau with a flounce, halter strings, and the belly it leaves bare."""
     fruit, trim = fruity(), material("cloth:secondary", "#ffd23f", mottled(0.92, 9), rough=0.6, bump=weave(330, 0.0006))
     skin = sculpt("belly", midriff, ((-0.33, -0.25, 0.41), (0.33, 0.23, 0.90)), 0.0036, deke.peel())
-    pieces = [(skin, 1900, TRUNK + ["armL", "armR"])]
+    pieces = [(skin, 1900, TRUNK)]
     trunk = union(deke.torso_field(0.0), ellipsoid((0, -0.026, 0.572), (0.226, 0.200, 0.120)), k=0.05)
     # Two gentle cups, for the look of the thing.
     cups = lambda p: 0.016 * hump(np.hypot(np.abs(p[..., 0]) - 0.082, (p[..., 2] - 0.668) * 1.15), 0.062) * (p[..., 1] < 0)
