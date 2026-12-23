@@ -11,6 +11,9 @@ export class Audio {
         this.beat = 0;
         this.next = 0;
         this.tune = null;
+        /** How badly the motor is choking on a landing, and when it last caught again. */
+        this.choked = 0;
+        this.caught = -9;
     }
 
     /** Browsers only allow sound after a tap or key press. */
@@ -109,13 +112,21 @@ export class Audio {
         if (!this.engine) this.motor();
         const { out, low, voices, band, amount } = this.engine, now = this.context.currentTime;
         const speed = Math.hypot(c.vx, c.vz);
-        const revs = 46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5;
+        // Under water it chokes, muffled and missing beats; coming up it catches with a roar.
+        const choke = c.down > 0 ? 0 : Math.min(1, Math.max(0, (c.deep ?? 0) - 0.06) * 2.4), clear = (from, to) => from + (to - from) * choke;
+        if (choke > this.choked) this.choked = choke;
+        else if (this.choked && choke < this.choked * 0.4) {
+            if (this.choked > 0.35) { this.caught = t; this.cue("surface", { deep: this.choked }); }
+            this.choked = 0;
+        }
+        const roar = Math.max(0, 1 - Math.abs(t - this.caught) / 0.45) * c.throttle, missing = choke > 0.2 && Math.sin(t * 66) > 0.1 ? 0.25 : 1;
+        const revs = (46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5) * (1 - choke * 0.38) + roar * 22;
         for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
-        low.frequency.setTargetAtTime(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0), now, 0.06);
-        out.gain.setTargetAtTime(c.down <= 0 ? 0.10 + c.throttle * 0.10 : 0, now, 0.08);
-        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) : 0;
+        low.frequency.setTargetAtTime(clear(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0) + roar * 700, 170), now, choke ? 0.03 : 0.06);
+        out.gain.setTargetAtTime(c.down <= 0 ? (0.10 + c.throttle * 0.10 + roar * 0.05) * missing : 0, now, choke ? 0.012 : 0.08);
+        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0;
         amount.gain.setTargetAtTime(wet, now, 0.06);
-        band.frequency.setTargetAtTime(600 + speed * 45, now, 0.1);
+        band.frequency.setTargetAtTime(clear(600 + speed * 45, 240), now, choke ? 0.04 : 0.1);
     }
 
     tone(midi, length, { type = "triangle", gain = 0.3, delay = 0, slide = 0, to = this.fx } = {}) {
@@ -166,7 +177,24 @@ export class Audio {
             "buoy-hit": () => { this.tone(50, 0.5, { type: "square", gain: 0.2, slide: -14 }); this.tone(88, 0.6, { type: "sine", gain: 0.2 }); },
             hop: () => this.tone(55, 0.16, { type: "triangle", gain: 0.24, slide: 9 }),
             launch: () => { this.hiss(0.5, { from: 500, to: 2400, gain: 0.30 }); this.tone(52, 0.4, { type: "triangle", gain: 0.2, slide: 16 }); },
-            land: () => { const f = Math.min(1, data.hit / 10); this.hiss(0.35 + f * 0.4, { from: 1300, to: 240, gain: 0.25 + f * 0.5 }); this.tone(38, 0.22, { type: "sine", gain: 0.3 + f * 0.3, slide: -8 }); },
+            land: () => {
+                // Flat it slaps, clean it thumps, and the further in he goes the lower and longer it is.
+                const f = Math.min(1, data.hit / 10), deep = data.plunge ?? 0, flat = 1 - (data.grade ?? 1);
+                this.hiss(0.35 + f * 0.4, { from: 1200 + flat * 1500, to: 240, gain: 0.22 + f * 0.36 + flat * f * 0.15 });
+                this.tone(40 - deep * f * 7, 0.22 + deep * 0.28, { type: "sine", gain: 0.3 + f * 0.25 + deep * 0.2, slide: -8 - deep * 5 });
+                if (flat > 0.25) this.hiss(0.10, { from: 4200, to: 1500, gain: 0.55 * flat * f, q: 0.5 });
+                if (deep > 0.3) this.hiss(0.3 + deep * 0.45, { from: 460, to: 110, gain: 0.55 * deep, delay: 0.04, q: 1.1 });
+                // What went up comes down again.
+                if (f > 0.4) this.hiss(0.5, { from: 3000, to: 2100, gain: 0.07 * f, delay: 0.42 });
+            },
+            surface: () => {
+                // The hole closes: a gulp, and bubbles after it.
+                const { deep } = data;
+                this.tone(52, 0.15, { type: "sine", gain: 0.42 * deep, slide: -13 });
+                this.tone(41, 0.20, { type: "sine", gain: 0.46 * deep, slide: 15, delay: 0.12 });
+                for (let i = 0; i < 5; i++) this.tone(64 + Math.random() * 15, 0.05, { type: "sine", gain: 0.10 * deep, slide: 5, delay: 0.16 + Math.random() * 0.34 });
+                this.hiss(0.32, { from: 420, to: 2000, gain: 0.2 * deep, delay: 0.05 });
+            },
             "trick-start": () => this.hiss(0.25, { from: 700, to: 2600, gain: 0.16, q: 2 }),
             trick: () => this.notes([76, 81, 85], 0.045, { type: "square", gain: 0.10 }),
             combo: () => this.notes([72, 76, 79, 84, 88].slice(0, 2 + data.times).map(n => n + data.times), 0.055, { type: "triangle", gain: 0.28 }),
