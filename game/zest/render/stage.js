@@ -58,6 +58,8 @@ export class Stage {
         this.mist = uniform(new THREE.Color());
         this.misty = uniform(0);
         this.scale = 1;
+        /** Drawing at twice the size keeps a laptop's GPU busy, so that is left for people who ask for it. */
+        this.sharpest = Infinity;
         this.steps = steps(this.quality);
     }
 
@@ -117,7 +119,10 @@ export class Stage {
 
     resize(width, height, ratio = devicePixelRatio) {
         this.size = [width, height, ratio];
-        this.renderer.setPixelRatio(Math.min(ratio, this.quality.ratio) * this.scale);
+        const sharp = Math.min(ratio, this.quality.ratio, this.sharpest);
+        this.renderer.setPixelRatio(sharp * this.scale);
+        // On a plain screen the small picture's steps would show in the foam.
+        this.beneath?.setResolutionScale(sharp < 1.25 ? 1 : 0.5);
         this.renderer.setSize(width, height, false);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();

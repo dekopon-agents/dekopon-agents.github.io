@@ -277,10 +277,11 @@ export class Game {
                 if (still !== drawn) { drawn = still; until = now + 250; }
                 if (now > until) { this.app.tick(); return; }
             }
+            // Before drawing, because a new size clears the picture.
+            if (still === null && this.auto && judge.add(gap, beat.frame) && !this.stage.ease()) this.app.tooSlow();
             this.update(Math.min(0.05, gap / 1000));
             this.render();
             this.app?.tick();
-            if (still === null && this.auto && judge.add(gap, beat.frame) && !this.stage.ease()) this.app.tooSlow();
         });
     }
 }
@@ -343,12 +344,14 @@ export async function start({ canvas, progress, bare = false, ...options }) {
     const save = new Save();
     const game = new Game(canvas, { ...options, chosen: Boolean(options.quality), quality: options.quality ?? pickQuality(save.data.settings), outfit: bare ? HERO : save.data.outfit });
     await game.load(progress);
+    if (!bare && !options.quality && save.data.settings.quality === "auto") game.stage.sharpest = 1.5;
     const fit = () => game.stage.resize(canvas.clientWidth, canvas.clientHeight);
     addEventListener("resize", fit);
     fit();
     if (!bare) {
         const app = game.app = new App(game, save, canvas.parentElement);
         handle(game, app, canvas);
+        game.stage.renderer.onDeviceLost = () => app.lost();
         await app.open();
     }
     game.run();
