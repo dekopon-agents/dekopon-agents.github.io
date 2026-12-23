@@ -72,7 +72,8 @@ export function build(parts, maps) {
     // Full sun burns bright yellow out to cream, so hold it back.
     const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
     m.colorNode = vec4(base.mul(mix(vec3(1), vec3(0.72, 0.62, 0.30), lemon)).mul(mix(float(1), polish, saturate(m.metalnessNode.mul(1.7)))), 1);
-    if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)));
+    // glTF pictures run downward, so green points the other way; without this every bump is a dent and every seam shows.
+    if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)).mul(vec2(1, -1)));
     if (maps.shade) m.aoNode = mix(float(1), texture(maps.shade).r, mapped);
     // Blue skylight turns yellow olive and orange mustard, so the warmer the paint, the less it takes on the sky's hue.
     const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
