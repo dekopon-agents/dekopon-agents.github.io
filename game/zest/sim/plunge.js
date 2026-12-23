@@ -16,7 +16,9 @@ export const PLUNGE = {
     // Nose above the slope for a perfect entry, error forgiven, error that is a flop.
     trim: 0.08, easy: 0.14, poor: 0.62,
     // Speed lost to depth, lost at once by a flop, and given back by a clean landing.
-    drag: 0.52, slap: 0.008, surge: 8,
+    drag: 0.52, slap: 0.008, surge: 12,
+    // How hard a landing must be before it gives any speed back, so that hopping along the flat never beats riding.
+    earned: 0.4,
     // The spring on nose and roll, and what sets it going.
     sway: 9, settle: 0.34, nod: 0.085, whip: 0.42, bow: 0.42
 };
@@ -65,7 +67,7 @@ export function buoyancy(c, deep, sinking, ordinary) {
 /** Speed while he is under: the hole drags on him, and coming up the jet throws him out of it, most after a clean landing. */
 export function haul(c, deep, rising, dt) {
     const P = PLUNGE, k = Math.exp(-P.drag * Math.max(0, deep) * (1 + 3 * (1 - c.grade)) * c.plunge * dt);
-    const out = rising && deep > 0.02 ? P.surge * c.grade * c.grade * c.hard * c.throttle * dt : 0;
+    const out = rising && deep > 0.02 ? P.surge * c.grade * c.grade * Math.max(0, c.hard - P.earned) * c.throttle * dt : 0;
     c.vx = c.vx * k + Math.sin(c.yaw) * out;
     c.vz = c.vz * k + Math.cos(c.yaw) * out;
 }

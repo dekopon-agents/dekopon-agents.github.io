@@ -195,7 +195,7 @@ function land(c, water, surface, room, brake, emit) {
     c.landing = clamp(hit / 9, 0, 1);
     const bad = unfinished > 0.34 || crooked || (steep > 1.2 && hit > 5);
     const rough = !bad && (unfinished > 0.10 || drift > 0.75);
-    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
+    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough && c.grade >= 0.5, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
     if (c.trick) {
         if (unfinished <= 0.10) c.tricks.push(c.trick.name);
         c.trick = null;

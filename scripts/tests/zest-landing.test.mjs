@@ -65,8 +65,33 @@ test("a clean landing gains speed, a flop or a dive loses it", () => {
     for (const hit of [7, 11, 15]) {
         const lean = drop({ hit, act: t => ({ ...GO, brake: t === null ? 1 : 0 }) }), flop = drop({ hit, pitch: FLOP }), dive = drop({ hit, pitch: DIVE });
         assert.ok(lean.land.grade > 0.95 && flop.land.grade < 0.3 && dive.land.grade < 0.3);
-        assert.ok(lean.later > 18.35, hit + " clean " + lean.later);
+        assert.ok(lean.later > 18.25, hit + " clean " + lean.later);
         for (const bad of [flop, dive]) assert.ok(bad.later < 17.9 && bad.later < lean.later - hit * 0.1, hit + " bad " + bad.later);
+    }
+});
+
+test("hopping along flat water never beats riding", () => {
+    const world = sloped(), after = wait => {
+        const c = newCraft({ vz: 18, throttle: 1 });
+        let down = 0;
+        for (let i = 0; i < 1800; i++) {
+            down = c.flying ? 0 : down + STEP;
+            ride(c, { ...GO, hop: !c.flying && !c.held && down >= wait }, world, i * STEP, () => {});
+        }
+        return c.z;
+    };
+    const riding = after(Infinity);
+    for (const wait of [0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4]) assert.ok(after(wait) < riding * 1.005, "a hop " + wait + " s after each landing");
+});
+
+test("the vault's floor holds him", () => {
+    const world = new World(read("cedar-cove")), race = new Race(world, { mode: "free" }), c = race.player.craft, { spot, sill } = world.finale;
+    race.time = 1;
+    Object.assign(c, { ...spot.at(0, 0), yaw: spot.yaw, y: sill + 1.5, vx: 0, vz: 0, vy: -10, flying: true, air: 1 });
+    for (let i = 0; i < 60; i++) {
+        const { x, z } = c;
+        race.step(REST);
+        assert.ok(Math.hypot(c.x - x, c.z - z) < 0.5 && c.y > sill - 0.3, "thrown out at step " + i);
     }
 });
 

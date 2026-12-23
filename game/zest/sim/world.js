@@ -69,10 +69,11 @@ export class World {
         return this.finale?.floor ? Math.max(h, this.finale.floor(x, z)) : h;
     }
 
-    /** Water between the surface and the first solid thing under it: a ramp, a rock or the bed. */
+    /** Water between the surface and the first solid thing under it: a ramp, the vault's floor, a rock or the bed. */
     room(x, z, t) {
         let bed = Math.max(this.terrain.height(x, z), this.solids.top(x, z));
         for (const ramp of this.ramps) bed = Math.max(bed, this.onRamp(ramp, x, z, t));
+        if (this.finale?.floor) bed = Math.max(bed, this.finale.floor(x, z));
         return Math.max(0, this.sea.height(x, z, t) - bed);
     }
 
