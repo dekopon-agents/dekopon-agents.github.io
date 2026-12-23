@@ -1,6 +1,6 @@
 import { h } from "./dom.js";
 import * as menus from "./menus.js";
-import { opening } from "./story.js";
+import { first, opening } from "./story.js";
 import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
@@ -143,8 +143,8 @@ export class App {
         await this.game.beach();
         if (this.save.newer) this.toast(menus.unsaved(this.save));
         if (data.seen.opening) return this.go("title");
-        data.seen.opening = true;
-        this.save.commit();
+        // The first picture comes in with the game, not onto an empty frame.
+        await first();
         this.go("opening");
         this.audio.play("title");
     }
@@ -152,7 +152,15 @@ export class App {
     async go(name, options = {}) {
         if (name === "pause") { this.show("pause", menus.pause(this)); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
-        if (name === "opening") { this.show("opening", opening(this, () => this.go("title"))); return; }
+        if (name === "opening") {
+            // Seen once it is finished or skipped, so a closed tab brings it back.
+            this.show("opening", opening(this, () => {
+                this.save.data.seen.opening = true;
+                this.save.commit();
+                this.go("title");
+            }));
+            return;
+        }
         if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
         if (name === "wardrobe") {
             if (!await this.behind(() => this.game.garage(this.save.data.outfit), () => this.go("wardrobe"))) return;

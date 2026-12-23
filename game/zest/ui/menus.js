@@ -33,11 +33,13 @@ export function title(app) {
 
 export function courses(app, { mode }) {
     const { data } = app.save;
+    // Enter starts the first course still waiting for a medal.
+    const next = Math.max(0, COURSES.findIndex((course, i) => courseOpen(i, data) && !data.medals[course.id]));
     const cell = (course, i) => {
         const open = courseOpen(i, data), id = course.id, medal = data.medals[id];
         const best = mode === "stunt" ? data.stunt[id] && points(data.stunt[id]) : mode === "attack" ? data.attack[id] && clock(data.attack[id]) : mode === "tour" ? data.best[id] && clock(data.best[id]) : null;
         const golden = (data.golden[id] ?? []).length, all = (course.pickups ?? []).filter(p => p.kind === "golden-dekopon").length;
-        return h("button.course" + (open ? "" : ".shut"), { type: "button", disabled: !open, onclick: () => { app.audio.cue("press"); app.race(id, mode); } },
+        return h("button.course" + (open ? "" : ".shut") + (i === next ? ".hot" : ""), { type: "button", disabled: !open, onclick: () => { app.audio.cue("press"); app.race(id, mode); } },
             h("img", { src: url("course-" + id), alt: "", width: 640, height: 360 }),
             medal && h("span.medal." + medal, { title: MEDAL[medal] }, h("span.unseen", MEDAL[medal])),
             h("span.course-text", h("b", course.name), h("span", open ? course.line : "Finish " + COURSES[i - 1].name + " first"),

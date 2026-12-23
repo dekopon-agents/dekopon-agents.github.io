@@ -55,6 +55,12 @@ const PANELS = [
 const FIRST = 0.35, BEAT = 1.1;
 const url = i => "/assets/zest/art/story-" + (i + 1) + ".webp";
 
+export function first() {
+    const picture = new Image();
+    picture.src = url(0);
+    return picture.decode().catch(() => { /* the panel offers it again */ });
+}
+
 /** How Deke got here. Nothing moves on until the reader does. */
 export function opening(app, done) {
     let at = -1, ready = 0, held = true;
@@ -69,7 +75,9 @@ export function opening(app, done) {
         const { alt, caption, lines, shape = 1 } = PANELS[at], last = at === PANELS.length - 1;
         const bubbles = lines.map(({ who, say, named, unseen, at: wide, tall }, i) => h("p.bubble" + (unseen ? ".off" : ""), { style: { ...place("", wide), ...place("tall-", tall), "--wait": FIRST + i * BEAT + "s" } }, h(named ? "b" : "b.unseen", who + (named ? "" : ": ")), " ", say));
         stage.classList.remove("all");
-        stage.replaceChildren(caption ? h("p.caption", caption) : "", h("div.sheet", { style: { "--shape": shape } }, h("img", { src: url(at), alt }), bubbles));
+        const src = url(at), picture = h("img", { src, alt, onerror: () => stage.append(again) });
+        const again = h("button.wide.again", { type: "button", onclick: () => { again.remove(); picture.src = src; } }, "Retry picture");
+        stage.replaceChildren(caption ? h("p.caption", caption) : "", h("div.sheet", { style: { "--shape": shape } }, picture, bubbles));
         count.textContent = at + 1 + "/" + PANELS.length;
         next.textContent = last ? "Let’s race" : "Next";
         skip.hidden = last;
