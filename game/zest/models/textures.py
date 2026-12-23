@@ -125,6 +125,45 @@ def spray(folder):
     print(path.name, path.stat().st_size // 1024, "KB")
 
 
+def streaks(across, along, low, high, power=1.0):
+    """Smooth noise repeating both ways, stretched by different amounts across and up."""
+    k = np.fft.fftfreq(N, 1 / N)
+    ky, kx = np.meshgrid(k, k, indexing="ij")
+    size = np.hypot(kx / across, ky / along)
+    amp = np.where((size >= low) & (size <= high), np.maximum(size, 0.2) ** -power, 0)
+    field = np.fft.ifft2(amp * np.exp(2j * np.pi * rng.random((N, N)))).real
+    return (field - field.mean()) / field.std()
+
+
+def sheet():
+    """
+    A sheet of thrown water, torn at the top, repeating sideways. R is how long each spot lasts as the sheet thins:
+    the shader keeps what is above a rising level, so it opens into holes, then strings, then drops. G is light and shade.
+    """
+    up = np.linspace(1, 0, N)[:, None]
+    x, y = np.meshgrid(np.arange(N), np.arange(N))
+    # Fingers lean a little and split toward the top.
+    fingers = streaks(3.0, 0.35, 1, 9, 0.7)
+    fine = streaks(5.0, 0.9, 2, 14, 0.6)
+    lace = 1 - np.abs(streaks(2.2, 1.3, 1.5, 9, 0.8)) * 1.3
+    lasting = 1.02 - 0.80 * up ** 1.15 + (0.20 * fingers + 0.10 * fine) * (0.25 + up) + 0.17 * (lace - 0.2) * (0.55 + 0.6 * up)
+    light = 0.62 + 0.17 * fingers + 0.13 * fine + 0.10 * lace - 0.22 * (1 - up) ** 2
+    # Drops torn off the fingers: whole beads, small ones everywhere and big ones few.
+    for _ in range(900):
+        r, high = 1.8 + 8.5 * rng.random() ** 5, 1 - 0.80 * rng.random() ** 1.5
+        cx, cy = rng.random() * N, (1 - high) * N
+        if cy < r + 3:
+            continue
+        rows = slice(max(0, int(cy - r * 1.4 - 2)), min(N, int(cy + r * 1.4 + 3)))
+        dx, dy = (x[rows] - cx + N / 2) % N - N / 2, (y[rows] - cy) / 1.25
+        away = np.hypot(dx, dy) / r
+        bead = (0.42 + 0.55 * rng.random()) * np.clip((1.15 - away) / 0.35, 0, 1)
+        light[rows] = np.where(bead > lasting[rows], 0.80 - 0.45 * np.clip((dx + dy) / r * 0.6, -0.5, 1), light[rows])
+        lasting[rows] = np.maximum(lasting[rows], bead)
+    lasting *= np.clip((1 - up) / 0.03, 0, 1)
+    save("sheet", np.stack([lasting, light, np.zeros_like(light)], -1), 86)
+
+
 def wall(folder):
     """Water drawn up the inside of the breaker, repeating both ways."""
     pixels = np.asarray(Image.open(Path(folder) / "wall.png").convert("RGB").resize((N, N), Image.LANCZOS)) / 255
@@ -183,7 +222,7 @@ def pictures(art, out):
 
 art = Path(sys.argv[1])
 steps = {
-    "water": water, "caustics": caustics, "foam": lambda: foam(art / "water"), "lip": lambda: lip(art / "water"), "spray": lambda: spray(art / "froth"), "wall": lambda: wall(art / "froth"),
+    "water": water, "caustics": caustics, "foam": lambda: foam(art / "water"), "lip": lambda: lip(art / "water"), "spray": lambda: spray(art / "froth"), "sheet": sheet, "wall": lambda: wall(art / "froth"),
     "clouds": lambda: clouds(art / "clouds"), "ground": lambda: ground(art / "land"), "pictures": lambda: pictures(art, OUT.parent / "art")
 }
 for step in sys.argv[2:] or steps:

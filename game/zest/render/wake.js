@@ -1,11 +1,8 @@
 import * as THREE from "three/webgpu";
 import { Fn, abs, attribute, max, mix, positionGeometry, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { ripple, split } from "./ripple.js";
 
 const STAMPS = 256, HULLS = 4;
-/** How fast ripples run in open water, metres a second. */
-const PACE = 3;
-/** The furthest a ripple may go in one step, in cells. Past 0.7 the sums blow up. */
-const STRIDE = 0.68;
 /** Half the width and length of the patch a hull is drawn on. */
 const BEAM = 0.62, REACH = 1.25;
 
@@ -18,16 +15,14 @@ export class Wake {
         this.renderer = renderer;
         this.size = size;
         this.span = span;
-        const texel = this.texel = span / size;
-        this.longest = STRIDE * texel / PACE;
+        this.texel = span / size;
         const target = () => new THREE.RenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
         this.targets = [target(), target()];
         this.center = uniform(new THREE.Vector2());
         this.shift = uniform(new THREE.Vector2());
         this.map = texture(this.targets[0].texture);
         this.previous = texture(this.targets[0].texture);
-        // What one step does, worked out for its length: water moves the same however often it is drawn.
-        const step = this.step = Object.fromEntries(["on", "ticks", "time", "pull", "calm", "sink", "even", "blend", "spread", "clear", "fade"].map(name => [name, uniform(0)]));
+        const step = this.step = Object.fromEntries(["on", ...Object.keys(ripple(0, this.texel))].map(name => [name, uniform(0)]));
 
         const copy = new THREE.MeshBasicNodeMaterial({ fog: false, depthTest: false, depthWrite: false });
         copy.fragmentNode = Fn(() => {
@@ -42,7 +37,8 @@ export class Wake {
             const air = mix(old.a, around.a, step.spread).mul(step.clear).sub(step.ticks.mul(0.0008)).max(0);
             // Air coming up turns to foam, and so does water thrown about hard.
             const foam = mix(old.r, around.r, step.blend).mul(step.fade).sub(step.ticks.mul(0.0006)).add(air.mul(0.010).add(saturate(abs(rising).sub(1.1)).mul(0.05)).mul(step.ticks)).max(0);
-            return vec4(foam, height, rising, air).mul(inside);
+            // Dry sand keeps nothing, or it would give it all back when the tide returns.
+            return vec4(foam, height, rising, air).mul(inside).mul(smoothstep(0, 0.12, deep));
         })();
         this.copy = new THREE.QuadMesh(copy);
 
@@ -109,22 +105,12 @@ export class Wake {
         const cx = Math.round(x / texel) * texel, cz = Math.round(z / texel) * texel;
         this.shift.value.set((cx - c.x) / span, (cz - c.y) / span);
         c.set(cx, cz);
-        // Slow frames take the same time in more steps.
-        const steps = Math.max(1, Math.ceil(dt / this.longest)), time = dt / steps, ticks = time * 60;
+        const count = split(dt, texel);
         step.on.value = this.fresh ? 0 : 1;
-        step.time.value = time;
-        step.ticks.value = ticks;
-        step.pull.value = 4 * PACE * PACE * time / (texel * texel);
-        step.calm.value = 0.985 ** ticks;
-        step.sink.value = 0.994 ** ticks;
-        step.even.value = 1 - 0.90 ** ticks;
-        step.blend.value = 1 - 0.86 ** ticks;
-        step.spread.value = 1 - 0.70 ** ticks;
-        step.clear.value = 0.972 ** ticks;
-        step.fade.value = Math.exp(-time / 2.4);
+        for (const [name, value] of Object.entries(ripple(dt / count, texel))) step[name].value = value;
         this.fresh = false;
         const before = renderer.getRenderTarget(), auto = renderer.autoClear;
-        for (let i = 0; i < steps; i++) {
+        for (let i = 0; i < count; i++) {
             const [from, to] = this.targets;
             this.previous.value = from.texture;
             renderer.setRenderTarget(to);
