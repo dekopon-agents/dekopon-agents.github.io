@@ -155,7 +155,8 @@ export class Race {
     happened(racer, type, data = {}) {
         const c = racer.craft;
         if (type === "launch" && data.big) c.tricks.push(BIG_ZEST);
-        if (type === "land") {
+        // Once time is up nothing more counts, whatever he was in the middle of.
+        if (type === "land" && !(this.done && racer === this.player)) {
             racer.air += data.air;
             racer.longest = Math.max(racer.longest, data.air);
             if (data.bad) { c.tricks = []; this.wipeout(racer, "landing"); }
@@ -240,6 +241,7 @@ export class Race {
     setGoing(c) {
         c.vx = Math.sin(c.yaw) * 8; c.vz = Math.cos(c.yaw) * 8; c.vy = 0;
         c.spin = c.pitch = c.roll = c.lean = 0;
+        c.hopped = false;
         settled(c);
     }
 

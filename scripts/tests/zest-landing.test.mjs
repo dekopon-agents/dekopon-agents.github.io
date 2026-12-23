@@ -211,3 +211,16 @@ test("putting him back leaves no landing behind", () => {
     race.recover();
     assert.deepEqual([c.plunge, c.deep, c.tip, c.rock], [0, 0, 0, 0]);
 });
+
+test("a hop he never landed is forgotten, and nothing scores after time", () => {
+    const race = new Race(new World(COURSES[0]), { mode: "stunt" }), { player } = race;
+    race.time = 1;
+    player.craft.hopped = true;
+    race.recover();
+    assert.equal(player.craft.hopped, false);
+    const land = () => { player.craft.tricks = ["leaf-spin"]; race.happened(player, "land", { air: 2, hit: 5, clean: true }); return player.score; };
+    const before = land();
+    assert.ok(before > 0);
+    race.done = true;
+    assert.equal(land(), before);
+});
