@@ -5,9 +5,9 @@ import { COURSES, course } from "./courses/index.js";
 import { STEP } from "./sim/craft.js";
 import { settled } from "./sim/plunge.js";
 import { Race } from "./sim/race.js";
-import { World } from "./sim/world.js";
 import { cleanOutfit } from "./sim/wardrobe.js";
 import { Save } from "./save.js";
+import { Worlds } from "./worlds.js";
 import { Beat, Judge } from "./pace.js";
 import { App } from "./ui/app.js";
 
@@ -24,9 +24,11 @@ export class Game {
         this.view = new View(canvas, options);
         this.manual = Boolean(options.manual);
         this.chosen = Boolean(options.chosen);
-        this.worlds = new Map();
+        this.worlds = new Worlds(this.view.quality.land);
         this.spare = 0;
         this.state = null;
+        /** After dark, from the next course entered on. */
+        this.dark = false;
         this.outfit = cleanOutfit(options.outfit ?? HERO);
         this.wanted = 0;
     }
@@ -38,17 +40,17 @@ export class Game {
         return this;
     }
 
-    world(id) {
-        if (!this.worlds.has(id)) this.worlds.set(id, new World(course(id)));
-        return this.worlds.get(id);
-    }
+    /** Give a course that will probably be raced next a head start. Nothing is downloaded for it. */
+    prepare(id) { void this.worlds.get(course(id)); }
 
     async enter(id, how = {}) {
-        const world = this.world(id);
+        const world = await this.worlds.get(course(id));
         this.view.indoors(false);
+        this.view.dark = this.dark;
         if (this.view.world !== world) await this.view.enter(world, how);
         // The results had a sunset of their own.
         else if (this.view.party) this.view.relight();
+        await this.view.nightfall();
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         return world;
@@ -91,6 +93,7 @@ export class Game {
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
+        this.dark = false;
         const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
@@ -212,7 +215,8 @@ export class Game {
         race.finale?.rest();
         view.place3d(c);
         const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
-        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        // After dark the night stays as it is.
+        if (!view.dark) view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.own.jump(c);

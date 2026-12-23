@@ -1,6 +1,8 @@
 import * as THREE from "three/webgpu";
-import { attribute, positionLocal, sin, uniform, vec3 } from "three/tsl";
+import { attribute, dot, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep, uniform, varying, vec3, vec4 } from "three/tsl";
 import { Paints, merge } from "./materials.js";
+import { conifers } from "./conifer.js";
+import { dark, thrown } from "./night.js";
 import { FAR } from "./stage.js";
 
 // Full sun eases bright orange to pink, so the golden one starts out yellower and keeps less of its own light.
@@ -9,11 +11,21 @@ const GOLDEN = new THREE.Color(0.95, 1.30, 0.42);
 /** What bends in the wind, and how much. */
 const WINDY = [["palm", 1], ["grass", 0.6], ["cedar-tree", 0.5], ["tree-clump", 0.4], ["bush", 0.4], ["flower", 0.4], ["citrus", 0.4], ["bunting", 0.25]];
 
-/** How far each vertex leans: nothing at the roots, more toward the top. */
-const sway = strength => ({
+/** What shines after dark so that nobody misses it, and what snow settles on. */
+const LIT = [["buoy", 1], ["checkpoint", 0.8], ["turn-", 0.9], ["edge-pin", 0.9], ["slice-ramp", 0.55], ["start-banner", 0.6], ["golden", 0.8], ["zest", 0.7], ["leaf-shield", 0.7], ["rubber", 0.7], ["token", 0.7], ["bucket-spade", 0.7], ["crate", 0.4], ["beach-ball", 0.5]];
+const SNOWY = /^(cedar|tree|bush|flower|boulder|sea-stack|palm|grass|citrus|sandcastle|umbrella|lifeguard)/;
+
+/** What a course can paint its own colour: 1 for plants, 2 for stone. */
+const PAINTED = [["cedar-tree", 1], ["tree", 1], ["bush", 1], ["grass", 1], ["palm", 1], ["boulder", 2], ["sea-stack", 2], ["cliff", 2]];
+
+/** Four things about each vertex: how far it leans (nothing at the roots, more toward the top), how much it shines after dark, how much snow lies on it and what the course may paint it. */
+const sway = (strength, lit, snowy, painted) => ({
     sway: {
-        size: 1,
+        size: 4,
         fill(out, at, { geometry, matrix }, i) {
+            out[at + 1] = lit;
+            out[at + 2] = snowy;
+            out[at + 3] = painted;
             if (!strength) return;
             if (!geometry.boundingBox) geometry.computeBoundingBox();
             const scale = Math.hypot(matrix.elements[4], matrix.elements[5], matrix.elements[6]), high = geometry.boundingBox.max.y * scale;
@@ -29,6 +41,11 @@ export class Props {
         this.nodes = new Map();
         this.files = new Set();
         this.time = uniform(0);
+        this.snow = uniform(0);
+        this.snowColor = uniform(new THREE.Color("#eef5fb"));
+        /** A course's own colours for plants and stone, and how much of them it wants. */
+        this.leaf = uniform(new THREE.Vector4());
+        this.stone = uniform(new THREE.Vector4());
     }
 
     async load(...files) {
@@ -48,21 +65,31 @@ export class Props {
                 if (!tables.has(table)) tables.set(table, []);
                 tables.get(table).push({ geometry: o.geometry, matrix: o.matrixWorld, row });
             });
-            const strength = WINDY.find(([name]) => node.name.startsWith(name))?.[1] ?? 0;
-            const parts = [...tables].map(([table, items]) => ({ geometry: merge(items, sway(strength)), table }));
+            const of = list => list.find(([name]) => node.name.startsWith(name))?.[1] ?? 0;
+            const parts = [...tables].map(([table, items]) => ({ geometry: merge(items, sway(of(WINDY), of(LIT), SNOWY.test(node.name) ? 1 : 0, of(PAINTED))), table }));
             fresh.push(...parts);
             this.nodes.set(node.name, parts);
         }
-        for (const part of fresh) part.material = this.windy(paints.material(part.table));
+        if (this.has("tree-clump-1") && !this.has("conifers-1")) conifers(this.nodes.get("tree-clump-1")[0]).forEach((parts, i) => { fresh.push(...parts); this.nodes.set("conifers-" + (i + 1), parts); });
+        for (const part of fresh) part.material = this.outdoors(paints.material(part.table));
         return this;
     }
 
-    windy(material) {
-        if (material.userData.windy) return material;
+    /** Wind, snow and nightfall, for whatever stands outside. */
+    outdoors(material) {
+        if (material.userData.outdoors) return material;
         const t = this.time, phase = positionLocal.x.mul(0.35).add(positionLocal.z.mul(0.27));
         const push = vec3(sin(t.mul(1.3).add(phase)).mul(0.6).add(sin(t.mul(2.9).add(phase.mul(2.3))).mul(0.25)), 0, sin(t.mul(1.7).add(phase)).mul(0.4));
-        material.positionNode = material.place(positionLocal.add(push.mul(attribute("sway", "float")).mul(0.035)));
-        material.userData.windy = true;
+        material.positionNode = material.place(positionLocal.add(push.mul(attribute("sway", "vec4").x).mul(0.035)));
+        const trim = varying(attribute("sway", "vec4")), p = positionWorld, first = material.colorNode.rgb;
+        // The paint's own light and shade stays; only its hue is the course's.
+        const own = trim.w.greaterThan(1.5).select(this.stone, this.leaf), hued = mix(first, own.rgb.mul(dot(first, vec3(0.2126, 0.7152, 0.0722)).mul(4)), own.a.mul(trim.w.min(1)));
+        const lies = smoothstep(0.42, 0.66, normalWorld.y.add(mx_noise_float(p.mul(1.7)).mul(0.20)).add(trim.z.sub(1).max(0))).mul(trim.z.min(1)).mul(this.snow);
+        const base = mix(hued, this.snowColor, lies.min(1)).toVar();
+        material.colorNode = vec4(base, 1);
+        // In the dark it no longer gives off its own colour, except what a racer has to find.
+        material.emissiveNode = material.emissiveNode.mul(dark.mul(0.72).oneMinus()).add(base.mul(trim.y.mul(dark).mul(0.95).add(thrown(p).mul(0.5))));
+        material.userData.outdoors = true;
         return material;
     }
 

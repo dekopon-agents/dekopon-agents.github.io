@@ -107,8 +107,9 @@ export class Stage {
     }
 
     /** Distant land melts into the sky behind it, as the water does. */
-    haze(sky, { haze = 0.0016, mist } = {}) {
+    haze(sky, { haze, mist, shade }) {
         this.murk.value = haze;
+        depth.value = shade;
         this.mist.value.set(mist ?? "#000000");
         this.misty.value = mist ? 0.7 : 0;
         if (this.scene.fogNode) return;
