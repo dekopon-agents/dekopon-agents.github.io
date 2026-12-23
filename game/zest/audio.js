@@ -1,5 +1,7 @@
 // Every sound is made here from oscillators and noise; nothing is downloaded.
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
+/** A finished sound leaves the graph, so it can be collected. */
+const drop = (...nodes) => { for (const node of nodes) node.disconnect(); };
 
 export class Audio {
     constructor() {
@@ -27,10 +29,9 @@ export class Audio {
             const data = noise.getChannelData(0);
             let brown = 0;
             for (let i = 0; i < data.length; i++) { brown = brown * 0.86 + (Math.random() * 2 - 1) * 0.32; data[i] = brown; }
-            this.motor();
             this.apply();
         }
-        this.context.resume?.().catch(() => {});
+        if (this.context.state !== "running") this.context.resume?.().catch(() => {});
     }
 
     set({ sound = this.level.sound, music = this.level.music, muted = this.muted }) {
@@ -44,7 +45,11 @@ export class Audio {
         const now = this.context.currentTime, on = this.muted || this.paused ? 0 : 1;
         this.fx.gain.setTargetAtTime(on * this.level.sound * 0.9, now, 0.04);
         this.band.gain.setTargetAtTime((this.muted ? 0 : this.paused ? 0.35 : 1) * this.level.music * 0.5, now, 0.08);
+        if (!this.heard) this.halt();
     }
+
+    /** Whether the motor and effects can be heard at all. */
+    get heard() { return !this.muted && !this.paused && this.level.sound > 0; }
 
     pause(on) {
         this.paused = on;
@@ -69,7 +74,7 @@ export class Audio {
             amp.gain.value = gain;
             osc.connect(amp).connect(low);
             osc.start();
-            return { osc, ratio };
+            return { osc, amp, ratio };
         });
         const wash = context.createBufferSource(), band = context.createBiquadFilter(), amount = context.createGain();
         wash.buffer = this.noise;
@@ -80,19 +85,35 @@ export class Audio {
         amount.gain.value = 0;
         wash.connect(band).connect(amount).connect(this.fx);
         wash.start();
-        this.engine = { out, low, voices, band, amount };
+        this.engine = { out, low, voices, wash, band, amount };
+    }
+
+    /** Fade the motor out, stop it and let its nodes go. */
+    halt() {
+        if (!this.engine) return;
+        const { out, low, voices, wash, band, amount } = this.engine, now = this.context.currentTime;
+        this.engine = null;
+        for (const gain of [out.gain, amount.gain]) gain.setTargetAtTime(0, now, 0.03);
+        for (const { osc, amp } of voices) {
+            osc.onended = () => drop(osc, amp);
+            osc.stop(now + 0.15);
+        }
+        wash.onended = () => drop(wash, band, amount, low, out);
+        wash.stop(now + 0.15);
     }
 
     /** Called every frame with the player's craft, or null for silence. */
     ride(c, t) {
-        if (!this.engine) return;
+        if (!c) return this.halt();
+        if (!this.context || !this.heard) return;
+        if (!this.engine) this.motor();
         const { out, low, voices, band, amount } = this.engine, now = this.context.currentTime;
-        const speed = c ? Math.hypot(c.vx, c.vz) : 0;
-        const revs = c ? 46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5 : 40;
+        const speed = Math.hypot(c.vx, c.vz);
+        const revs = 46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5;
         for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
-        low.frequency.setTargetAtTime(260 + speed * 22 + (c?.level ?? 0) * 60 + (c?.boosting ? 700 : 0), now, 0.06);
-        out.gain.setTargetAtTime(c && c.down <= 0 ? 0.10 + c.throttle * 0.10 : 0, now, 0.08);
-        const wet = c && !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) : 0;
+        low.frequency.setTargetAtTime(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0), now, 0.06);
+        out.gain.setTargetAtTime(c.down <= 0 ? 0.10 + c.throttle * 0.10 : 0, now, 0.08);
+        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) : 0;
         amount.gain.setTargetAtTime(wet, now, 0.06);
         band.frequency.setTargetAtTime(600 + speed * 45, now, 0.1);
     }
@@ -108,6 +129,7 @@ export class Audio {
         amp.gain.linearRampToValueAtTime(gain, t + 0.006);
         amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
         osc.connect(amp).connect(to);
+        osc.onended = () => drop(osc, amp);
         osc.start(t);
         osc.stop(t + length + 0.02);
     }
@@ -126,6 +148,7 @@ export class Audio {
         amp.gain.linearRampToValueAtTime(gain, t + 0.012);
         amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
         source.connect(filter).connect(amp).connect(out);
+        source.onended = () => drop(source, filter, amp);
         source.start(t, Math.random());
         source.stop(t + length + 0.02);
     }
@@ -188,6 +211,12 @@ export class Audio {
     tick(heat = 0) {
         const { context } = this, song = SONGS[this.tune];
         if (!context || !song || context.state !== "running") return;
+        // Silent music is not composed. It comes back in at the top of a bar.
+        if (this.muted || this.level.music <= 0) {
+            this.next = 0;
+            this.beat -= this.beat % 16;
+            return;
+        }
         if (this.next < context.currentTime - 0.3) this.next = context.currentTime + 0.05;
         while (this.next < context.currentTime + 0.12) {
             const step = this.beat % 16, bar = Math.floor(this.beat / 16), delay = this.next - context.currentTime;

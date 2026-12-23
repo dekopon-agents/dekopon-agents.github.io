@@ -1,6 +1,7 @@
 import { LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver, RIVALS } from "./ai.js";
+import { DRY, GRACE, WARN, sandClock } from "./guide.js";
 
 export const COUNTDOWN = 3;
 export const DOWN = 1.25;
@@ -41,7 +42,7 @@ export class Race {
     add(who, driver) {
         this.racers.push({
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
-            shield: false, bucket: false, lost: 0, stuck: 0, pressed: {}, last: { ...NOBODY }, near: [],
+            shield: false, bucket: false, lost: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0
         });
     }
@@ -87,7 +88,10 @@ export class Race {
                 ride(c, act, world, t, emit, this.swift(racer));
                 this.obstacles(racer, t);
             }
-            if (go) this.track(racer);
+            if (go) {
+                this.track(racer);
+                this.beach(racer);
+            }
             this.collect(racer, t);
             if (racer.chainLeft > 0 && !c.flying) {
                 racer.chainLeft -= STEP;
@@ -223,7 +227,23 @@ export class Race {
         c.x = at.x; c.z = at.z; c.yaw = at.yaw;
         c.y = this.world.surface(c.x, c.z, this.clock);
         c.flying = false; c.air = 0;
-        racer.lost = racer.stuck = 0;
+        racer.lost = racer.stuck = racer.beached = 0;
+    }
+
+    /** Dry sand moves him on after a while, however fast he is going. Free Ride leaves it to him. */
+    beach(racer) {
+        const c = racer.craft;
+        if (c.down > 0 || racer.finish !== null && !racer.driver) { racer.beached = 0; return; }
+        racer.beached = sandClock(racer.beached, { dry: this.world.terrain.height(c.x, c.z) > DRY, flying: c.flying }, STEP);
+        if (this.mode !== "free" && racer.beached >= GRACE + WARN) this.recover(racer);
+    }
+
+    /** A wave at the fans is worth a little Zest, once a race and never against the clock. */
+    payWave() {
+        if (this.mode === "attack" || this.waved) return false;
+        this.waved = true;
+        this.player.craft.meter = Math.min(1, this.player.craft.meter + 0.10);
+        return true;
     }
 
     /** The recover button, and the automatic reset after wandering off. */

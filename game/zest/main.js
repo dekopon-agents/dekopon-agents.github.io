@@ -137,17 +137,15 @@ export class Game {
         if (input?.took("recover")) race.recover();
     }
 
-    /** Waving near the sand sets the fans off and pays a little Zest. */
+    /** Waving near the sand sets the fans off. */
     wave() {
-        const { race, view } = this, { craft: c } = race.player;
+        const { race, view } = this;
         view.racers[0].play(this.outfit.emote, 1.8);
         this.app?.audio.cue("emote", { name: this.outfit.emote });
-        if (view.fansClose > 48 || race.clock < (this.waved ?? -9) + 6) return;
-        this.waved = race.clock;
-        c.meter = Math.min(1, c.meter + 0.10);
+        if (view.fansClose > 48) return;
         view.roar = 3;
         this.app?.audio.cue("cheer");
-        this.app?.hud.pop("The crowd goes bananas", "+Zest", "good");
+        this.app?.hud.pop("The crowd goes bananas", race.payWave() ? "+Zest" : null, "good");
     }
 
     happened(event) {

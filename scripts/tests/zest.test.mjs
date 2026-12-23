@@ -19,12 +19,14 @@ const { outputFiles: [bundle] } = await build({
             export { SLOTS, PRESETS, option, lock, cleanOutfit, layers, shuffle } from "./sim/wardrobe.js";
             export { courseOpen, settle } from "./sim/progress.js";
             export { FEATS, KEY, Save, fresh, tidy } from "./save.js";
-            export { Ghost, Recorder } from "./ghost.js";`
+            export { Ghost, Recorder } from "./ghost.js";
+            export * as guide from "./sim/guide.js";
+            export { Audio } from "./audio.js";`
     },
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, LUMPS, SHAPES, lumps, turned } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, Audio, LUMPS, SHAPES, lumps, turned } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -341,4 +343,189 @@ test("nothing solid stands on the line, a ramp's path, a pickup or a place he is
             assert.ok([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => seen[key(p.x + a, p.z + b)]), world.course.id + " " + p.kind + " can't be reached at " + p.x.toFixed(1) + ", " + p.z.toFixed(1));
         }
     }
+});
+
+// A flat bar of dry sand with a skirt of wet, in open water.
+const BAR = { ...CALM, land: { size: 400, cells: 256, deep: 10, islands: [{ x: 30, z: 0, rx: 14, rz: 14, height: 0.6, beach: 2, shelf: 8, wobble: 0 }] } };
+
+/** Hold the hull at a spot, moving at a speed, and collect what happens. */
+function hold(race, at, seconds, { speed = 0, flying = false } = {}) {
+    const events = [], c = race.player.craft;
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+        Object.assign(c, { x: at.x, z: at.z, vx: speed, vz: 0, vy: 0, y: flying ? 4 : race.world.surface(at.x, at.z, 0), flying });
+        race.step(REST);
+        events.push(...race.drain());
+        if (events.some(e => e.type === "recover")) break;
+    }
+    return events;
+}
+const moved = events => events.filter(e => e.type === "recover").length;
+const afloat = (world, c) => world.terrain.depth(c.x, c.z) > 1;
+
+test("dry sand moves him on after a count, at any speed", () => {
+    const world = new World(BAR), sand = { x: 30, z: 0 };
+    assert.ok(world.terrain.height(30, 0) > guide.DRY);
+    for (const mode of ["tour", "attack", "stunt"]) for (const speed of [0, 9]) {
+        const race = new Race(world, { mode, rivals: [] });
+        race.time = 1;
+        assert.equal(moved(hold(race, sand, 2.9, { speed })), 0);
+        assert.equal(guide.sandNotice(race.player.beached, mode), null);
+        const counts = [];
+        for (let i = 0; i < 3; i++) { hold(race, sand, i ? 1 : 0.6, { speed }); counts.push(guide.sandNotice(race.player.beached, mode).count); }
+        assert.deepEqual(counts, [3, 2, 1]);
+        assert.equal(moved(hold(race, sand, 0.6, { speed })), 1);
+        const c = race.player.craft;
+        assert.ok(afloat(world, c), mode + " puts him in the water");
+        assert.deepEqual([race.player.beached, race.player.stuck, race.player.lost], [0, 0, 0]);
+        const after = [];
+        for (let i = 0; i < 120; i++) { race.step(REST); after.push(...race.drain()); }
+        assert.equal(moved(after), 0, "and not again straight away");
+    }
+});
+
+test("Free Ride leaves him on the sand and says how to get off it", () => {
+    const world = new World(BAR), race = new Race(world, { mode: "free" });
+    race.time = 1;
+    assert.equal(moved(hold(race, { x: 30, z: 0 }, 30, { speed: 6 })), 0);
+    assert.deepEqual(guide.sandNotice(race.player.beached, "free"), { prompt: true });
+    race.recover();
+    assert.equal(race.player.beached, 0);
+    assert.ok(afloat(world, race.player.craft));
+});
+
+test("wet sand and jumps over a sandbar are not being stranded", () => {
+    const world = new World(BAR), race = new Race(world, { mode: "tour", rivals: [] });
+    race.time = 1;
+    let wet = 30;
+    while (world.terrain.height(wet, 0) > guide.DRY) wet += 0.1;
+    assert.ok(world.terrain.height(wet + 0.1, 0) > 0, "still sand");
+    assert.equal(moved(hold(race, { x: wet + 0.1, z: 0 }, 10, { speed: 5 })), 0);
+    assert.equal(race.player.beached, 0);
+    assert.equal(moved(hold(race, { x: 30, z: 0 }, 8, { speed: 9, flying: true })), 0);
+    assert.equal(race.player.beached, 0);
+    // A trick hop on the sand holds the clock; the water clears it.
+    assert.equal(guide.sandClock(2, { dry: true, flying: true }, 1), 2);
+    assert.equal(guide.sandClock(2, { dry: false, flying: false }, 1), 0);
+});
+
+test("no racing line runs over dry sand", () => {
+    for (const course of COURSES) {
+        const world = new World(course);
+        for (let s = 0; s < world.route.length; s += 2) {
+            const at = world.route.at(s);
+            assert.ok(world.terrain.height(at.x, at.z) < guide.DRY, course.name + " at " + s);
+        }
+    }
+});
+
+test("the compass, the edge arrow and the way back point the right way", () => {
+    for (const [dx, dz, point, degrees] of [[0, -1, "N", 0], [1, 0, "E", 90], [0, 1, "S", 180], [-1, 0, "W", 270]]) {
+        assert.equal(guide.bearing(dx, dz), degrees);
+        assert.equal(guide.cardinal(degrees), point);
+        assert.equal(guide.strip(degrees).find(mark => mark.name === point).at, 0);
+        // A camera turned about the upright axis, looking level.
+        const turn = -degrees * Math.PI / 180;
+        const heading = guide.headingOf({ x: 0, y: Math.sin(turn / 2), z: 0, w: Math.cos(turn / 2) });
+        assert.ok(Math.abs(Math.sin((heading - degrees) * Math.PI / 360)) < 1e-6, point + " camera reads " + heading);
+    }
+    assert.equal(guide.cardinal(359), "N");
+    const box = { minX: -100, minZ: -50, maxX: 100, maxZ: 50 };
+    assert.deepEqual(guide.onMap(20, 10, box, 10), { x: 20, z: 10, away: false, turn: 0 });
+    assert.deepEqual(guide.onMap(500, 0, box, 10), { x: 90, z: 0, away: true, turn: 0 });
+    assert.deepEqual(guide.onMap(0, -500, box, 10), { x: 0, z: -40, away: true, turn: -90 });
+    const corner = guide.onMap(-900, 900, box, 10);
+    assert.ok(corner.x >= -90 && corner.z <= 40 && corner.turn > 90 && corner.turn < 180);
+    const { route } = new World(CALM);
+    assert.equal(guide.wayBack(route, route.x[0], route.z[0]), null);
+    const back = guide.wayBack(route, -240, 240);
+    assert.equal(back.point, "NE");
+    assert.ok(back.distance > 200);
+});
+
+test("waving pays once a race and never against the clock", () => {
+    const world = new World(CALM);
+    for (const mode of ["tour", "stunt", "free", "attack"]) {
+        const race = new Race(world, { mode, rivals: [] }), c = race.player.craft, before = c.meter;
+        assert.equal(race.payWave(), mode !== "attack");
+        assert.equal(race.payWave(), false);
+        assert.ok(Math.abs(c.meter - before - (mode === "attack" ? 0 : 0.1)) < 1e-9);
+    }
+});
+
+test("a ghost from under older rules is ignored and the best time kept", () => {
+    const old = btoa("\0".repeat(200));
+    assert.equal(Ghost.read(old), null);
+    const save = tidy({ version: 1, attack: { "sunny-side-up": 80 }, ghosts: { "sunny-side-up": old } });
+    assert.equal(save.attack["sunny-side-up"], 80);
+    assert.equal(Ghost.read(save.ghosts["sunny-side-up"]), null);
+});
+
+/** Enough of Web Audio to see which nodes are still wired up. */
+class FakeContext {
+    constructor() { Object.assign(this, { currentTime: 0, state: "suspended", sampleRate: 100, destination: {}, wired: new Set(), stopping: [], made: 0, resumes: 0 }); }
+    node(extra) {
+        const context = this, param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+        const node = {
+            gain: param(), frequency: param(), Q: param(),
+            connect(to) { context.wired.add(node); return to; },
+            disconnect() { context.wired.delete(node); },
+            start() {},
+            stop(at) { context.stopping.push({ at, node }); },
+            ...extra
+        };
+        context.made++;
+        return node;
+    }
+    createGain() { return this.node(); }
+    createOscillator() { return this.node(); }
+    createBiquadFilter() { return this.node(); }
+    createBufferSource() { return this.node(); }
+    createDynamicsCompressor() { return this.node(); }
+    createBuffer(_, length) { const data = new Float32Array(length); return { getChannelData: () => data }; }
+    resume() { this.resumes++; this.state = "running"; return Promise.resolve(); }
+    pass(seconds) {
+        this.currentTime += seconds;
+        const due = this.stopping.filter(s => s.at <= this.currentTime);
+        this.stopping = this.stopping.filter(s => s.at > this.currentTime);
+        for (const { node } of due) node.onended?.();
+    }
+}
+
+test("sounds leave the graph when done, and silence makes none", () => {
+    globalThis.window = { AudioContext: FakeContext };
+    const audio = new Audio();
+    audio.wake();
+    audio.wake();
+    const context = audio.context;
+    assert.equal(context.resumes, 1);
+    const bare = context.wired.size;
+    const craft = { vx: 9, vz: 0, throttle: 1, level: 2, boosting: false, flying: false, down: 0, lean: 0 };
+    const play = seconds => { for (let i = 0; i < seconds * 60; i++) { audio.ride(craft, i / 60); audio.tick(2); context.pass(1 / 60); } };
+    audio.play("title");
+    play(4);
+    for (const cue of ["cheer", "wipeout", "combo", "squeak"]) audio.cue(cue, { times: 2 });
+    audio.squeak();
+    assert.ok(context.wired.size > bare);
+    audio.ride(null, 0);
+    audio.play(null);
+    context.pass(8);
+    assert.equal(context.wired.size, bare);
+    audio.play("title");
+    for (const quiet of [{ muted: true }, { muted: false, music: 0 }]) {
+        audio.set(quiet);
+        const made = context.made;
+        for (let i = 0; i < 120; i++) { audio.tick(0); context.pass(1 / 60); }
+        assert.equal(context.made, made, JSON.stringify(quiet));
+    }
+    audio.set({ music: 0.6, sound: 0 });
+    context.pass(8);
+    const made = context.made;
+    audio.ride(craft, 0);
+    assert.equal(context.made, made, "no motor at zero volume");
+    audio.tick(0);
+    assert.ok(context.made > made, "music comes back");
+    audio.set({ sound: 0.8 });
+    audio.ride(craft, 0);
+    assert.ok(audio.engine);
+    delete globalThis.window;
 });

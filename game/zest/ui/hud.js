@@ -1,5 +1,6 @@
 import { ORDINAL, clock, h, points, svg } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
+import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 
 const PLACE_WORD = ["", "First", "Second", "Third", "Fourth"];
 const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a" };
@@ -31,11 +32,15 @@ export class Hud {
         this.pops = h("div.hud-pops");
         this.big = h("div.hud-big");
         this.tip = h("div.hud-tip");
-        this.lost = h("div.hud-lost", svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 44 30H31v14H17V30H4Z"/></svg>'), h("span", "This way"));
+        this.marks = strip(0).map(({ name }) => h(name.length > 1 ? "i" : "b", name.length > 1 ? "" : name));
+        this.compass = h("div.hud-compass", { "aria-hidden": "true" }, this.marks);
+        this.way = h("span");
+        this.lost = h("div.hud-lost", svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 44 30H31v14H17V30H4Z"/></svg>'), this.way);
+        this.sand = h("div.hud-sand");
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
-        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.time, this.chain), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.pops, this.big, this.tip, this.lost, this.touch(), this.say);
+        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time, this.chain), h("div.hud-right", this.score, this.holding),
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, h("div.hud-guide", this.lost, this.sand, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
@@ -80,6 +85,9 @@ export class Hud {
         this.pops.replaceChildren();
         this.big.replaceChildren();
         this.tip.replaceChildren();
+        this.sand.replaceChildren();
+        this.lost.classList.remove("on");
+        this.lap.textContent = this.time.textContent = "";
         this.root.dataset.mode = race.mode;
         this.root.hidden = false;
         const { route } = race.world;
@@ -89,8 +97,10 @@ export class Hud {
             minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
             path += (i ? "L" : "M") + x.toFixed(1) + " " + z.toFixed(1);
         }
+        this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [minX - 14, minZ - 14, maxX - minX + 28, maxZ - minZ + 28].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.racers.map(r => '<circle r="' + (r.who === "deke" ? 9 : 7) + '" fill="' + COLORS[r.who] + '"/>').reverse().join("") + "</svg>"));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.racers.map(r => '<circle r="' + (r.who === "deke" ? 9 : 7) + '" fill="' + COLORS[r.who] + '"/>').reverse().join("") + '<path class="map-away" fill="' + COLORS.deke + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.away = this.map.querySelector(".map-away");
         this.dots = [...this.map.querySelectorAll("circle")].reverse();
     }
 
@@ -133,13 +143,57 @@ export class Hud {
             this.last.holding = holding;
             this.holding.replaceChildren(...[p.shield && ["leaf-shield", "Leaf shield"], p.bucket && ["bucket-spade", "Bucket"]].filter(Boolean).map(([id, alt]) => h("img", { src: "/assets/zest/cards/" + id + ".webp", alt })));
         }
-        const lost = p.lost > 0.4;
-        if (this.last.lost !== lost) { this.last.lost = lost; this.lost.classList.toggle("on", lost); }
-        if (lost) {
-            const at = race.world.route.at(p.s + 6), yaw = Math.atan2(at.x - c.x, at.z - c.z) - this.app.view.chase.yaw;
-            this.lost.firstChild.style.transform = "rotate(" + -yaw + "rad)";
+        const heading = headingOf(this.app.view.camera.quaternion);
+        this.turnCompass(heading);
+        this.guide(race, p, c, heading);
+        this.plot(race);
+    }
+
+    turnCompass(heading) {
+        const degrees = Math.round(heading);
+        if (this.last.heading === degrees) return;
+        this.last.heading = degrees;
+        strip(degrees).forEach(({ at }, i) => {
+            const mark = this.marks[i];
+            mark.hidden = Math.abs(at) > 1;
+            mark.style.left = (50 + at * 44).toFixed(1) + "%";
+        });
+    }
+
+    /** The way back to the course, and what the sand is about to do. */
+    guide(race, p, c, heading) {
+        const playing = !race.done && p.finish === null;
+        const back = playing ? wayBack(race.world.route, c.x, c.z) : null;
+        if (this.last.lost !== Boolean(back)) { this.last.lost = Boolean(back); this.lost.classList.toggle("on", Boolean(back)); }
+        if (back) {
+            this.text("way", this.way, "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);
+            const turn = bearing(back.x - c.x, back.z - c.z) - heading;
+            this.lost.firstChild.style.transform = "rotate(" + turn.toFixed(0) + "deg)";
         }
-        race.racers.forEach((r, i) => { this.dots[i].setAttribute("cx", r.craft.x.toFixed(1)); this.dots[i].setAttribute("cy", r.craft.z.toFixed(1)); });
+        const notice = playing && c.down <= 0 ? sandNotice(p.beached, race.mode) : null;
+        const said = notice ? notice.count ?? this.app.input.device : "";
+        if (this.last.sand === said) return;
+        this.last.sand = said;
+        if (!notice) return this.sand.replaceChildren();
+        if (notice.prompt) {
+            const touch = this.app.input.device === "touch";
+            this.sand.replaceChildren(h("p", touch ? "Tap " : "Press ", this.app.key("recover", 1), " to get back to the water"));
+        } else {
+            this.sand.replaceChildren(h("b", "New sandbox in " + notice.count));
+            this.say.textContent = "New sandbox in " + notice.count;
+        }
+    }
+
+    plot(race) {
+        race.racers.forEach((r, i) => {
+            const at = onMap(r.craft.x, r.craft.z, this.box, 12), dot = this.dots[i];
+            dot.setAttribute("cx", at.x.toFixed(1));
+            dot.setAttribute("cy", at.z.toFixed(1));
+            if (r !== race.player) return;
+            dot.style.display = at.away ? "none" : "";
+            this.away.style.display = at.away ? "inline" : "none";
+            if (at.away) this.away.setAttribute("transform", "translate(" + at.x.toFixed(1) + " " + at.z.toFixed(1) + ") rotate(" + at.turn.toFixed(0) + ")");
+        });
     }
 
     pop(title, detail, kind = "") {
