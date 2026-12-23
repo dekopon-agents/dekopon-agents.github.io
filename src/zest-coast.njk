@@ -48,7 +48,8 @@ eleventyExcludeFromCollections: true
       label.textContent = "Loading…";
       const progress = part => {
         play.style.setProperty("--loaded", part);
-        play.disabled = !(retry = false);
+        retry = false;
+        play.disabled = true;
         label.textContent = "Loading…";
         notice.textContent = "";
         clearTimeout(timer);

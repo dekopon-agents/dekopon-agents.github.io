@@ -42,7 +42,7 @@ export class App {
         });
         still.addEventListener("change", () => this.applySettings());
         // Another tab saved: take its medals before writing anything, or they are lost.
-        addEventListener("storage", e => { if (e.key === KEY) this.reload(); });
+        addEventListener("storage", e => { if (e.key === KEY) this.reread(); });
         addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
         this.applySettings();
     }
@@ -67,7 +67,7 @@ export class App {
         document.body.classList.toggle("calm", calm);
     }
 
-    reload() {
+    reread() {
         this.save.read();
         this.applySettings();
         this.input.remap(this.save.data.settings.keys);
