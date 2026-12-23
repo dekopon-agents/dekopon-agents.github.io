@@ -60,6 +60,7 @@ export class View {
         this.cast = new Map();
         this.sight = new Sight();
         this.torn = new Drip();
+        this.coming = new Map();
         this.watch = new THREE.Vector3();
     }
 
@@ -107,10 +108,17 @@ export class View {
     }
 
     /** Load a set of painted clouds. */
-    async painted(name) { return this.sheets[name] ??= await this.stage.texture("clouds-" + name, { color: true, repeat: false }); }
+    async painted(name) { return this.sheets[name] ??= await this.asked("clouds-" + name, { color: true, repeat: false }); }
 
     /** One of a course's own pictures. */
-    async picture(name, options = { color: true }) { return this.pictures[name] ??= await this.stage.texture(name, options); }
+    async picture(name, options = { color: true }) { return this.pictures[name] ??= await this.asked(name, options); }
+
+    /** Two who want the same picture wait for one download. One that failed is asked for again next time. */
+    asked(name, options) {
+        const { coming } = this;
+        if (!coming.has(name)) coming.set(name, this.stage.texture(name, options).finally(() => coming.delete(name)));
+        return coming.get(name);
+    }
 
     /** Everything a look needs from the server. */
     async fetch({ sky, ground, backdrop }) {
@@ -154,13 +162,21 @@ export class View {
         this.chop = sea.waves.swells.reduce((sum, s) => sum + s.amp * (2 - s.mean), 0);
     }
 
+    /** Everything a course is made of, from the server and ready to stand. Resolves to its fans, or null. */
+    async prepare(course, dark = this.dark, stocked = true) {
+        const kits = new Set(course.kits ?? ["course", "beach", "land"]);
+        if (stocked) kits.add("pickups"); else kits.delete("pickups");
+        const [fans] = await Promise.all([this.stage.model("cast/fans").catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
+        return fans;
+    }
+
     /** Build a course's ground, plants, buoys, pickups and fans. stocked: false leaves out what only a race needs, until stock(). */
     async enter(world, { stocked = true } = {}) {
         this.leave();
         this.world = null;
         const { course, terrain } = world, { props, place } = this;
         const look = lookOf(course, this.dark);
-        const [fans] = await Promise.all([world.fans.length ? this.stage.model("cast/fans").catch(() => null) : null, this.fetch(look), props.load(...(course.kits ?? ["course", "pickups", "beach", "land"]).filter(kit => stocked || kit !== "pickups"))]);
+        const fans = await this.prepare(course, this.dark, stocked);
         this.world = world;
         this.look = look;
         const { ground, bed } = world.shape ?? shape(terrain, this.quality.land);

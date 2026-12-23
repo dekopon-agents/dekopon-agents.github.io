@@ -40,10 +40,10 @@ export class Game {
         return this;
     }
 
-    /** Give a course that will probably be raced next a head start. Nothing is downloaded for it. */
-    prepare(id) { void this.worlds.get(course(id)); }
+    /** One at a time, or two would build into one scene: he can leave his friends while their next course is loading. */
+    enter(id, how) { return this.entering = Promise.resolve(this.entering).catch(() => {}).then(() => this.arrive(id, how)); }
 
-    async enter(id, how = {}) {
+    async arrive(id, how = {}) {
         const world = await this.worlds.get(course(id));
         this.view.indoors(false);
         this.view.dark = this.dark;
@@ -72,6 +72,20 @@ export class Game {
         this.state = "race";
         this.spare = 0;
         this.advance(0, null);
+    }
+
+    /** Fetch what a course is made of and have its ground and water worked out ahead of time, so that entering it is quick. */
+    async prepare(id) { await Promise.all([this.view.prepare(course(id), this.dark), this.worlds.get(course(id))]); }
+
+    /** What a race that was called off had in the air. */
+    clear() {
+        const { view, race } = this;
+        race.finale?.rest();
+        race.drain();
+        view.spray.clear();
+        view.sparks.pool.clear();
+        for (const thing of [view.duck, view.crater]) if (thing) thing.removeFromParent();
+        view.dug = view.roar = 0;
     }
 
     known(id) { return COURSES.some(c => c.id === id); }
@@ -170,7 +184,7 @@ export class Game {
         while (this.spare >= STEP && ticks++ < 6) {
             this.spare -= STEP;
             race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
-            for (const racer of race.racers) view.rider(racer).snapshot(racer.craft);
+            for (const racer of race.racers) view.rider(racer)?.snapshot(racer.craft);
         }
         if (this.spare > STEP) this.spare = 0;
         return this.spare / STEP;

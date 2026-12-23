@@ -111,22 +111,24 @@ function rings(inner = 0.35, outer = 2600, count = 190, spokes = 300) {
     return geometry;
 }
 
-/** How many strides a mirrored ray takes: with each half as long again as the last, that is about 110 m. */
-const STRIDES = 13;
+/** How many strides a mirrored ray takes, each three quarters longer than the last, and how high the tallest thing on a map stands. */
+const STRIDES = 10, TALLEST = 26;
 
 /** What stands where a ray from the water leads, read out of the small picture of the scene: colour, and how sure that is. */
 const met = ({ color, depth }) => Fn(([from, ray]) => {
     const start = cameraViewMatrix.mul(vec4(from, 1)).xyz, way = cameraViewMatrix.mul(vec4(ray, 0)).xyz;
-    const spot = far => { const c = cameraProjectionMatrix.mul(vec4(start.add(way.mul(far)), 1)); return vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)); };
+    // On the screen too the ray is a straight line, so it is projected once and only stepped along.
+    const seen = cameraProjectionMatrix.mul(vec4(start, 1)).toVar(), along = cameraProjectionMatrix.mul(vec4(way, 0)).toVar();
+    const spot = far => { const c = seen.add(along.mul(far)); return vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)); };
     const past = (far, at) => start.z.add(way.z.mul(far)).negate().add(perspectiveDepthToViewZ(depth.sample(at).level(0).r, cameraNear, cameraFar));
-    const near = float(0).toVar(), far = float(0.4).toVar(), hit = float(0).toVar(), at = vec2(0).toVar();
+    const near = float(0).toVar(), far = start.z.negate().mul(0.03).add(0.4).toVar(), hit = float(0).toVar(), at = vec2(0).toVar();
     Loop(STRIDES, () => {
         at.assign(spot(far));
-        If(abs(at.x.sub(0.5)).greaterThan(0.5).or(abs(at.y.sub(0.5)).greaterThan(0.5)), () => { Break(); });
+        If(abs(at.x.sub(0.5)).greaterThan(0.5).or(abs(at.y.sub(0.5)).greaterThan(0.5)).or(near.mul(ray.y).greaterThan(TALLEST)), () => { Break(); });
         const deep = past(far, at).toVar();
         If(deep.greaterThan(0).and(deep.lessThan(far.sub(near).mul(1.5).add(0.6))), () => { hit.assign(1); Break(); });
         near.assign(far);
-        far.assign(far.mul(1.5).add(0.25));
+        far.assign(far.mul(1.75).add(0.25));
     });
     If(hit.greaterThan(0), () => {
         Loop(5, () => {

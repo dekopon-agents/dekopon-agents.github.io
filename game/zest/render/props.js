@@ -12,7 +12,7 @@ const GOLDEN = new THREE.Color(0.95, 1.30, 0.42);
 const WINDY = [["palm", 1], ["grass", 0.6], ["cedar-tree", 0.5], ["tree-clump", 0.4], ["bush", 0.4], ["flower", 0.4], ["citrus", 0.4], ["bunting", 0.25]];
 
 /** What shines after dark so that nobody misses it, and what snow settles on. */
-const LIT = [["buoy", 1], ["checkpoint", 0.8], ["turn-", 0.9], ["edge-pin", 0.9], ["slice-ramp", 0.55], ["start-banner", 0.6], ["golden", 0.8], ["zest", 0.7], ["leaf-shield", 0.7], ["rubber", 0.7], ["token", 0.7], ["bucket-spade", 0.7], ["crate", 0.4], ["beach-ball", 0.5]];
+const LIT = [["buoy", 1], ["checkpoint", 0.8], ["turn-", 0.9], ["edge-pin", 0.9], ["slice-ramp", 0.55], ["start-banner", 0.6], ["golden", 0.8], ["zest", 0.7], ["leaf-shield", 0.7], ["rubber", 0.7], ["token", 0.7], ["bucket-spade", 0.7], ["crate", 0.4], ["beach-ball", 0.5], ["lighthouse", 0.3], ["vault", 0.3]];
 const SNOWY = /^(cedar|tree|bush|flower|boulder|sea-stack|palm|grass|citrus|sandcastle|umbrella|lifeguard)/;
 
 /** What a course can paint its own colour: 1 for plants, 2 for stone. */
@@ -39,7 +39,8 @@ export class Props {
     constructor(stage) {
         this.stage = stage;
         this.nodes = new Map();
-        this.files = new Set();
+        /** Every file asked for, and the promise of its models. */
+        this.files = new Map();
         this.time = uniform(0);
         this.snow = uniform(0);
         this.snowColor = uniform(new THREE.Color("#eef5fb"));
@@ -48,11 +49,21 @@ export class Props {
         this.stone = uniform(new THREE.Vector4());
     }
 
+    /** Files asked for twice are still loaded once. One that failed is asked for again next time. */
     async load(...files) {
-        files = files.filter(file => !this.files.has(file));
+        const fresh = files.filter(file => !this.files.has(file));
+        if (fresh.length) {
+            const made = this.make(fresh);
+            for (const file of fresh) this.files.set(file, made);
+            made.catch(() => { for (const file of fresh) this.files.delete(file); });
+        }
+        await Promise.all(files.map(file => this.files.get(file)));
+        return this;
+    }
+
+    async make(files) {
         // Without its kit a buoy is judged but never drawn, so a failed one fails the load.
         const loaded = await Promise.all(files.map(file => this.stage.model("props/" + file)));
-        for (const file of files) this.files.add(file);
         const paints = new Paints(0.2), fresh = [];
         for (const gltf of loaded) for (const node of gltf.scene.children) {
             const tables = new Map();
@@ -72,7 +83,6 @@ export class Props {
         }
         if (this.has("tree-clump-1") && !this.has("conifers-1")) conifers(this.nodes.get("tree-clump-1")[0]).forEach((parts, i) => { fresh.push(...parts); this.nodes.set("conifers-" + (i + 1), parts); });
         for (const part of fresh) part.material = this.outdoors(paints.material(part.table));
-        return this;
     }
 
     /** Wind, snow and nightfall, for whatever stands outside. */

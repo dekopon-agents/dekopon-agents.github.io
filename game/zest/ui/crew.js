@@ -7,11 +7,15 @@ import { RULES, TICKS } from "../net/wire.js";
 import { STEP } from "../sim/craft.js";
 
 const LAPS = [1, 2, 3, 5];
+const picture = id => h("img", { src: "/assets/zest/art/course-" + id + ".webp", alt: "", width: 640, height: 360 });
 const at = new THREE.Vector3(), eye = new THREE.Vector3();
 /** Metres at which a name starts to go, and is gone. */
 const NEAR = 24, FAR = 75;
 /** How far over his seat it hangs. */
 const HIGH = 2.35;
+
+/** Milliseconds that the news of another course stays up once the countdown has begun. */
+const NEWS = 2600;
 
 /** Names over heads, as text on top of the picture. */
 class Names {
@@ -73,8 +77,9 @@ export class Crew {
         this.body = h("div.crew-body");
         this.fold = h("button.crew-fold", { type: "button", onclick: () => { this.folded = !this.folded; this.draw(true); } });
         this.root = h("aside.crew", { "aria-label": "Friends", hidden: true }, this.fold, this.body);
+        this.news = h("div.news", { role: "status" });
         this.folded = false;
-        this.root.addEventListener("click", e => { if (e.target.closest("button") && !e.target.closest(".crew-share")) this.app.game.canvas.focus({ preventScroll: true }); });
+        this.root.addEventListener("click", e => { if (e.target.closest("button") && !e.target.closest(".crew-share, .crew-change")) this.app.game.canvas.focus({ preventScroll: true }); });
     }
 
     get lost() { return this.down; }
@@ -89,8 +94,12 @@ export class Crew {
     }
 
     draw(force = false) {
-        const { friends } = this, { state } = friends;
+        const { app, friends } = this, { state } = friends;
         if (!state || friends.gone) return;
+        // Somebody else is host now, or the race is over: a menu that is open says so.
+        const may = this.changing;
+        if (may !== this.may && ["pause", "switch"].includes(app.screen)) app.go("pause");
+        this.may = may;
         const page = this.page(state), key = JSON.stringify([page, this.folded, this.down, state.host, state.anyone, state.closing, state.setup, state.players, state.race, friends.earned]);
         if (!force && key === this.key) return;
         this.key = key;
@@ -101,9 +110,9 @@ export class Crew {
         this.fold.setAttribute("aria-label", this.folded ? "Show friends" : "Hide friends");
         this.root.classList.toggle("folded", this.folded);
         const lines = [this.down && h("p.crew-lost", "Lost the server. Trying again…"), state.closing && h("p.crew-lost", "The server is closing soon.")];
-        const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.riders(state.race), this.count]
+        const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.changer(), this.riders(state.race), this.count]
             : page === "loading" ? [h("h2", "Get ready!"), this.players(state)]
-            : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.foot(state, "Again")]
+            : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.changer(), this.foot(state, "Again")]
             : [h("h2", "Race friends"), this.share(), this.players(state), this.setup(state), this.foot(state, "Ready")];
         this.body.replaceChildren(...[...lines, ...parts].flat().filter(Boolean));
         if (at) this.body.querySelector('[data-id="' + at + '"]')?.focus({ preventScroll: true });
@@ -113,6 +122,41 @@ export class Crew {
     button(id, label, action, kind = "") {
         const { app } = this;
         return h("button.wide" + kind, { type: "button", "data-id": id, onclick: () => { app.audio.cue("press"); action(); } }, label);
+    }
+
+    /** Whether I may stop what is on for another course. Between races the panel has the choice. */
+    get changing() { return this.friends.room.switching && this.friends.state.phase !== "lobby"; }
+
+    changer() { return this.changing && this.button("change", "Change course", () => this.app.go("switch"), ".crew-change"); }
+
+    /** Every course as a picture. Coming to one starts it loading here, and a tap is all it takes. */
+    picker() {
+        const { app, friends } = this, { room } = friends, now = friends.course(friends.state), racing = friends.state.phase === "race", at = COURSES.findIndex(c => c.id === now);
+        const cell = (course, i) => {
+            const { id } = course, soon = () => { app.game.prepare(id).catch(() => {}); };
+            return h("button.course" + (i === (at + 1) % COURSES.length ? ".hot" : ""), { type: "button", disabled: id === now, onfocus: soon, onpointerenter: soon,
+                // The key that opened this may still be down.
+                onkeydown: e => { if (e.repeat) e.preventDefault(); },
+                onclick: e => {
+                    // The second half of a double tap on Change course.
+                    if (e.detail > 1) return;
+                    app.audio.cue("press");
+                    room.switch({ course: id });
+                    app.resume();
+                } },
+                picture(id),
+                h("span.course-text", h("b", course.name), h("span", id !== now ? course.line : racing ? "Racing here now" : "Up next")));
+        };
+        return h("section.panel.pick", { "aria-label": "Change course" }, h("button.back", { type: "button", onclick: () => { app.audio.cue("back"); app.go("pause"); } }, "Back"),
+            h("h2", "Change course"), h("p", racing ? "Stops this race for everybody. No points." : "Everybody goes there now."), h("div.courses", COURSES.map(cell)));
+    }
+
+    /** Who has just changed the course, and to what: over the veil while it loads, and then small until the race is on. */
+    tell({ who, again }, id) {
+        const { seat } = this.friends.room, course = COURSES.find(c => c.id === id);
+        this.until = null;
+        this.news.replaceChildren(h("div.news-card", course && picture(id),
+            h("p", h("b", !who ? "A friend" : who.seat === seat ? "You" : who.name), again ? " started over" : " switched to"), h("h2", course?.name ?? "A new course")));
     }
 
     share() { return this.button("share", "Share link", () => this.friends.share(), ".crew-share"); }
@@ -175,6 +219,11 @@ export class Crew {
     update() {
         const { friends, app } = this;
         if (!friends.riding) return;
+        // Counted in frames that were drawn, so that whoever was away sees it on coming back.
+        if (this.news.firstChild && friends.state?.phase !== "loading") {
+            this.until ??= performance.now() + NEWS;
+            if (performance.now() > this.until) this.news.replaceChildren();
+        }
         this.names.update(friends.race, app.game.view, friends.state?.phase !== "race");
         this.names.root.hidden = app.screen !== "race";
         this.tick();

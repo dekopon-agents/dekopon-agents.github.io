@@ -91,6 +91,10 @@ export class Stage {
             beneath.getTexture("normal").type = THREE.UnsignedByteType;
             const shade = this.occlusion = ssao(beneath.getTextureNode("depth"), sample(at => unpackRGBToNormal(facing.sample(at))), camera);
             shade.radius.value = 0.32;
+            // Every material that asks for the shade would have it made all over again.
+            const setup = shade.setup;
+            let made = null;
+            shade.setup = builder => made ??= setup.call(shade, builder);
             main.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
         } else if (beneath) main.contextNode = context({ beneath: beneath.getTextureNode() });
         if (quality.bloom) {

@@ -13,6 +13,9 @@ export const lamps = {
     colors: uniformArray(Array.from({ length: LAMPS }, () => new THREE.Vector4()))
 };
 
+/** One more, by day as well, for gold that lights itself. */
+export const hoard = { at: uniform(new THREE.Vector3()), power: uniform(0) };
+
 /** Light that lamps and the beam throw on whatever is at p. Real lights would cost every material more, day and night. */
 export const thrown = Fn(([p]) => {
     const sum = vec3(0).toVar();
@@ -24,6 +27,10 @@ export const thrown = Fn(([p]) => {
             const at = lamps.places.element(i), off = p.sub(at.xyz);
             sum.addAssign(lamps.colors.element(i).rgb.mul(at.w).mul(exp(dot(off, off).mul(-0.10))));
         });
+    });
+    If(hoard.power.greaterThan(0), () => {
+        const off = p.sub(hoard.at), far = dot(off, off);
+        sum.addAssign(vec3(1.0, 0.53, 0.07).mul(hoard.power).mul(smoothstep(700, 60, far)).div(far.mul(0.25).add(1)));
     });
     return sum;
 });

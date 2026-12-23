@@ -61,6 +61,7 @@ for (const name of names.split(",")) {
             const { game } = window;
             game.manual = true;
             game.dark = dark;
+            if (game.app) game.app.save.data.settings.dark = dark;
             await new Function("game", "return (" + source + ")(game)")(game);
             game.render();
             const { renderer } = game.stage, { render } = renderer.info;

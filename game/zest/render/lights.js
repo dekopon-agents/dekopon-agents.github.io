@@ -9,6 +9,8 @@ const MOST = 360;
 const STEADY = 0, FLICKER = 1, FLY = 2, BURST = 3;
 /** Metres of route within which a light is worth hanging. */
 const REACH = 30;
+/** How high in the lighthouse's model its lamp hangs. */
+const LANTERN = 9.2;
 const BUOYS = { red: "#ff4a26", yellow: "#ffc22a" };
 
 /** Every lamp, fire, firefly and rocket on a map after dark, as soft discs in one draw. */
@@ -88,6 +90,7 @@ export function strung(world, { kind, color, on = [], flies = 0 }) {
     /** How far a spot is from the line, and which way that is. */
     const nearest = (x, z) => line.reduce((best, p) => { const d = Math.hypot(p.x - x, p.z - z); return d < best.d ? { d, x: (p.x - x) / d, z: (p.z - z) / d } : best; }, { d: Infinity });
     for (const b of world.buoys) points.push({ x: b.x, y: 1.9, z: b.z, size: 1.6, color: BUOYS[b.color], throws: 0.9 });
+    for (const thing of garden) if (thing.name === "lighthouse") points.push({ x: thing.x, y: thing.y + LANTERN * thing.size[1], z: thing.z, size: 9, color: "#ffcf78" });
     const spaced = (list, gap) => { const kept = []; for (const p of list) if (kept.every(q => Math.hypot(p.x - q.x, p.z - q.z) > gap)) kept.push(p); return kept; };
     const close = garden.map(thing => ({ thing, near: nearest(thing.x, thing.z) })).filter(({ near }) => near.d < REACH).sort((a, b) => a.near.d - b.near.d);
     for (const thing of garden) if (on.some(name => thing.name.startsWith(name))) points.push({ x: thing.x, y: thing.y + 1.1 * thing.size[1], z: thing.z, size: 2.2, color, kind: FLICKER, throws: 1 });

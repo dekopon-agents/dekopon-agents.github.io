@@ -36,6 +36,8 @@ export class App {
         host.append(this.root);
         this.screen = null;
         this.feats = new Set();
+        /** How many things are loading behind the veil. */
+        this.behindIt = 0;
         const wake = () => this.audio.wake();
         for (const type of ["pointerdown", "keydown"]) addEventListener(type, wake, { capture: true });
         const touching = () => document.body.classList.add("touching");
@@ -90,6 +92,7 @@ export class App {
         if (this.screen === "pause") { e.preventDefault(); this.resume(); }
         else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
         else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
+        else if (this.screen === "switch") { e.preventDefault(); this.go("pause"); }
         else if (["courses", "wardrobe", "failed", "friends"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
     }
 
@@ -123,6 +126,7 @@ export class App {
 
     /** Hide the seams while the scene is rebuilt. A download that fails ends in a Retry, and so does one that stops. */
     async behind(work, again) {
+        this.behindIt++;
         this.veil.classList.add("on");
         // A second press on the same button would do it all twice.
         this.panel.inert = true;
@@ -149,9 +153,12 @@ export class App {
         } finally {
             clearTimeout(timer);
             reload.remove();
-            this.panel.inert = false;
-            this.game.stage.loaded = null;
-            this.veil.classList.remove("on");
+            // He may have left while his friends' course was loading, and the beach still is.
+            if (!--this.behindIt) {
+                this.panel.inert = false;
+                this.game.stage.loaded = null;
+                this.veil.classList.remove("on");
+            }
         }
     }
 
@@ -170,7 +177,8 @@ export class App {
     }
 
     async go(name, options = {}) {
-        if (name === "pause") { this.show("pause", this.friends ? menus.room(this) : menus.pause(this)); return; }
+        if (name === "pause") { this.show("pause", this.friends ? this.menu() : menus.pause(this)); return; }
+        if (name === "switch") { this.show("switch", this.friends.crew.picker()); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
         if (name === "opening") {
             // Seen once it is finished or skipped, so a closed tab brings it back.
@@ -207,7 +215,7 @@ export class App {
         this.feats.clear();
         this.show("loading", null);
         this.game.dark = this.save.data.settings.dark;
-        this.game.prepare(id);
+        this.game.prepare(id).catch(() => {});
         const loaded = await this.behind(async () => {
             const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
             await this.game.start(id, { mode, ghost });
@@ -248,6 +256,7 @@ export class App {
     /** No more friends, and why. */
     out(why) {
         this.hud.end();
+        this.audio.pause(false);
         this.audio.ride(null, 0);
         this.show("friends", this.net.outOf(this, why));
     }
@@ -259,7 +268,7 @@ export class App {
         this.game.friends = this.friends;
         if (this.tune !== id) this.audio.play(this.tune = id);
         this.hud.begin(race);
-        if (!crew.root.isConnected) { this.hud.root.before(crew.names.root); this.hud.root.after(crew.root); }
+        if (!crew.root.isConnected) { this.hud.root.before(crew.names.root); this.hud.root.after(crew.root); this.root.append(crew.news); }
         this.show("race", null);
         this.game.canvas.focus({ preventScroll: true });
     }
@@ -288,12 +297,19 @@ export class App {
         if (this.screen !== "race" && this.screen !== "photo") return;
         this.hud.root.classList.remove("away");
         // Friends don't stop for one of them.
-        if (this.friends) return this.show("pause", menus.room(this));
+        if (this.friends) return this.show("pause", this.menu());
         // Over the line already: what he won is his.
         if (this.over && !this.settled) return this.finish();
         this.audio.pause(true);
         this.audio.ride(null, 0);
         this.show("pause", menus.pause(this));
+    }
+
+    /** The menu among friends, with what only the host may do. */
+    menu() {
+        const panel = menus.room(this), change = this.friends.crew.changer();
+        if (change) panel.querySelector("button").after(change);
+        return panel;
     }
 
     resume() {
