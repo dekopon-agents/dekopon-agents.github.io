@@ -76,7 +76,7 @@ export class View {
         this.wake = new Wake(stage.renderer, this.nodes, this.quality.wake, this.quality.span);
         this.water = new Water({ nodes: this.nodes, sky: this.sky, maps, wake: this.wake, quality: this.quality });
         this.breaker = new Breaker({ nodes: this.nodes, sky: this.sky, maps, colors: this.water.colors });
-        this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
+        this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, foam: maps.foam, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
         this.place = new THREE.Group();
         scene.add(this.water.mesh, this.breaker.mesh, this.place);
         this.spray.add(scene);
