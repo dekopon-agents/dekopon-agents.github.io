@@ -605,6 +605,7 @@ export class View {
             if (moved) this.scenery.settle(this.sight);
             if (moved || this.adrift) this.float();
             this.fresh = this.adrift = false;
+            this.markers?.near(this.camera);
         }
         this.stage.render();
     }
