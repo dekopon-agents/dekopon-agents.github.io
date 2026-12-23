@@ -5,12 +5,13 @@ import test from "node:test";
 import { newCraft } from "../../game/zest/sim/craft.js";
 import { cleanName } from "../../game/zest/name.js";
 import { Clock } from "../../game/zest/net/clock.js";
-import { Room } from "../../game/zest/net/room.js";
+import { Room, switched } from "../../game/zest/net/room.js";
+import { readOptions, writeOptions } from "../../game/zest/net/options.js";
 import { RULES, askTime, heard, pack, packet, report, unpack } from "../../game/zest/net/wire.js";
 import { chance } from "./zest/fake-link.mjs";
 
 // The server's own examples, protocol 1. A new copy comes with a new sum.
-const text = readFileSync("scripts/tests/zest/examples.json", "utf8"), SUM = "df249af78278d0eee766135a5fa8b341232bd56090f8f59e7e613cf816cb54d7";
+const text = readFileSync("scripts/tests/zest/examples.json", "utf8"), SUM = "180a3f53e02d286ec5cf2a048f1478ed2186e53b7cc2cc0037d3dbd71466e4a7";
 const examples = JSON.parse(text);
 const bytes = hex => Uint8Array.from(Buffer.from(hex, "hex")), hex = data => Buffer.from(data).toString("hex");
 const about = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, what + ": " + got + ", not " + want);
@@ -212,4 +213,113 @@ test("no server is said once, and a goodbye is the end of it", () => {
         assert.deepEqual(d.told, [["out", why]]);
         assert.equal(d.sockets.length, 1);
     }
+});
+
+const named = name => structuredClone(examples.from_server.find(e => e.name === name).text);
+/** A race with me in seat 1, on a server that knows how to switch, unless more says otherwise. */
+function riding({ more = "", ...state } = {}) {
+    const d = desk(), on = named("last lap");
+    d.room.join(HELLO);
+    d.welcome({ seat: 1 });
+    d.hear({ ...on, host: 1, anyone: false, closing: false, setup: { ...on.setup, more }, ...state });
+    return d;
+}
+
+test("only the host can call a race off, on a server that knows how, and only once for each world", () => {
+    const { room, said } = riding({ more: '{"night":true}' });
+    assert.equal(room.switch({ course: "cedar-cove" }), true);
+    assert.deepEqual(said().at(-1), { t: "switch", world: 2, course: "cedar-cove", laps: 2, catch_up: true, more: '{"night":true}' });
+    // The host being away lets anybody start a race, but nobody else stop one.
+    for (const state of [{ host: 0 }, { host: 0, anyone: true }, { closing: true }]) assert.equal(riding(state).room.switching, false, JSON.stringify(state));
+    assert.equal(riding({ host: 0, anyone: true, phase: "loading", race: null }).room.switching, true);
+    assert.equal(riding({ host: 0, phase: "loading", race: null }).room.switching, false);
+    // The line is down.
+    const down = riding();
+    down.last().onclose();
+    assert.equal(down.room.switch({ course: "cedar-cove" }), false);
+});
+
+test("a switch that crossed with the start of the race is said again, once", () => {
+    const off = named("called off for another course"), on = { ...named("last lap"), host: 1, anyone: false, closing: false }, d = riding({ ...off, host: 1 }), switches = () => d.said().filter(m => m.t === "switch").map(m => [m.world, m.course]);
+    d.room.switch({ course: "sunset-zest" });
+    d.hear({ ...on, world: 4 });
+    assert.deepEqual(switches(), [[3, "sunset-zest"], [4, "sunset-zest"]]);
+    // It was heard this time, and what follows is nobody's business.
+    d.hear({ ...off, host: 1, world: 5 });
+    d.hear({ ...on, world: 6 });
+    assert.equal(switches().length, 2);
+    // Two taps on the race before: only the first of them counts.
+    const two = riding();
+    for (const course of ["cedar-cove", "sunset-zest"]) two.room.switch({ course });
+    two.hear({ ...off, host: 1 });
+    two.hear({ ...on, world: 4 });
+    assert.equal(two.said().filter(m => m.t === "switch").length, 2);
+});
+
+test("a server from before is never sent what it would hang up on", () => {
+    const on = named("last lap"), d = riding(), old = ({ more, ...rest }) => rest, { length } = d.said();
+    d.hear({ ...on, host: 1, closing: false, setup: old(on.setup), race: old(on.race) });
+    assert.equal(d.room.state.setup.more, undefined);
+    assert.equal(d.room.hosting, true);
+    assert.equal(d.room.switching, false);
+    assert.equal(d.room.switch({ course: "cedar-cove" }), false);
+    assert.equal(d.room.item("{}"), false);
+    assert.equal(d.said().length, length);
+});
+
+test("something thrown goes to a race that is on, from a rider in it, if it fits", () => {
+    const d = riding(), { room } = d;
+    assert.equal(room.item('{"throw":"tomato"}'), true);
+    assert.deepEqual(d.said().at(-1), { t: "item", world: 2, body: '{"throw":"tomato"}' });
+    const { length } = d.said();
+    // Too long, too long in bytes, half a character, and characters that aren't text.
+    for (const body of ["x".repeat(201), "é".repeat(101), String.fromCharCode(0xd800), "a\nb", "a" + String.fromCharCode(0x85)]) assert.equal(room.item(body), false);
+    assert.equal(d.said().length, length);
+    assert.equal(room.item("é".repeat(100)), true);
+    const { race } = room.state;
+    for (const state of [{ phase: "loading", race: null }, { phase: "lobby", race: { ...race, over: true } }, { race: { ...race, riders: race.riders.slice(0, 1) } }]) assert.equal(riding(state).room.item("{}"), false);
+    d.hear(named("item"));
+    assert.deepEqual(d.told.at(-1), ["item", named("item")]);
+    // Back from a drop, and the room hasn't said how it is.
+    d.last().onclose();
+    d.pass(1000);
+    d.last().onopen();
+    d.hear({ ...examples.from_server[0].text, seat: 1 });
+    const known = d.told.length;
+    for (const early of ["item", "emote", "duck"]) d.hear(examples.from_server.find(e => e.text?.t === early).text);
+    assert.equal(d.told.length, known);
+    for (const spoil of [{ seat: 8 }, { body: {} }, { body: "x".repeat(201) }, { now: -1 }]) assert.equal(heard(JSON.stringify({ ...named("item"), ...spoil })), null);
+});
+
+test("a course that changes under everybody is told apart from a race that starts or ends", () => {
+    const on = { ...named("last lap"), anyone: false }, off = named("called off for another course"), over = named("results with a dead heat"), lobby = named("lobby");
+    const who = (before, now) => { const found = switched(before, now); return found && (found.who?.name ?? "somebody"); };
+    assert.equal(who(on, off), "Deke");
+    // During a race it was the host, whoever else may do his jobs.
+    assert.equal(who({ ...on, anyone: true }, { ...off, anyone: true }), "Deke");
+    // Again before the first has loaded.
+    const again = { ...off, setup: { ...off.setup, course: "sunset-zest" } };
+    assert.equal(who(off, again), "Deke");
+    assert.equal(who(off, { ...again, anyone: true }), "somebody");
+    // Nothing to load: the next race is there at once.
+    const next = { ...on, world: 4, race: { ...on.race, race: 2 } };
+    assert.equal(who(on, next), "Deke");
+    assert.deepEqual([switched(on, next).again, switched(on, off).again], [true, false]);
+    // Whoever did it has left since.
+    assert.equal(who(on, { ...off, host: 5 }), "somebody");
+    for (const [before, now] of [[undefined, off], [null, on], [lobby, on], [on, on], [on, over], [over, { ...off, race: over.race }], [over, on], [lobby, off], [off, { ...on, world: 4 }], [off, { ...off, load: 5 }]]) assert.equal(switched(before, now), null);
+});
+
+test("options survive the trip, and nothing sent as options can do more than turn one on or off", () => {
+    const usual = { night: false, botanical: false, items: true };
+    assert.equal(writeOptions(usual), "");
+    for (const night of [true, false]) for (const botanical of [true, false]) for (const items of [true, false]) {
+        const options = { night, botanical, items }, text = writeOptions(options);
+        assert.deepEqual(readOptions(text), options);
+        assert.ok(text.length <= 256);
+        // The same choice is always the same text, or the server would have everybody load again.
+        assert.equal(writeOptions({ items, botanical, night, else: 1 }), text);
+    }
+    for (const more of [undefined, null, "", "{", "null", "7", '"night"', "[]", "[true]", "{}", '{"night":1,"items":"no","botanical":null}', '{"__proto__":{"night":true}}', '{"constructor":true}', "[".repeat(256), 7, {}]) assert.deepEqual(readOptions(more), usual, String(more));
+    assert.deepEqual(readOptions('{"night":true,"fog":true,"items":{}}'), { ...usual, night: true });
 });

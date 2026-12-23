@@ -1,5 +1,6 @@
 // Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
-import { Room } from "./room.js";
+import { Room, switched } from "./room.js";
+import { readOptions } from "./options.js";
 import { hear, settle } from "./guests.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
@@ -44,6 +45,9 @@ function dressed(kit) {
     try { return cleanOutfit(JSON.parse(kit)); } catch { return cleanOutfit({}); }
 }
 
+/** Whether a race is on. */
+const under = ({ phase, race }) => phase === "race" && Boolean(race) && !race.over;
+
 export class Friends {
     constructor(app, { url = address(location), open } = {}) {
         this.app = app;
@@ -52,6 +56,11 @@ export class Friends {
         this.crew = new Crew(this);
         this.world = null;
         this.riding = false;
+        /**
+         * What is done with whatever a friend throws: (racer, body, tick). The body may be any string, and it may come in
+         * the countdown or from a rider who is home. Whoever is off the line misses it, so nothing that lasts may hang on it.
+         */
+        this.caught = null;
         this.tally = kept(TALLY);
         this.settled = null;
         this.movedAt = this.hopAt = this.boostAt = this.sent = -Infinity;
@@ -61,6 +70,8 @@ export class Friends {
     get save() { return this.app.save; }
     get state() { return this.room.state; }
     get race() { return this.game.race; }
+    /** What the host has turned on: for the race that is on, or else for the next. */
+    get options() { return readOptions((this.riding && this.key ? this.state?.race : this.state?.setup)?.more); }
     /** In a race that counts, and not home yet. */
     get racing() { return this.riding && this.race.mode === "tour"; }
 
@@ -94,15 +105,30 @@ export class Friends {
         if (this.done) { this.done(why); this.done = null; } else this.app.out(why);
     }
 
-    on_room(state) {
-        const best = Math.max(...state.players.map(p => p.rules));
+    on_room(state, before) {
+        // After a drop the race he knew may have been over long ago. Only when there is none at all was it called off.
+        const change = switched(before ?? (state.race ? null : this.was), state), best = Math.max(...state.players.map(p => p.rules));
+        this.was = state;
         // Somebody has a newer game. Once is enough to get it, and a made-up number can't do it again.
         if (best > RULES && state.phase === "lobby" && kept(RELOADED) !== RULES) {
             kept(RELOADED, RULES);
             try { sessionStorage.setItem("zest.retry", "1"); } catch { return; }
             return location.reload();
         }
+        if (change) {
+            this.hush();
+            this.crew.tell(change, state.setup.course);
+        }
         void this.follow();
+    }
+
+    /** Off to another course: nothing more of what was on is ridden, seen or heard. */
+    hush() {
+        this.riding = this.home = false;
+        this.game.clear();
+        this.app.hud.end();
+        // Until the next race, so that nothing still ringing outlasts it.
+        this.app.audio.pause(true);
     }
 
     on_kit({ seat, kit }) {
@@ -125,6 +151,14 @@ export class Friends {
         app.hud.pop("Quack!", "From " + (this.state.players.find(p => p.seat === from)?.name ?? "a friend"), "bad");
     }
 
+    on_item({ seat, body, now }) {
+        const racer = this.riding && this.world === this.state.world && this.race.racers.find(r => r.seat === seat);
+        if (racer?.guest) this.caught?.(racer, body, now);
+    }
+
+    /** Send the others something that was thrown, or hit. They get it as `caught`; the server drops all past ten at once or four a second. */
+    throw(body) { return this.riding && this.world === this.state?.world && this.room.item(body); }
+
     on_crafts(crafts) {
         if (!this.riding || this.world !== this.state.world) return;
         for (const craft of crafts) {
@@ -133,12 +167,15 @@ export class Friends {
         }
     }
 
+    /** The course the room is on. */
+    course(state) { return (under(state) ? state.race : state.setup).course; }
+
     /** Bring this screen to what the room last said. While something loads only the latest matters. */
     async follow() {
         if (this.following) return;
         this.following = true;
         try {
-            while (this.room.in && this.at !== this.state) {
+            while (this.room.in && this.state && this.at !== this.state) {
                 const state = this.state;
                 if (!await this.turn(state)) return;
                 this.at = state;
@@ -150,20 +187,21 @@ export class Friends {
     }
 
     async turn(state) {
-        const { game, app, room } = this, { race: on } = state, racing = state.phase === "race" && Boolean(on) && !on.over, course = racing ? on.course : state.setup.course;
+        const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
-            if (moved) {
+            if (moved && (this.built !== course || game.view.inside)) {
                 this.riding = false;
-                if (!await app.behind(() => game.enter(course), () => app.go("friends"))) return this.leave(), false;
+                if (!await app.behind(this.build(course), () => app.go("friends"))) return this.leave(), false;
                 // It may all have moved on meanwhile.
                 if (!room.in) return false;
                 if (this.state !== state) return true;
             }
             this.launch(state, racing, moved);
         }
+        if (state.phase !== "loading") app.audio.pause(false);
         const { race } = this, playing = racing ? on.riders : [];
         if (racing) race.lastLap = on.last_lap;
         for (const racer of [...race.racers]) if (racer.guest && !state.players.some(p => p.seat === racer.seat)) { race.dismiss(racer); game.view.unboard(racer, true); }
@@ -196,6 +234,21 @@ export class Friends {
         this.done?.(null);
         this.done = null;
         return true;
+    }
+
+    /** What enters a course, begun before the screen has faded. If the host has changed his mind by then, it enters the later one. */
+    build(course) {
+        const { game } = this, ready = game.prepare(course);
+        ready.catch(() => {});
+        return async () => {
+            try {
+                await ready;
+                for (let next; this.state && (next = this.course(this.state)) !== course && game.known(next); course = next) await game.prepare(next);
+                if (this.gone) return;
+                await game.enter(course);
+                this.built = course;
+            } catch (error) { if (!this.gone) throw error; }
+        };
     }
 
     rider({ seat, name }) {
@@ -267,6 +320,8 @@ export class Friends {
     /** As many ticks as the room's clock says are due. A slow machine runs all it missed. */
     advance(act, autopilot) {
         const { game: { view }, room, race } = this, now = performance.now();
+        // Between a race that was called off and the next course there is nothing to ride.
+        if (!this.riding) return 1;
         room.clock.ease(Math.min(1000, now - (this.then ?? now)), this.racing);
         // After this machine has stood still there is a pile of packets to read before anybody can be called gone.
         if (now - (this.then ?? -Infinity) > HITCH) this.stood = now;
@@ -330,7 +385,7 @@ export class Friends {
             this.count();
             room.say("finish", { tick: this.finished });
         }
-        if (e.type === "end") this.app.later(() => { this.home = true; this.crew.draw(); }, 2400);
+        if (e.type === "end") this.app.later(() => { if (this.riding && this.race === race) { this.home = true; this.crew.draw(); } }, 2400);
     }
 
     emote(id) { this.room.say("emote", { id }); }
@@ -381,6 +436,7 @@ export class Friends {
         history.replaceState(null, "", location.pathname + location.search);
         this.crew.root.remove();
         this.crew.names.root.remove();
+        this.crew.news.remove();
         const { view } = this.game;
         for (const racer of this.race?.racers ?? []) if (racer.guest) view.unboard(racer, true);
         this.app.friends = this.game.friends = null;

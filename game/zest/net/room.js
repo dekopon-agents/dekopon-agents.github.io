@@ -12,9 +12,23 @@ const DEAD = 8000;
 /** How often to say that somebody is really playing. */
 const PLAYING = 55000;
 const HELLO = 15000;
+/** Bytes in an item. One that is longer would end the connection too. */
+const ITEM = 200;
 
 /**
- * tell(what, detail) hears: "in" (welcome), "room" (now, before), "kit", "emote", "duck", "crafts" (a packet's craft),
+ * Null, or { who, again } when somebody has just picked a course to race at once. who is null if it might have been
+ * anybody, and again says it is the same course. With nothing to load the next race may follow in the same breath, so a
+ * race that was called off is known by its number.
+ */
+export function switched(before, now) {
+    const off = Boolean(before?.race && !before.race.over && now.race?.race !== before.race.race);
+    if (!off && !(before?.phase === "loading" && now.phase === "loading" && before.setup.course !== now.setup.course)) return null;
+    // During a race only the host can.
+    return { who: off || !now.anyone ? now.players.find(p => p.seat === now.host) ?? null : null, again: before.setup.course === now.setup.course };
+}
+
+/**
+ * tell(what, detail) hears: "in" (welcome), "room" (now, before), "kit", "emote", "duck", "item", "crafts" (a packet's craft),
  * "lost" (it dropped and is trying again) and "out" (why, for good).
  */
 export class Room {
@@ -33,6 +47,13 @@ export class Room {
     get me() { return this.state?.players.find(p => p.seat === this.seat) ?? null; }
     /** Whether I may do the host's jobs. */
     get hosting() { return Boolean(this.state) && (this.state.host === this.seat || this.state.anyone); }
+    /** Whether the server knows switch, item and more. One that doesn't hangs up on the first two. */
+    get newer() { return typeof this.state?.setup.more === "string"; }
+    /** Whether the server would let me switch to another course now. During a race that is only ever the host. */
+    get switching() {
+        const { state } = this;
+        return this.in && this.newer && !state.closing && (state.phase === "race" ? state.host === this.seat : this.hosting);
+    }
     /** The room's tick now, with its fraction. */
     get tick() { return Math.max(0, this.clock.at(this.now()) * TICKS / 1000); }
 
@@ -105,11 +126,18 @@ export class Room {
         } else if (told.t === "welcome") this.arrive(told);
         else if (this.stage !== "in") return;
         else if (told.t === "room") {
-            const before = this.state;
+            const before = this.state, { asked } = this;
             this.state = told;
             for (const seat of this.kits.keys()) if (!told.players.some(p => p.seat === seat)) this.kits.delete(seat);
             this.tell("room", told, before);
+            // The tap crossed with the start of the race it was meant to replace, so the server never took it. Say it again.
+            if (asked && asked.world !== told.world) {
+                this.asked = null;
+                if (told.phase === "race" && before?.phase === "loading" && asked.world === before.world && told.setup.course !== asked.change.course) this.switch(asked.change);
+            }
         } else {
+            // Only clothes come before the first word of the room.
+            if (told.t !== "kit" && !this.state) return;
             if (told.t === "kit") this.kits.set(told.seat, told.kit);
             this.tell(told.t, told);
         }
@@ -118,7 +146,7 @@ export class Room {
     arrive(told) {
         const { code, seat, token, now } = told;
         if (this.code !== code) this.clock.reset();
-        Object.assign(this, { code, seat, token, stage: "in", tries: 0, state: null });
+        Object.assign(this, { code, seat, token, stage: "in", tries: 0, state: null, asked: null });
         this.kits.clear();
         this.clock.guess(now * 1000 / TICKS, this.last);
         this.tell("in", told);
@@ -147,8 +175,24 @@ export class Room {
     /** Say something to the server. Whatever belongs to one world says which. */
     say(t, more = {}) {
         if (!this.in) return;
-        const world = ["ready", "start", "progress", "finish", "emote", "duck"].includes(t) && { world: this.state?.world ?? 0 };
+        const world = ["ready", "start", "progress", "finish", "emote", "duck", "switch", "item"].includes(t) && { world: this.state?.world ?? 0 };
         this.put(JSON.stringify({ t, ...world, ...more }));
+    }
+
+    /** Another course for everybody at once, whatever is on. change: what is different about the setup. */
+    switch(change) {
+        if (!this.switching) return false;
+        this.asked ??= { change, world: this.state.world };
+        this.say("switch", { ...this.state.setup, ...change });
+        return true;
+    }
+
+    /** Something for the other riders' pages, as text. False if it can't go: this isn't a race of mine, it is too long, or it has control characters, which would end the connection. */
+    item(body) {
+        const { state } = this, on = this.in && this.newer && state.phase === "race" && state.race;
+        if (!on || on.over || !on.riders.some(r => r.seat === this.seat) || !body.isWellFormed() || /\p{Cc}/u.test(body) || new TextEncoder().encode(body).length > ITEM) return false;
+        this.say("item", { body });
+        return true;
     }
 
     /** My craft, or only that I am listening. Skipped while the last one is still waiting to go. */
