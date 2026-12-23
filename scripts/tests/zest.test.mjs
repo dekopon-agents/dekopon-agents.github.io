@@ -775,8 +775,8 @@ test("riding hard up a beach gets the full sand count, and Free Ride never puts 
 
 
 /** Ride a whole session, with or without a go at the last lap's surprise. */
-const play = (world, { mode = "tour", seed = 3, dare = true, rivals } = {}) => {
-    const race = new Race(world, { mode, seed, rivals, player: new Driver({ ...PILOT, dare }, seed) }), told = [];
+const play = (world, { mode = "tour", seed = 3, dare = true, rivals, items } = {}) => {
+    const race = new Race(world, { mode, seed, rivals, items, player: new Driver({ ...PILOT, dare }, seed) }), told = [];
     while (!race.done && race.time < 200) {
         race.step(null);
         for (const e of race.drain()) if (e.type === "finale" && e.racer === race.player) told.push({ ...e, lap: race.player.lap, s: race.player.s });
@@ -796,7 +796,7 @@ for (const world of SURPRISES) test("the last lap of " + world.course.name + " h
     assert.equal(results.finale.paid, 10000);
     assert.deepEqual(play(world, { seed: 1 }).results, rides[0].results, "the same ride twice");
     // Without it he still finishes in good time, and hardly ever stumbles into it.
-    const shy = [3, 4, 5, 6, 7].map(seed => play(world, { seed, dare: false }).results);
+    const shy = [3, 4, 5, 6, 7].map(seed => play(world, { seed, dare: false, items: false }).results);
     for (const { finished, time } of shy) assert.ok(finished && time < 105, "without it: " + time);
     assert.ok(shy.filter(r => r.finale.paid).length <= 1);
     const save = fresh();

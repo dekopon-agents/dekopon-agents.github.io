@@ -4,6 +4,7 @@ import { readOptions } from "./options.js";
 import { hear, settle } from "./guests.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
+import { write } from "../sim/items.js";
 import { Race } from "../sim/race.js";
 import { cleanOutfit, option } from "../sim/wardrobe.js";
 import { reward } from "../sim/progress.js";
@@ -60,7 +61,7 @@ export class Friends {
          * What is done with whatever a friend throws: (racer, body, tick). The body may be any string, and it may come in
          * the countdown or from a rider who is home. Whoever is off the line misses it, so nothing that lasts may hang on it.
          */
-        this.caught = null;
+        this.caught = (racer, body, tick) => this.race.items?.caught(racer, body, tick);
         this.tally = kept(TALLY);
         this.settled = null;
         this.movedAt = this.hopAt = this.boostAt = this.sent = -Infinity;
@@ -266,9 +267,10 @@ export class Friends {
         const able = state.players.filter(p => p.rules === RULES || p.seat === room.seat), entered = racing ? on.riders.flatMap(r => able.find(p => p.seat === r.seat) ?? []) : able;
         const rest = able.filter(p => !entered.includes(p)), mine = entered.some(p => p.seat === room.seat);
         const riders = [...entered.map(p => this.rider(p)), ...rest.map(p => ({ ...this.rider(p), loose: true }))];
+        const { items } = readOptions((racing ? on : state.setup).more);
         const race = game.race = new Race(game.view.world, racing
-            ? { mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
-            : { mode: "free", riders, tick, start: 0 });
+            ? { mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up, items }
+            : { mode: "free", riders, tick, start: 0, items });
         // Off the end of a race everybody rides on from where they are.
         const on2 = before && !moved && !racing;
         if (on2) for (const racer of race.racers) {
@@ -299,6 +301,7 @@ export class Friends {
         player.score = Math.max(player.score, whole(more.score, 1e6));
         player.craft.meter = whole(more.meter, 100) / 100;
         player.craft.level = whole(more.level, 5);
+        if (player.food) player.food.held = whole(more.held, 6);
         this.movedAt = race.tick;
     }
 
@@ -353,7 +356,7 @@ export class Friends {
         if (this.world !== this.state?.world || tick - this.sent < 2) return;
         this.sent = tick;
         room.send({ seat: p.seat, tick, body: pack(p.craft, {
-            act: p.act ?? STILL, moved: tick - this.movedAt < TELL, shield: p.shield, hop: tick - this.hopAt, boost: tick - this.boostAt, travelled: p.travelled
+            act: p.act ?? STILL, moved: tick - this.movedAt < TELL, shield: p.shield, hop: tick - this.hopAt, boost: tick - this.boostAt, travelled: p.travelled, food: race.items?.report(p)
         }) });
         if (this.racing && p.finish === null && race.time > 0 && (tick - (this.kept ?? 0) >= TICKS || p.gate !== this.gate)) this.keep();
     }
@@ -372,7 +375,7 @@ export class Friends {
         this.count();
         this.kept = tick;
         this.gate = p.gate;
-        this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100), level: p.craft.level }) });
+        this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100), level: p.craft.level, held: p.food?.held }) });
     }
 
     /** What happened on this screen that others have to know. */
@@ -380,6 +383,7 @@ export class Friends {
         const { race, room } = this;
         if (e.racer !== race.player) return;
         if (e.type === "recover") this.movedAt = race.tick;
+        if (e.type === "throw") this.throw(write(e.thing));
         if (e.type === "duck") room.say("duck", { to: e.to });
         if (e.type === "finish") {
             this.count();

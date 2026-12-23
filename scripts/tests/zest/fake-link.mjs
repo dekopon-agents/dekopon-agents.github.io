@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Driver } from "../../../game/zest/sim/ai.js";
 import { STEP } from "../../../game/zest/sim/craft.js";
+import { write } from "../../../game/zest/sim/items.js";
 import { Race } from "../../../game/zest/sim/race.js";
 import { World } from "../../../game/zest/sim/world.js";
 import { hear, settle } from "../../../game/zest/net/guests.js";
@@ -38,28 +39,30 @@ export class Thumbs extends Driver {
         const rate = (this.key === 0 || Math.sign(this.key) !== Math.sign(this.eased) ? 9 : 5.5) * STEP;
         this.eased += Math.max(-rate, Math.min(rate, this.key - this.eased));
         const flying = a[0].craft.flying, trick = flying && (want.hop || Math.abs(want.steer) === 1), lift = want.hop && flying;
-        return { steer: trick ? want.steer : this.eased, throttle: lift ? want.throttle : this.gas, brake: lift ? want.brake : this.stop, hop: want.hop, boost: want.boost };
+        return { steer: trick ? want.steer : this.eased, throttle: lift ? want.throttle : this.gas, brake: lift ? want.brake : this.stop, hop: want.hop, boost: want.boost, item: want.item };
     }
 }
 
 /** What a rider sends of his own craft. */
 export function told(race, moved) {
     const { player: p, tick } = race;
-    return { seat: p.seat, tick, body: pack(p.craft, { act: p.act, moved, travelled: p.travelled }) };
+    return { seat: p.seat, tick, body: pack(p.craft, { act: p.act, moved, shield: p.shield, travelled: p.travelled, food: race.items?.report(p) }) };
 }
 
 /**
  * One race on several screens at once. clocks are how many ms each is wrong by; each(tick, screens) runs after every
- * tick. The server passes on the newest of everybody every other tick, as the real one does.
+ * tick. The server passes on the newest of everybody every other tick, as the real one does, and whatever is thrown at once,
+ * but for the part of it that spills.
  */
-export function together({ screens, link: how = LINK, clocks = [], ticks, seed = 5, each }) {
+export function together({ screens, link: how = LINK, clocks = [], ticks, seed = 5, spill = 0, each }) {
     const rnd = chance(seed), up = screens.map(() => link(how, rnd)), down = screens.map(() => link(how, rnd)), wrong = screens.map((_, i) => clocks[i] ?? 0);
     const post = [], begin = screens[0].tick, moved = screens.map(() => -99);
     let held = new Map();
     for (let n = 1; n <= ticks; n++) {
         const now = n * MS;
         for (const m of post.filter(m => m.at <= now).sort((a, b) => a.at - b.at)) {
-            if (m.to === undefined) { for (const craft of packet(m.bytes).crafts) if (!(held.get(craft.seat)?.tick >= craft.tick)) held.set(craft.seat, craft); }
+            if (m.text) { const race = screens[m.to], racer = race.racers.find(r => r.seat === m.seat); if (racer?.guest) race.items?.caught(racer, m.text, m.now); }
+            else if (m.to === undefined) { for (const craft of packet(m.bytes).crafts) if (!(held.get(craft.seat)?.tick >= craft.tick)) held.set(craft.seat, craft); }
             else for (const craft of packet(m.bytes).crafts) { const race = screens[m.to], racer = race.racers.find(r => r.seat === craft.seat); if (racer?.guest) hear(race, racer, craft); }
         }
         for (let i = post.length - 1; i >= 0; i--) if (post[i].at <= now) post.splice(i, 1);
@@ -69,6 +72,10 @@ export function together({ screens, link: how = LINK, clocks = [], ticks, seed =
                 settle(race);
                 race.heard = race.drain();
                 if (race.heard.some(e => e.type === "recover" && e.racer === race.player)) moved[i] = race.tick;
+                for (const e of race.heard) if (e.type === "throw" && e.racer === race.player && !(rnd() < spill)) {
+                    const at = up[i](now);
+                    if (at !== null) screens.forEach((_, to) => { const then = to === i ? null : down[to](at); if (then !== null) post.push({ at: then, to, text: write(e.thing), seat: race.player.seat, now: race.tick }); });
+                }
                 if (race.tick % 2) continue;
                 const at = up[i](now);
                 if (at !== null) post.push({ at, bytes: report({ world: 1, ack: 0, crafts: [told(race, race.tick - moved[i] < 10)] }) });

@@ -62,6 +62,7 @@ export function hear(race, racer, { tick, body }) {
     }
     racer.silent = race.tick - tick > SILENT;
     show(racer);
+    if (told.food) race.items?.told(racer, told.food, tick);
 }
 
 function shoved(c, shove) {

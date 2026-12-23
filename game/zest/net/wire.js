@@ -7,7 +7,7 @@ import { cleanName } from "../name.js";
 
 export const VERSION = 1;
 /** Goes up whenever two pages would disagree about a craft, a course or a body. Only equal ones race each other. */
-export const RULES = 2;
+export const RULES = 3;
 export const TICKS = 60;
 const TAU = Math.PI * 2;
 
@@ -100,19 +100,19 @@ const PLAIN = [
     ["air", 25, "Uint8", 50], ["wobble", 27, "Uint8", 100], ["hopRest", 29, "Uint8", 100],
     // The landing he is still in the water from.
     ["plunge", 31, "Uint8", 255], ["hard", 32, "Uint8", 180], ["deep", 33, "Uint8", 250], ["grade", 34, "Uint8", 255], ["tip", 35, "Int8", 16], ["rock", 36, "Int8", 32], ["leant", 37, "Uint8", 200],
-    ["cough", 40, "Uint8", 100]
+    ["cough", 40, "Uint8", 100], ["netted", 43, "Uint8", 100]
 ];
 const FASTEST = 45;
 const RANGE = { Int8: [-128, 127], Uint8: [0, 255], Int16: [-32768, 32767] };
 const HOP = 1, BOOST = 2, BOOSTING = 4, FLYING = 8, DOWN = 16, MOVED = 32, SHIELD = 64, PERCHED = 128, BACKWARD = 1 << 14, WAITING = 1 << 15;
 const NAMES = [null, "leaf-spin", "peel-flip", "cedar-roll", "mustache-twirl"];
-const BODY = 41, NEVER = 15;
+const BODY = 61, NEVER = 15, NONE = 255;
 
 /**
  * A craft as bytes. act is what is held; moved says he has just been put somewhere; taps are ticks since hop and boost
- * last went down; travelled is whole metres since the start.
+ * last went down; travelled is whole metres since the start; food is what he has to do with the food fight, as Items.report has it.
  */
-export function pack(c, { act, moved = false, shield = false, hop = Infinity, boost = Infinity, travelled = 0 }) {
+export function pack(c, { act, moved = false, shield = false, hop = Infinity, boost = Infinity, travelled = 0, food = null }) {
     const out = new DataView(new ArrayBuffer(BODY)), put = (at, type, v) => out["set" + type](at, clamp(Math.round(v) || 0, ...RANGE[type]), true);
     for (const [key, at, type, steps] of PLAIN) put(at, type, c[key] * steps);
     out.setUint16(12, Math.round(c.yaw / TAU * 65536) & 0xffff, true);
@@ -125,7 +125,37 @@ export function pack(c, { act, moved = false, shield = false, hop = Infinity, bo
     put(28, "Uint8", (c.trick?.time ?? 0) * 100);
     out.setUint8(30, Math.min(NEVER, hop) | Math.min(NEVER, boost) << 4);
     put(38, "Int16", travelled);
+    const { held = 0, using = 0, used = 0, struck, crate, lever, thing } = food ?? {}, since = (at, age, ticks) => out.setUint8(at, (age ?? Infinity) / ticks < NONE ? Math.round(age / ticks) : NONE);
+    out.setUint8(41, held & 7 | (using & 7) << 3 | on(struck?.blocked, 64));
+    put(42, "Uint8", used * 50);
+    out.setUint8(44, (struck?.kind ?? 0) & 7 | ((struck?.from ?? 0) & 7) << 3);
+    put(45, "Uint8", struck?.id ?? 0);
+    since(46, struck?.age, 2);
+    put(47, "Uint8", crate?.id ?? NONE);
+    since(48, crate?.age, 4);
+    since(49, lever, 8);
+    if (thing) {
+        out.setUint8(50, thing.kind & 7 | clamp(Math.round(thing.lift), 0, 31) << 3);
+        put(51, "Uint8", thing.id);
+        out.setUint16(52, clamp(thing.age, 0, 65535), true);
+        put(54, "Int16", thing.x * 32); put(56, "Int16", thing.z * 32);
+        put(58, "Int8", thing.dx * 2); put(59, "Int8", thing.dz * 2);
+        put(60, "Uint8", thing.span / 2);
+    }
     return new Uint8Array(out.buffer);
+}
+
+/** The food fight's part of a body, or null when it has none. */
+function foodOf(bytes, from) {
+    if (bytes.byteLength < BODY) return null;
+    const hit = bytes[44] & 7, kind = bytes[50] & 7, told = (at, ticks) => bytes[at] === NONE ? null : bytes[at] * ticks, item = v => v < 7 ? v : 0;
+    return {
+        held: item(bytes[41] & 7), using: item(bytes[41] >> 3 & 7), used: bytes[42] / 50,
+        struck: hit && bytes[46] !== NONE ? { kind: hit, from: bytes[44] >> 3 & 7, id: bytes[45], age: bytes[46] * 2, blocked: Boolean(bytes[41] & 64) } : null,
+        crate: bytes[47] !== NONE && bytes[48] !== NONE ? { id: bytes[47], age: bytes[48] * 4 } : null,
+        lever: told(49, 8),
+        thing: item(kind) && bytes[60] ? { kind, lift: bytes[50] >> 3, id: bytes[51], age: from.getUint16(52, true), x: from.getInt16(54, true) / 32, z: from.getInt16(56, true) / 32, dx: from.getInt8(58) / 2, dz: from.getInt8(59) / 2, span: bytes[60] * 2 } : null
+    };
 }
 
 /** Bytes as a craft and what is said about it. Any bytes will do: what is missing is as on a new craft, and nothing is out of range. */
@@ -151,6 +181,6 @@ export function unpack(bytes) {
     const ago = n => n === NEVER ? null : n;
     return {
         craft: c, act, moved: Boolean(flags & MOVED), shield: Boolean(flags & SHIELD), hop: ago(taps & 15), boost: ago(taps >> 4),
-        travelled: has(40) ? from.getInt16(38, true) : null
+        travelled: has(40) ? from.getInt16(38, true) : null, food: foodOf(bytes, from)
     };
 }
