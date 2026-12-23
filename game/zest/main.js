@@ -3,6 +3,7 @@ import { View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
 import { COURSES, course } from "./courses/index.js";
 import { STEP } from "./sim/craft.js";
+import { settled } from "./sim/plunge.js";
 import { Race } from "./sim/race.js";
 import { World } from "./sim/world.js";
 import { cleanOutfit } from "./sim/wardrobe.js";
@@ -190,7 +191,9 @@ export class Game {
         if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
-            view.rider(event.racer)?.jump(event.racer.shown ?? c);
+            const rider = view.rider(event.racer);
+            rider?.jump(event.racer.shown ?? c);
+            rider?.settle();
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
@@ -205,8 +208,10 @@ export class Game {
         view.place3d(c);
         const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
         view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
-        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0 });
+        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
+        settled(c);
         view.own.jump(c);
+        view.own.settle();
         for (const r of view.racers) if (r !== view.own) r.root.visible = false;
         view.watch.set(c.x, 0, c.z);
         view.party = true;

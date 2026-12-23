@@ -48,9 +48,11 @@ export class Chase {
         const yaw = this.yaw + (rear ? Math.PI : 0) + this.swing * this.way * 0.8 + open * 2.6;
         eye.set(p.x - Math.sin(yaw) * back, this.y + high, p.z - Math.cos(yaw) * back);
         const floor = Math.max(world.surface(eye.x, eye.z, t), world.terrain.height(eye.x, eye.z)) + 0.75;
-        const small = Math.min(dt, 0.033);
-        this.sagging -= (this.sag * 100 + this.sagging * 9) * small;
-        this.sag += this.sagging * small;
+        for (let left = dt; left > 0; left -= 0.016) {
+            const small = Math.min(left, 0.016);
+            this.sagging -= (this.sag * 100 + this.sagging * 9) * small;
+            this.sag += this.sagging * small;
+        }
         eye.y = Math.max(Math.max(eye.y, floor) + this.sag, floor - 0.25);
         this.shake = Math.max(0, this.shake - dt * 2.6);
         const j = this.shake * this.shake * 0.16;

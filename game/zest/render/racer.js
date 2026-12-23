@@ -124,10 +124,17 @@ export class RacerView {
     /** Skip easing after a teleport. */
     jump(c) { for (const k of KEYS) this.was[k] = this.now[k] = c[k]; }
 
+    /** He was put back on the course: what he was throwing falls where it was, and he never came up out of that hole. */
+    settle() {
+        for (const edge of this.edges) edge.cut();
+        this.lift = this.rising = this.brace = this.into = this.slap = this.dive = 0;
+    }
+
     play(emote, length = 1.6) { this.emote = { name: emote, time: 0, length }; }
 
     update(dt, f, racer, t) {
         const { was, now, at, view, deke } = this, c = racer.craft, { own } = view;
+        const toward = rate => 1 - Math.exp(-dt * rate);
         for (const k of KEYS) at[k] = k === "yaw" || k === "flip" || k === "twist" || k === "barrel" ? turnBetween(was[k], now[k], f) : was[k] + (now[k] - was[k]) * f;
         if (Math.hypot(now.x - was.x, now.z - was.z) > 4) { at.x = now.x; at.z = now.z; at.y = now.y; at.yaw = now.yaw; }
         // Hulls sit in the water at rest and ride up onto it with speed.
@@ -144,9 +151,9 @@ export class RacerView {
 
         // He tucks for boost, stands off a launch and folds into a landing.
         const tuck = c.trick ? 0.75 : c.flying ? 0.05 : 0.14 + (c.boosting ? 0.5 : 0) + c.landing * 0.9 + Math.min(0.25, speed / 90);
-        this.crouch += (tuck - this.crouch) * Math.min(1, dt * (c.landing > 0.5 ? 26 : 9));
+        this.crouch += (tuck - this.crouch) * toward(c.landing > 0.5 ? 26 : 9);
         this.look += ((racer.gaze ?? (c.steer ?? 0) * -0.42) - this.look) * Math.min(1, dt * 7);
-        this.squash += (c.landing - this.squash) * Math.min(1, dt * 20);
+        this.squash += (c.landing - this.squash) * toward(20);
         const s = this.squash * 0.13;
         this.hold.scale.set(1 + s * 0.6, 1 - s, 1 + s * 0.6);
         if (this.emote) {
@@ -176,7 +183,7 @@ export class RacerView {
     balance(dt, c, at, jolt) {
         const { sea, time } = this.view, falling = -c.vy, above = this.wash?.above ?? 1, calm = !c.flying && c.down <= 0;
         const soon = c.flying && !c.trick && falling > 1.5 ? Math.max(0, Math.min(1, (0.5 - Math.max(0, above) / falling) / 0.3)) : 0;
-        this.brace += (soon - this.brace) * Math.min(1, dt * 14);
+        this.brace += (soon - this.brace) * (1 - Math.exp(-dt * 14));
         if (dt > 0) this.rising -= clamp(jolt, 9) * 0.26;
         const goal = c.flying ? 0.035 + this.brace * 0.055 : 0;
         for (let left = dt; left > 0; left -= 0.012) {
@@ -188,7 +195,7 @@ export class RacerView {
         // He leans at a wave before it gets there.
         const x = at.x + Math.sin(at.yaw) * 2.4, z = at.z + Math.cos(at.yaw) * 2.4;
         const wave = calm ? clamp((sea.height(x, z, time) - sea.height(at.x, at.z, time)) / 2.4, 0.5) : 0;
-        this.into += (wave * 1.3 - this.into) * Math.min(1, dt * 7);
+        this.into += (wave * 1.3 - this.into) * (1 - Math.exp(-dt * 7));
     }
 
     /** Contact shading goes first with distance, then the shadow: each is another draw of everything. */
