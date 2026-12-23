@@ -251,7 +251,8 @@ export class RacerView {
             if (speed > 1.5) {
                 // Water pushed aside climbs the hull and rolls off as the arms of the wake, higher on the outside of a turn.
                 for (const s of [-1, 1]) {
-                    const outer = 1 + Math.max(0, -lean * s) * 2.2;
+                    // Never quite even, or the arms would be ruled across the sea.
+                    const t = time - dt * i / steps, outer = (1 + Math.max(0, -lean * s) * 2.2) * (1 + 0.45 * Math.sin(t * 23 + s) + 0.35 * Math.sin(t * 41 - s * 2));
                     put(0.35, s * 0.56, 0.34, 0.05 * power, { push: (0.55 + power * 0.75) * outer * wet * n, lift: 0.022 * power * outer * wet * n });
                     put(-0.75, s * 0.61, 0.30, (0.04 + power * 0.10) * outer, { push: 0.35 * power * outer * wet * n });
                 }
