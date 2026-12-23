@@ -22,6 +22,7 @@ const KINDS = {
     leaf: { coat: [0.35, 0.3], own: 0.16, lit: () => ["#6fae0c", 0.10, 0] },
     cloth: { lit: c => [c.clone().lerp(new THREE.Color("#ffffff"), 0.35), 0, 0.14] },
     gloss: { coat: [0.8, 0.12] },
+    metal: { coat: [0.6, 0.10] },
     // Light bounced off a bright sea keeps the shaded side of scenery from going black.
     stone: { own: 0.26 },
     sand: { own: 0.42 },
@@ -67,19 +68,20 @@ export function build(parts, maps) {
     const surface = maps.rough ? mix(vec3(1), texture(maps.rough).rgb, mapped) : vec3(1);
     m.roughnessNode = mix(skin.x.mul(surface.g), 1, caked);
     m.metalnessNode = skin.y.mul(surface.b);
-    // Polished metal needs something dark to reflect; an open sky has nothing.
-    const facingUp = normalView.y, polish = mix(float(0.42), 1.25, smoothstep(-0.35, 0.55, facingUp)).add(smoothstep(0.72, 0.92, facingUp).mul(0.55));
-    // Full sun burns bright yellow out to cream, so hold it back.
-    const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
-    m.colorNode = vec4(base.mul(mix(vec3(1), vec3(0.72, 0.62, 0.30), lemon)).mul(mix(float(1), polish, saturate(m.metalnessNode.mul(1.7)))), 1);
     // glTF pictures run downward, so green points the other way; without this every bump is a dent and every seam shows.
     if (maps.normal) m.normalNode = normalMap(mix(vec3(0.5, 0.5, 1), texture(maps.normal).rgb, mapped), vec2(paint.a.max(0.01)).mul(vec2(1, -1)));
+    const mirrored = reflect(positionViewDirection.negate(), m.normalNode ?? normalView).toVar();
+    // Polished metal needs something dark to reflect; an open sky has nothing. A dark warm shore, then sky, then the sun's own patch.
+    const above = mirrored.y, polish = mix(vec3(0.50, 0.32, 0.20), vec3(1.10), max(smoothstep(-0.16, 0.20, above), smoothstep(-0.35, -0.95, above).mul(0.7))).add(smoothstep(0.24, 0.42, above).mul(smoothstep(0.42, 0.70, above).oneMinus()).mul(0.55)).add(smoothstep(0.72, 0.90, above).mul(0.8)), burnish = mix(vec3(1), polish, saturate(m.metalnessNode.mul(2.0))).toVar();
+    // Full sun burns bright yellow out to cream, so hold it back.
+    const lemon = saturate(base.g.div(base.r.max(0.05)).sub(0.42).mul(3)).mul(saturate(base.b.div(base.r.max(0.05)).mul(1.6).oneMinus())).toVar();
+    m.colorNode = vec4(base.mul(mix(vec3(1), vec3(0.72, 0.62, 0.30), lemon)).mul(burnish), 1);
     if (maps.shade) m.aoNode = mix(float(1), texture(maps.shade).r, mapped);
     // Blue skylight turns yellow olive and orange mustard, so the warmer the paint, the less it takes on the sky's hue.
     const warm = saturate(max(more.z, base.r.sub(base.b).mul(1.3).sub(0.2))).mul(0.8);
     m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(mix(vec3(1.30, 1.02, 0.64), vec3(1.18, 1.16, 0.50), lemon)), warm);
     const lit = table.lit.element(at);
-    let glow = lit.rgb.mul(more.x).add(base.mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.05))));
+    let glow = lit.rgb.mul(more.x).add(base.mul(burnish).mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.05))));
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
         m.clearcoatNode = skin.z.mul(caked.oneMinus());
@@ -87,7 +89,7 @@ export function build(parts, maps) {
         m.clearcoatRoughnessNode = skin.w;
         m.specularIntensityNode = more.w;
         // Varnish wants a bright window to mirror, which a real sky has no room for.
-        const mirrored = reflect(positionViewDirection.negate(), m.normalNode ?? normalView), pane = smoothstep(0.84, 0.93, dot(mirrored, vec3(-0.30, 0.80, 0.52)));
+        const pane = smoothstep(0.84, 0.93, dot(mirrored, vec3(-0.30, 0.80, 0.52)));
         glow = glow.add(vec3(1, 0.98, 0.94).mul(pane.mul(smoothstep(0.35, 0.8, skin.z)).mul(table.shown.element(at).w).mul(caked.oneMinus()).mul(0.42)));
     }
     m.emissiveNode = glow;

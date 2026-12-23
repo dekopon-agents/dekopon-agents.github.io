@@ -3,6 +3,9 @@ import { attribute, positionLocal, sin, uniform, vec3 } from "three/tsl";
 import { Paints, merge } from "./materials.js";
 import { FAR } from "./stage.js";
 
+// Full sun eases bright orange to pink, so the golden one starts out yellower and keeps less of its own light.
+const GOLDEN = new THREE.Color(0.95, 1.30, 0.42);
+
 /** What bends in the wind, and how much. */
 const WINDY = [["palm", 1], ["grass", 0.6], ["cedar-tree", 0.5], ["tree-clump", 0.4], ["bush", 0.4], ["flower", 0.4], ["citrus", 0.4], ["bunting", 0.25]];
 
@@ -39,7 +42,9 @@ export class Props {
             node.updateMatrixWorld(true);
             node.traverse(o => {
                 if (!o.isMesh) return;
-                const { table, row } = paints.add(o.material, "", node.name.startsWith("coral") ? 0.75 : undefined);
+                const golden = node.name === "golden-dekopon" && o.material.name.startsWith("peel");
+                const { table, row } = paints.add(o.material, "", node.name.startsWith("coral") ? 0.75 : golden ? 0.08 : undefined);
+                if (golden) table.parts[row].color.copy(GOLDEN);
                 if (!tables.has(table)) tables.set(table, []);
                 tables.get(table).push({ geometry: o.geometry, matrix: o.matrixWorld, row });
             });

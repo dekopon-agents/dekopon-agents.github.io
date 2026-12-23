@@ -181,8 +181,8 @@ export class Game {
         const { view, race } = this, c = race.player.craft;
         race.finale?.rest();
         view.place3d(c);
-        const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
-        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
+        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.racers[0].jump(c);
