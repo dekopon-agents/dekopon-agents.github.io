@@ -234,9 +234,11 @@ export class RacerView {
      */
     press(dt, c, at, speed, sin, cos) {
         const { wake, sea, time } = this.view, level = sea.height(at.x, at.z, time), above = this.root.position.y - level;
-        const wash = this.wash = { level, above, deep: c.deep, sinking: 0 };
+        // Over a ramp or a rock just under the surface there is hardly any water to move.
+        const room = Math.min(1, this.view.world.room(at.x, at.z, time) * 2), wet = Math.min(1 - c.shallow, room);
+        const wash = this.wash = { level, above, wet, deep: c.deep, sinking: 0 };
         // On sand, a ramp or in the air he leaves the water alone, but low over it he presses on it just before he hits.
-        if (c.down > 0 || above > 0.35) return;
+        if (c.down > 0 || above > 0.35 || !room) return;
         const e = 0.6, height = (along, right) => sea.height(at.x + sin * along - cos * right, at.z + cos * along + sin * right, time);
         const climb = (height(e, 0) - height(-e, 0)) / (2 * e), bank = (height(0, e) - height(0, -e)) / (2 * e), lean = at.roll + at.lean;
         const power = Math.min(1, speed / 20), wet = 1 - c.shallow;
@@ -244,10 +246,10 @@ export class RacerView {
         if (c.flying) return;
         if (c.plunge > 0.05) wash.sinking = Math.max(0, (sea.height(at.x, at.z, time + 0.03) - level) / 0.03 + (c.vx * sin + c.vz * cos) * climb - c.vy);
         // A slow frame is drawn as the ticks it is made of, or the wake would come out in beads.
-        const ticks = dt * 60, steps = Math.max(1, Math.round(ticks)), n = ticks / steps;
+        const ticks = dt * 60, steps = Math.max(1, Math.round(ticks)), n = ticks / steps, airy = room * n;
         for (let i = 0; i < steps; i++) {
             const x = at.x - c.vx * dt * i / steps, z = at.z - c.vz * dt * i / steps;
-            const put = (along, right, radius, foam, more) => wake.stamp(x + sin * along - cos * right, z + cos * along + sin * right, radius, foam * n, more);
+            const put = (along, right, radius, foam, more) => wake.stamp(x + sin * along - cos * right, z + cos * along + sin * right, radius, foam * airy, more);
             if (speed > 1.5) {
                 // Water pushed aside climbs the hull and rolls off as the arms of the wake, higher on the outside of a turn.
                 for (const s of [-1, 1]) {
@@ -259,14 +261,14 @@ export class RacerView {
                 // Air and water from the jet come up in lumps a little way behind the nozzle.
                 // Until he gets going it all comes up in one place, so there is less of it.
                 const thrust = c.throttle * (c.boosting ? 1.4 : 0.65) * (0.35 + 0.65 * Math.min(1, speed / 9));
-                put(-1.15, 0, 0.40, 0.17 * power, { air: (0.14 + thrust * 0.30) * n });
+                put(-1.15, 0, 0.40, 0.17 * power, { air: (0.14 + thrust * 0.30) * airy });
                 for (let k = 0; k < 3; k++) put(-1.45 - Math.random() * 1.7, either() * 0.34, 0.22 + Math.random() * 0.22, thrust * 0.18,
-                    { push: (0.8 + either() * 2.0) * thrust * wet * n, air: 0.13 * thrust * n, lift: (0.045 + either() * 0.05) * thrust * wet * n });
+                    { push: (0.8 + either() * 2.0) * thrust * wet * n, air: 0.13 * thrust * airy, lift: (0.045 + either() * 0.05) * thrust * wet * n });
             } else put(0, 0, 1.0, 0.012, { push: Math.sin(time * 5.1) * 0.05 * wet * n });
             if (wash.sinking > 0.5) {
                 // The hole's rim stands up all round while he goes down.
                 const force = Math.min(1.4, wash.sinking / 7);
-                put(0, 0, 1.45 + c.deep * 0.5, 0.12 * force, { push: 1.25 * force * n, air: 0.16 * force * n, ring: 1 });
+                put(0, 0, 1.45 + c.deep * 0.5, 0.12 * force, { push: 1.25 * force * airy, air: 0.16 * force * airy, ring: 1 });
             }
         }
     }
