@@ -9,7 +9,7 @@ import { Sparks, Spray } from "./spray.js";
 import { Props, Scenery, Sight } from "./props.js";
 import { Drip } from "./emit.js";
 import { Crowd } from "./crowd.js";
-import { Land, garden, shoreline } from "./land.js";
+import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
 import { noise } from "../sim/terrain.js";
@@ -118,7 +118,7 @@ export class View {
         this.setSea(world.sea);
         this.setLook(course.sky, course.water, tall(course));
         this.land = new Land({ terrain, maps: this.maps, time: this.nodes.time, look: course.ground ?? {}, step: this.quality.land });
-        const { placed, put } = garden(world, { density: this.quality.density, props });
+        const { placed, put } = dress(world, { density: this.quality.density });
         this.crowds(world, put, fans);
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
         const start = world.route.at(0);
@@ -278,8 +278,8 @@ export class View {
                     const b = shore(d + span, back);
                     if (a && b && (lift || random() >= sparse)) {
                         const reach = Math.hypot(b.x - a.x, b.z - a.z), ya = terrain.height(a.x, a.z), yb = terrain.height(b.x, b.z);
-                        put(name, a.x, a.z, { yaw: Math.atan2(a.z - b.z, b.x - a.x), size: [reach / span, 1, 1], sink: 0, y: ya + lift, turn: Math.atan2(yb - ya, reach) });
-                        if (post) put(post, a.x, a.z, { yaw: 0, sink: 0 });
+                        put(name, a.x, a.z, { yaw: Math.atan2(a.z - b.z, b.x - a.x), size: [reach / span, 1, 1], y: ya + lift, roll: Math.atan2(yb - ya, reach) });
+                        if (post) put(post, a.x, a.z, {});
                     }
                     a = b;
                 }
@@ -300,8 +300,8 @@ export class View {
                 const b = 5.2 + random() * 2.5;
                 put(random() < 0.7 ? "umbrella-coral" : "umbrella-teal", p.x + inX * b, p.z + inZ * b, { size: 1.15, yaw: random() * 6 });
                 const by = random();
-                if (by < 0.8) put(by < 0.5 ? "beach-chair" : "towel", p.x + inX * (b + 0.4) + dx / long * 1.3, p.z + inZ * (b + 0.4) + dz / long * 1.3, { yaw: yaw + 0.3, sink: 0 });
-                put("palm-" + (random() < 0.5 ? 1 : 2), p.x + inX * (b + 3.5) + dx / long * 3.5, p.z + inZ * (b + 3.5) + dz / long * 3.5, { size: 1.1 + random() * 0.4 });
+                if (by < 0.8) put(by < 0.5 ? "beach-chair" : "towel", p.x + inX * (b + 0.4) + dx / long * 1.3, p.z + inZ * (b + 0.4) + dz / long * 1.3, { yaw: yaw + 0.3 });
+                put("palm-" + (random() < 0.5 ? 1 : 2), p.x + inX * (b + 3.5) + dx / long * 3.5, p.z + inZ * (b + 3.5) + dz / long * 3.5, { yaw: random() * 6, size: 1.1 + random() * 0.4 });
             }
         }
         this.fanSpots = people;

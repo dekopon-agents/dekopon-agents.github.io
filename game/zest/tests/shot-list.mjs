@@ -31,6 +31,8 @@ export const SHOTS = {
     ...Object.fromEntries([0, 1, 1.8, 2.6].map(t => ["start-" + t, { width: 1280, height: 720, setup: ride("sunny-side-up", t + 0.02) }])),
     // The four course postcards.
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["course-" + id, { width: 1280, height: 640, setup: new Function("game", "return window.poses.vista(game, '" + id + "', window.tweak)") }])),
+    // Shore cliffs up close, and the trees on top of them.
+    ...Object.fromEntries([["shore-cedar-cove", [-96, 2.2, -75], [-110, 3.5, -82]], ["trees-cedar-cove", [18, 4, 45], [2, 7, 29]], ["shore-sunny-side-up", [133, 2.2, -105], [147, 4, -112]], ["trees-sunny-side-up", [71, 5, -198], [78, 8, -224]]].map(([name, eye, at]) => [name, { width: 1280, height: 720, setup: new Function("game", "return window.poses.vista(game, '" + name.slice(6) + "', { ...window.tweak, eye: " + JSON.stringify(eye) + ", at: " + JSON.stringify(at) + ", props: [], friends: [], roller: null })") }])),
     // What the menus show: a picture of each course and one of each preset outfit.
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["thumb-" + id, { width: 1280, height: 720, into: "art/course-" + id + ".webp", size: [640, 360], setup: new Function("game", "return window.poses.vista(game, '" + id + "')") }])),
     ...Object.fromEntries(PRESETS.map(({ id, outfit }) => ["preset-" + id, { width: 768, height: 768, into: "cards/preset-" + id + ".webp", size: [256, 256], cut: true, setup: new Function("game", "return window.poses.studio(game, { backdrop: '#000000', yaw: 8, from: [0, 0.95, 5.3], at: [0, 0.80, 0], outfit: " + JSON.stringify({ ...BASE, ...outfit }) + " })") }])),

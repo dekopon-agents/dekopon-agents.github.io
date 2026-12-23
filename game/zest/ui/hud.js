@@ -1,6 +1,6 @@
 import { ORDINAL, clock, h, points, svg, tenths } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
-import { OFF, bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
+import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 
 const PLACE_WORD = ["", "First", "Second", "Third", "Fourth"];
 const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a" };
@@ -42,7 +42,6 @@ export class Hud {
         this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time, this.chain), h("div.hud-right", this.score, this.holding),
             this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, h("div.hud-guide", this.lost, this.sand, this.pops), this.touch(), this.say);
         this.last = {};
-        this.near = {};
     }
 
     touch() {
@@ -165,9 +164,7 @@ export class Hud {
     /** The way back to the course, and what the sand is about to do. */
     guide(race, p, c, heading) {
         const playing = !race.done && p.finish === null;
-        // The race knows where on the line he last was, so the whole of it is only searched once he has strayed from there.
-        const { route } = race.world, strayed = playing && route.nearest(c.x, c.z, p.s, this.near).distance > OFF;
-        const back = strayed ? wayBack(route, c.x, c.z) : null;
+        const back = playing ? wayBack(race.world.route, c.x, c.z, p.s) : null;
         if (this.last.lost !== Boolean(back)) { this.last.lost = Boolean(back); this.lost.classList.toggle("on", Boolean(back)); }
         if (back) {
             this.text("way", this.way, "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);

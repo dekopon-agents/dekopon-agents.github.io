@@ -45,9 +45,9 @@ export function onMap(x, z, { minX, minZ, maxX, maxZ }, pad = 0) {
     return { ...edge, away: true, turn: Math.atan2(z - edge.z, x - edge.x) * 180 / Math.PI };
 }
 
-/** Distance and direction to the nearest of the racing line, or null while he is on the course. */
-export function wayBack(route, x, z) {
-    const near = route.nearest(x, z);
+/** Distance and direction back to where he left the racing line at s, or null while he is on the course. */
+export function wayBack(route, x, z, s) {
+    const near = route.nearest(x, z, s);
     if (near.distance <= OFF) return null;
     const to = route.at(near.s);
     return { x: to.x, z: to.z, distance: near.distance, point: cardinal(bearing(to.x - x, to.z - z)) };
