@@ -16,7 +16,7 @@ const FLOP = 0.6, DIVE = -0.5;
 
 /** Open water that is one long slope: climb metres up for each metre along +z, with so much water under it. */
 const sloped = (climb = 0, room = 9) => ({
-    sea: { waves: {}, rollerAt: () => null }, terrain: { depth: () => 9 },
+    sea: { waves: {}, rollerAt: () => null }, depth: () => 9, packed: () => 0,
     surface: (x, z) => climb * z, room: () => room
 });
 
