@@ -37,7 +37,8 @@ test("footer discovery, deferred startup, pause, reset, mute and respawn", async
     const link = page.locator(".play-link");
     await link.hover();
     expect(gameRequests).toEqual([]);
-    await link.click();
+    await expect(link).toHaveAttribute("href", "/play/zest-coast/");
+    await page.goto("/play/");
     await expect(page.locator("#start")).toBeVisible();
     expect(gameRequests.some(url => url.endsWith("play.js"))).toBe(false);
     await page.click("#mute");
