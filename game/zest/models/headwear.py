@@ -1980,7 +1980,8 @@ def lab_goggles():
     turn = np.stack([np.array([1.0, 0, 0]), up, out]).astype(np.float32)
     middle = (hit[0] + out * 0.050).astype(np.float32)
     local = lambda p: (p - middle) @ turn.T
-    front = lambda q: -1.05 * q[..., 0] ** 2
+    # Bowed both ways: on a flat pane the varnish's hard highlight breaks up.
+    front = lambda q: -1.05 * q[..., 0] ** 2 - 2.0 * q[..., 1] ** 2
     shape = lambda q: pane(q[..., 0], q[..., 1])
     frame = material("rubber:primary", "#35c3a4", mottled(0.88, 9), rough=0.42, coat=0.25)
     black = material("rubber:strap", "#2a3036", mottled(0.85, 9), rough=0.6)
@@ -1996,7 +1997,10 @@ def lab_goggles():
         lug = both(lambda _: np.abs(q[..., 1]) - 0.026, lambda _: np.abs(np.abs(q[..., 0]) - 0.226) - 0.020, lambda _: np.abs(depth - 0.014) - 0.010, k=0.006)(q)
         return np.maximum(smin(smin(lip, wall, 0.008), lug, 0.010), 0.002 - HEAD(p))
     pieces = [(sculpt("frame", skirt, box, 0.0036, frame), 2600, ["head"])]
-    pieces.append((sculpt("glass", lambda p: np.maximum(shape(local(p)) - 0.003, np.abs(front(local(p)) - local(p)[..., 2]) - 0.003), box, 0.0036, clear_), 420, ["head"]))
+    window = sculpt("glass", lambda p: np.maximum(shape(local(p)) - 0.003, np.abs(front(local(p)) - local(p)[..., 2]) - 0.003), box, 0.0036, clear_)
+    thin = reduce(window, 420)
+    modify(thin, "WEIGHTED_NORMAL", weight=100)
+    pieces.append((window, (thin,), ["head"]))
     vents = []
     for x in (-0.085, 0.0, 0.085):
         y = float(np.interp(abs(x), (0, 0.09), (0.044, 0.050))) + 0.020
