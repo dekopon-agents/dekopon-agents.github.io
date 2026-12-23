@@ -21,7 +21,7 @@ const TELL = 10;
 const DUCK = 4;
 /** Milliseconds without a frame that are this machine's own fault. */
 const HITCH = 200;
-const ADDRESS = "wss://zest-coast.xavierlange.com/play", SEAT = "zest.room", RELOADED = "zest.rules";
+const ADDRESS = "wss://zest-coast.xavierlange.com/play", SEAT = "zest.room", TALLY = "zest.tally", RELOADED = "zest.rules";
 
 /** Somewhere else to look for the server, for a page that runs on this machine. */
 export function address({ hostname, search }) {
@@ -52,6 +52,7 @@ export class Friends {
         this.crew = new Crew(this);
         this.world = null;
         this.riding = false;
+        this.tally = kept(TALLY);
         this.settled = null;
         this.movedAt = this.hopAt = this.boostAt = this.sent = -Infinity;
         this.seen = () => this.room.wake(!document.hidden);
@@ -73,7 +74,9 @@ export class Friends {
         });
     }
 
-    on_in({ code, token, away, progress }) {
+    on_in({ code, seat, token, away, progress }) {
+        // Gone so long that he comes back as somebody else.
+        if (this.riding && this.race.player.seat !== seat) this.riding = false;
         kept(SEAT, { code, token });
         history.replaceState(null, "", "#" + code);
         this.back = progress && { ...progress, away };
@@ -180,7 +183,7 @@ export class Friends {
         if (this.back && race.mode === "tour" && this.back.world === state.world) this.restore(this.back, mine);
         this.back = null;
         // Home while the line was down.
-        if (this.retell && mine?.finish === null && race.mode === "tour" && race.player.finish !== null) room.say("finish", { tick: this.finishTick });
+        if (this.retell && mine?.finish === null && race.mode === "tour" && race.player.finish !== null) room.say("finish", { tick: this.finished });
         this.retell = false;
         this.crew.draw();
         const { load } = state;
@@ -219,6 +222,7 @@ export class Friends {
             if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent"]) if (was[key] !== undefined) racer[key] = was[key];
         }
         this.world = state.world;
+        this.key = racing ? room.code + "#" + on.race : null;
         this.movedAt = race.tick;
         this.sent = this.gate = -Infinity;
         this.riding = true;
@@ -248,10 +252,12 @@ export class Friends {
     pay({ race: on }) {
         const mine = on?.over && on.riders.find(r => r.seat === this.room.seat);
         if (!mine) return;
-        const { data } = this.save, key = this.room.code + "#" + on.race, was = this.riding && this.race.mode === "tour" ? this.race : null;
+        const key = this.room.code + "#" + on.race, { score, bonus } = this.tally?.key === key ? this.tally : { score: 0, bonus: false };
+        // Another tab may have been paid a moment ago.
+        if (this.save.kept) this.save.read();
+        const { data } = this.save;
         if (data.paid.includes(key)) return;
-        const score = Math.min(1e6, was?.player.score ?? 0);
-        this.earned = { race: on.race, points: reward(data, { place: mine.place, score, bonus: Boolean(was?.player.bonus), finished: mine.finish !== null }) };
+        this.earned = { race: on.race, points: reward(data, { place: mine.place, score, bonus, finished: mine.finish !== null }) };
         data.paid = [...data.paid.slice(-19), key];
         this.save.commit();
         this.app.audio.cue("cheer");
@@ -266,7 +272,8 @@ export class Friends {
         this.then = now;
         const due = room.tick, whole = Math.floor(due);
         let behind = whole - race.tick;
-        if (behind > AWAY || behind < -30) {
+        // Set back in the middle of a race, he waits for the clock: nothing may happen twice.
+        if (behind > AWAY || behind < (this.racing ? -AWAY : -30)) {
             race.at(whole);
             if (behind > AWAY && race.mode === "tour" && race.player.finish === null && race.time > 0) race.resume({ lap: race.player.lap, gate: race.player.gate });
             behind = 0;
@@ -295,8 +302,18 @@ export class Friends {
         if (this.racing && p.finish === null && race.time > 0 && (tick - (this.kept ?? 0) >= TICKS || p.gate !== this.gate)) this.keep();
     }
 
+    /** The tick he came home on. */
+    get finished() { return this.race.start + Math.round(this.race.player.finish / STEP); }
+
+    /** What he has to be paid for, kept through a refresh. */
+    count() {
+        const { score, bonus } = this.race.player;
+        kept(TALLY, this.tally = { key: this.key, score: Math.min(1e6, score), bonus: Boolean(bonus) });
+    }
+
     keep() {
         const { player: p, tick } = this.race;
+        this.count();
         this.kept = tick;
         this.gate = p.gate;
         this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100), level: p.craft.level }) });
@@ -309,8 +326,8 @@ export class Friends {
         if (e.type === "recover") this.movedAt = race.tick;
         if (e.type === "duck") room.say("duck", { to: e.to });
         if (e.type === "finish") {
-            this.finishTick = race.tick;
-            room.say("finish", { tick: race.tick });
+            this.count();
+            room.say("finish", { tick: this.finished });
         }
         if (e.type === "end") this.app.later(() => { this.home = true; this.crew.draw(); }, 2400);
     }
