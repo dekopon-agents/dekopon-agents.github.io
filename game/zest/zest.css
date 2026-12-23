@@ -376,6 +376,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .results { justify-self: end; align-self: center; margin: 0 .8rem 0 0; max-height: calc(100dvh - 1rem); width: min(24rem, 52vw); }
 }
 @media (max-height: 520px) {
+  .veil:not(.on) ~ .news { padding-top: 5rem; }
   .ui > .crew { font-size: .92em; width: min(17rem, 40vw); }
   /* Off the pad, so that he can ride while he waits. */
   .touching .crew:not(.folded) { max-height: calc(100dvh - 9rem); }
@@ -384,6 +385,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .crew-list li { padding-inline: .4rem; gap: .35rem; }
 }
 @media (orientation: portrait) {
+  /* Beside the map. */
+  .veil:not(.on) ~ .news { place-items: start end; padding-right: .8rem; }
+  .veil:not(.on) ~ .news .news-card { max-width: 68vw; }
   .ui > .crew { width: min(16rem, 62vw); max-height: 46dvh; }
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   .touching .hud-gauge { right: auto; left: 1.2rem; translate: none; bottom: 8.8rem; width: 7.6rem; }
