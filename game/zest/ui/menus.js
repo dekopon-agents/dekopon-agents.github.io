@@ -129,7 +129,7 @@ export function settings(app, { from }) {
     let sure = false;
     return h("section.panel.settings", { "aria-label": "Settings" }, back(app, () => app.go(from)), h("h2", "Settings"),
         slider("Sound", "sound"), slider("Music", "music"), h("label.row", h("span", "Mute"), mute),
-        choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
+        choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; delete s.slow; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
         choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),
         h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
         h("details", h("summary", "Your save"),

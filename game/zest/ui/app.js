@@ -89,7 +89,9 @@ export class App {
         const { settings } = this.save.data, { level } = this.game.stage;
         if (settings.quality !== "auto" || this.eased || level === "low") return;
         this.eased = true;
-        settings.tier = level === "high" ? "medium" : "low";
+        // One slow evening may be another program's doing. Two in a row is the machine.
+        if (settings.slow) settings.tier = level === "high" ? "medium" : "low";
+        settings.slow = !settings.slow;
         this.save.commit();
     }
 
@@ -155,6 +157,12 @@ export class App {
             seen.buoys = true;
             this.save.commit();
         } else if (mode === "free") this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
+    }
+
+    /** The browser took the graphics away. Only a fresh page gets them back. */
+    lost() {
+        this.pause();
+        this.toasts.replaceChildren(h("p", "The graphics stopped. ", h("button", { type: "button", onclick: () => location.reload() }, "Reload")));
     }
 
     pause() {
