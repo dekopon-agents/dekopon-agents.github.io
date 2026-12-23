@@ -99,8 +99,10 @@ export class Sky {
 
     /** A ring of painted cutouts far behind everything, with drifts of long flat ones above. */
     placeClouds(sheet, tint, drifts) {
+        for (const old of this.clouds.children) { old.geometry.dispose(); old.material.dispose(); }
         this.clouds.clear();
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+        material.forceSinglePass = true;
         const cell = attribute("cell", "vec2");
         const sample = texture(sheet, uv().mul(0.5).add(cell));
         const ray = normalize(positionWorld.sub(cameraPosition));
@@ -156,13 +158,15 @@ export class Sky {
         const lamp = uniform(this.sunward);
         const soft = pow(saturate(dot(ray, lamp)), 60).mul(9);
         material.colorNode = mix(vec3(ground.r, ground.g, ground.b).mul(0.75), this.color(ray), smoothstep(-0.12, 0.06, ray.y)).add(vec3(1, 0.93, 0.8).mul(soft));
-        room.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), material));
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), material);
+        room.add(ball);
         const generator = new THREE.PMREMGenerator(renderer);
         this.target = generator.fromScene(room, 0.02, 0.1, 100, { renderTarget: this.target ?? null });
         this.scene.environment = this.target.texture;
         warmLight.value = this.target.texture;
         this.scene.environmentIntensity = look.ambient;
         generator.dispose();
+        ball.geometry.dispose();
         material.dispose();
     }
 

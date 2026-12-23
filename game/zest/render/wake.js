@@ -39,6 +39,7 @@ export class Wake {
         geometry.setAttribute("place", this.place);
         geometry.setAttribute("power", this.power);
         const ink = new THREE.MeshBasicNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
+        ink.forceSinglePass = true;
         const place = attribute("place", "vec4"), power = attribute("power", "vec2");
         ink.positionNode = vec3(positionGeometry.x.mul(place.z).add(place.x), 0, positionGeometry.z.mul(place.w).add(place.y));
         const soft = smoothstep(1, 0.15, uv().sub(0.5).length().mul(2));
