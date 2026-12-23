@@ -65,7 +65,7 @@ export const SHOTS = {
     "hud-free-sand": { width: 1440, height: 810, app: true, setup: put("free", 4.5, ashore) },
     results: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 130 && !game.race.done; t += 1 / 60) game.update(1 / 60); for (let t = 0; t < 5; t += 1 / 60) { game.update(1 / 60); if (!(Math.round(t * 60) % 60)) await new Promise(r => setTimeout(r, 30)); } } },
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["party-" + id, { width: 1160, height: 870, setup: ride(id, 1, "await game.view.painted('dusk'); game.party({ place: 1 }); for (let i = 0; i < 80; i++) game.update(1 / 60);") }])),
-    "finale-cedar-cove-before": surprise("cedar-cove", "race.time > 2 && player.s > 60", "player.s > 88"),
+    "finale-cedar-cove-before": surprise("cedar-cove", "race.time > 2 && player.s > 60", "player.s > 70 && Math.abs(Math.sin(Math.atan2(site.spot.x - c.x, site.spot.z - c.z) - c.yaw)) < 0.2", 0.45),
     "finale-cedar-cove-open": surprise("cedar-cove", "player.lap === 1 && u() > -58", "u() > -33"),
     "finale-cedar-cove-leap": surprise("cedar-cove", "player.lap === 1 && u() > -34", "player.leap && u() > -6"),
     "finale-cedar-cove-paid": surprise("cedar-cove", "player.lap === 1 && u() > -34", "player.bonus", 0.25),
