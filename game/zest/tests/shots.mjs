@@ -1,4 +1,4 @@
-// Render the game at a concept image's framing: node game/zest/tests/shots.mjs <shot,shot> <output folder> [webgl] [low|medium]
+// Render the game at a concept image's framing: node game/zest/tests/shots.mjs <shot,shot> <output folder> [webgl] [low|medium] [dark]
 // Shots that say `into` are the pictures the menus show: they are also written to assets/.
 // Needs a real GPU, so CI never runs it. TWEAK='{"fov":30}' overrides numbers in a pose.
 import { chromium } from "@playwright/test";
@@ -57,9 +57,10 @@ for (const name of names.split(",")) {
     const failed = await page.evaluate(() => window.failed);
     if (failed) { console.log(name, "failed to start:", failed); await page.close(); continue; }
     try {
-        const info = await page.evaluate(async source => {
+        const info = await page.evaluate(async ([source, dark]) => {
             const { game } = window;
             game.manual = true;
+            game.dark = dark;
             await new Function("game", "return (" + source + ")(game)")(game);
             game.render();
             const { renderer } = game.stage, { render } = renderer.info;
@@ -67,7 +68,7 @@ for (const name of names.split(",")) {
             for (const move of document.getAnimations()) try { move.finish(); } catch { /* endless ones stay */ }
             game.render();
             return { gpu: renderer.backend.isWebGPUBackend ? "webgpu" : "webgl2", calls: render.drawCalls ?? render.calls, triangles: render.triangles };
-        }, shot.setup.toString());
+        }, [shot.setup.toString(), flags.includes("dark")]);
         await page.screenshot({ path: path.join(out, name + ".png"), omitBackground: Boolean(shot.clear) });
         if (shot.into) await keep(page, shot);
         console.log(name, JSON.stringify(info));
