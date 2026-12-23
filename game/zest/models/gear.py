@@ -1522,7 +1522,8 @@ def red_shovel():
         x, y, z = p[..., 0], -p[..., 1], p[..., 2] - 0.290
         half = np.interp(z, (-0.09, 0.10), (0.083, 0.057)) - inset
         deep = np.interp(z, (-0.09, -0.02, 0.10), (0.046, 0.040, 0.010))
-        back = 0.012 + 0.10 * np.clip(z, -0.1, 0.1) ** 2 - inset
+        # Dished: across a flat pan the varnish's hard highlight breaks up on every rounding step of the normal map.
+        back = 0.015 - 1.3 * np.clip(x, -0.09, 0.09) ** 2 - 0.55 * np.clip(z, -0.1, 0.1) ** 2 - inset
         a = np.stack([np.abs(x) - half + 0.020, np.abs(z) - 0.095 + inset + 0.020], -1)
         side = length(np.maximum(a, 0)) + np.minimum(a.max(-1), 0) - 0.020
         return np.maximum(np.maximum(side, y - back), -deep - y - (0.05 if inset else 0.0)), side
@@ -1530,11 +1531,11 @@ def red_shovel():
     inner = lambda p: np.maximum(scoop(p, 0.0085)[0], -10)
     bowl = lambda p: -smin(-outer(p), inner(p), 0.006)
     whole = lambda p: smin(smin(bowl(p), smin(stick(p), ridge(p), 0.006), 0.016), ring(p), 0.012)
-    red = paint("gloss:shovel", "#e23b2a", "#ff5a42", scale=9, rough=0.32, coat=0.45, grain=lambda n: (n("ShaderNodeTexNoise", {"Vector": coords(n), "Scale": 60.0, "Detail": 2.0}).outputs[0], 0.0008))
+    red = paint("gloss:shovel", "#e23b2a", "#ff5a42", scale=9, rough=0.32, coat=0.45)
     obj = sculpt("shovel", whole, ((-0.095, -0.03, -0.02), (0.095, 0.06, 0.40)), 0.0022, red)
     held([obj], 42, 22)
     high, low = fuse("shovel", [obj], 2600)
-    # Normals averaged over the rim tilt the flat pan, and the varnish shows what the bake can't undo as streaks.
+    # Normals averaged over the rim tilt the pan, and the varnish shows what the bake can't undo as streaks.
     modify(low, "WEIGHTED_NORMAL", weight=100)
     return [Piece(high, low, ("handR",))]
 
