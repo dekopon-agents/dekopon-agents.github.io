@@ -42,7 +42,7 @@ elif what.startswith("wear:"):
     # Catch what each garment would publish, without publishing it.
     worn = []
     deke.dress = lambda name, pieces, *_, **__: worn.extend(pieces)
-    targets = deke.TARGETS | importlib.import_module("wardrobe").TARGETS | importlib.import_module("headwear").TARGETS | importlib.import_module("gear").TARGETS
+    targets = deke.TARGETS | importlib.import_module("wardrobe").TARGETS | importlib.import_module("outfits").TARGETS | importlib.import_module("headwear").TARGETS | importlib.import_module("gear").TARGETS
     for name in what[5:].split(","):
         targets[name]()
     for _, budget, _ in worn:

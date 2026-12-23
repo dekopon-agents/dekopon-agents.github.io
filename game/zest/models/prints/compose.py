@@ -1,19 +1,23 @@
 """Compose the repeating beach prints from painted cutouts.
 
-uv run --no-project --with numpy --with pillow python game/zest/models/prints/compose.py <folder of painted art>
+uv run --no-project --with numpy --with pillow python game/zest/models/prints/compose.py <folders of painted art>
 """
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent
-ART = Path(sys.argv[1])
+ART = [Path(folder) for folder in sys.argv[1:]]
 
 
 def element(name, size, turn, tint=None, strength=1.0):
-    image = Image.open(ART / f"{name}.png").convert("RGBA")
+    if name == "disc":
+        image = Image.new("RGBA", (1024, 1024))
+        ImageDraw.Draw(image).ellipse((0, 0, 1023, 1023), fill=(*tint, 255))
+        return image.resize((size, size), Image.LANCZOS)
+    image = Image.open(next(folder / f"{name}.png" for folder in ART if (folder / f"{name}.png").exists())).convert("RGBA")
     if tint:
         data = np.asarray(image).astype(float)
         light = data[..., :3].mean(-1, keepdims=True) / 255
@@ -55,3 +59,12 @@ tile("floral-shirt", 768, NIGHT, [
     ("leaf-sprig", 0.42, 0.93, 0.24, 150), ("leaf-sprig", 0.86, 0.50, 0.22, -20),
     ("hibiscus-coral", 0.24, 0.30, 0.37, 10), ("hibiscus-cream", 0.74, 0.76, 0.37, -30), ("plumeria-yellow", 0.55, 0.36, 0.20, 20), ("plumeria-yellow", 0.44, 0.80, 0.18, 50),
     ("plumeria-pink", 0.80, 0.24, 0.23, -12), ("plumeria-pink", 0.14, 0.76, 0.24, 35), ("plumeria-yellow", 0.985, 0.55, 0.17, 0)])
+PINK, ROSE = (255, 58, 138), (255, 120, 174)
+tile("fruit-bikini", 768, PINK, [
+    ("disc", 0.44, 0.12, 0.07, 0, ROSE), ("disc", 0.96, 0.44, 0.07, 0, ROSE), ("disc", 0.30, 0.47, 0.06, 0, ROSE), ("disc", 0.62, 0.62, 0.06, 0, ROSE), ("disc", 0.96, 0.94, 0.06, 0, ROSE), ("disc", 0.20, 0.93, 0.06, 0, ROSE),
+    ("watermelon", 0.20, 0.24, 0.40, 18), ("pineapple", 0.70, 0.27, 0.46, -14), ("lemon", 0.12, 0.70, 0.36, 10), ("kiwi", 0.84, 0.68, 0.32, 0), ("cherries", 0.45, 0.52, 0.34, -8), ("watermelon", 0.52, 0.85, 0.34, -150)])
+
+NAVY, SUN, GLOW = (14, 34, 88), (255, 206, 40), (255, 140, 60)
+tile("wave-shorts", 768, NAVY, [
+    ("disc", 0.68, 0.45, 0.36, 0, GLOW), ("disc", 0.68, 0.45, 0.29, 0, SUN), ("disc", 0.17, 0.45, 0.36, 0, GLOW), ("disc", 0.17, 0.45, 0.29, 0, SUN),
+    ("wave", 0.0, 0.15, 0.56, 0), ("wave", 0.5, 0.15, 0.56, 0)])
