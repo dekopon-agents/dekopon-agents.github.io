@@ -47,8 +47,8 @@ export class Hud {
         this.sand = h("div.hud-sand");
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
-        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time, this.chain), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.pops), this.touch(), this.say);
+        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
