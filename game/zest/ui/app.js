@@ -124,6 +124,8 @@ export class App {
     /** Hide the seams while the scene is rebuilt. A download that fails ends in a Retry, and so does one that stops. */
     async behind(work, again) {
         this.veil.classList.add("on");
+        // A second press on the same button would do it all twice.
+        this.panel.inert = true;
         await new Promise(done => setTimeout(done, document.body.classList.contains("calm") ? 0 : 180));
         let timer;
         const reload = h("p", "Still loading… ", h("button", { type: "button", onclick: () => location.reload() }, "Retry"));
@@ -139,6 +141,7 @@ export class App {
             return true;
         } catch (error) {
             console.warn(error);
+            this.panel.inert = false;
             this.hud.end();
             this.audio.ride(null, 0);
             this.show("failed", menus.failed(this, again));
@@ -146,6 +149,7 @@ export class App {
         } finally {
             clearTimeout(timer);
             reload.remove();
+            this.panel.inert = false;
             this.game.stage.loaded = null;
             this.veil.classList.remove("on");
         }
@@ -223,7 +227,11 @@ export class App {
         const { data } = this.save;
         this.code = code;
         let net;
-        if (!await this.behind(async () => { net = this.net = await import("../net/friends.js"); }, () => this.meet({ code }))) return;
+        if (!await this.behind(async () => { net = this.net = await import("../net/friends.js"); }, () => {
+            // Only a fresh page can try a module again, and by now there may be a new version of it.
+            try { sessionStorage.setItem("zest.retry", "1"); } catch { /* they press Play again */ }
+            location.reload();
+        })) return;
         if (!named && !data.name) return this.show("friends", net.naming(this, { code, go: name => {
             data.name = cleanName(name) || "Deke";
             this.keepSave();
@@ -256,8 +264,10 @@ export class App {
 
     /** Ask the browser not to clear the save away. */
     keepSave() {
-        if (!this.save.commit()) this.toast(menus.unsaved(this.save));
+        const kept = this.save.commit();
+        if (!kept) this.toast(menus.unsaved(this.save));
         void navigator.storage?.persist?.().catch(() => {});
+        return kept;
     }
 
     /** Do something in a while, if the same friends are still here. */
@@ -277,6 +287,8 @@ export class App {
         this.hud.root.classList.remove("away");
         // Friends don't stop for one of them.
         if (this.friends) return this.show("pause", menus.room(this));
+        // Over the line already: what he won is his.
+        if (this.over && !this.settled) return this.finish();
         this.audio.pause(true);
         this.audio.ride(null, 0);
         this.show("pause", menus.pause(this));
@@ -346,10 +358,10 @@ export class App {
     finish() {
         this.settled = true;
         const { race } = this.game, { data } = this.save;
-        const results = race.results();
+        const results = race.results(), before = data.attack[results.course] ?? Infinity;
         const news = settle(data, results, [...this.feats]);
         // Ghosts from older rules are gone, so any finish replaces a missing one.
-        if (results.mode === "attack" && results.time && !(Ghost.read(data.ghosts[results.course])?.length < results.time)) data.ghosts[results.course] = this.recorder.write();
+        if (results.mode === "attack" && results.time && (results.time < before || !Ghost.read(data.ghosts[results.course]))) data.ghosts[results.course] = this.recorder.write();
         if (!this.save.commit()) this.toast(menus.unsaved(this.save));
         this.hud.end();
         this.audio.play("party");

@@ -317,7 +317,10 @@ export class Hud {
         if (e.type === "zone") this.hint("No-wake zone. Policy is policy.");
         if (e.type === "duck") this.pop("Quack!", e.name + " looked", "good");
         if (e.type === "shield") this.pop("Leaf shield", "Saved you", "good");
-        if (e.type === "pickup" && e.kind === "golden-dekopon") this.pop("Golden Dekopon!", "+100 Peel Points", "gold");
+        if (e.type === "pickup" && e.kind === "golden-dekopon") {
+            const { course } = race.world, pays = race.mode !== "free" && !race.friends, had = app.save.data.golden[course.id]?.includes(race.player.golden.at(-1));
+            this.pop("Golden Dekopon!", !pays ? null : had ? "You have this one" : "+100 Peel Points", "gold");
+        }
         if (e.type === "pickup" && e.kind === "bucket-spade") this.pop("Bucket & spade", "Keeps your engine through a spill", "good");
         if (e.type === "pickup" && e.kind === "leaf-shield") this.pop("Leaf shield", "Takes one knock", "good");
         if (e.type === "pass" || e.type === "lap" || e.type === "finish") this.say.textContent = e.type === "lap" ? "Lap " + e.lap : PLACE[race.player.place];

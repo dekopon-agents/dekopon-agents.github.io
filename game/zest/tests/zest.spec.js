@@ -84,8 +84,12 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
         Object.assign(player, { s: route.length - 12, travelled: race.laps * route.length - 12, lap: race.laps - 1, gate: 3, lapTimes: [40] });
     });
     await page.keyboard.down("KeyW");
-    await step(page, 6);
+    await step(page, 2);
     await page.keyboard.up("KeyW");
+    // Leaving the moment he is home costs him nothing.
+    await page.keyboard.press("Escape");
+    await step(page, 0.05);
+    expect(await screen(page)).toBe("results");
     await expect(page.getByRole("button", { name: "Next course" })).toBeFocused();
     await page.unroute("**/play/zest-coast/");
     await open(page);
@@ -106,7 +110,7 @@ test("the wardrobe dresses him and remembers, with storage blocked too", async (
     await expect.poll(() => page.evaluate(() => window.game.app.closet.draft.eyewear)).toBe("sunglasses");
     await page.getByRole("button", { name: "Wear it" }).click();
     await expect.poll(() => screen(page)).toBe("title");
-    expect(await page.evaluate(() => window.game.app.save.data.outfit.eyewear)).toBe("sunglasses");
+    expect(await page.evaluate(() => [window.game.app.save.data.outfit.eyewear, window.game.outfit.eyewear])).toEqual(["sunglasses", "sunglasses"]);
 });
 
 test.describe("on a phone that prefers less motion", () => {
@@ -175,9 +179,10 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     await page.click("#start");
     await ready(page);
     await page.getByLabel("Your name").fill("Pip");
-    await page.getByRole("button", { name: "Join" }).click();
+    await page.getByRole("button", { name: "Join" }).dblclick();
     await expect(page.locator(".crew-list li")).toHaveText([/^<img src=x>/, /^Pip/], { timeout: 100000 });
     expect(room.said[0]).toMatchObject({ t: "hello", name: "Pip", room: "K7M2QX", token: null });
+    expect(room.sockets.length).toBe(1);
     await expect.poll(() => room.said.some(m => m.t === "loaded")).toBe(true);
     await step(page, 0.1);
     await expect(page.locator(".name-tag img, .crew img")).toHaveCount(0);

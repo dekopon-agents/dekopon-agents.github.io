@@ -1,5 +1,5 @@
 import { card, h, points, svg } from "./dom.js";
-import { lockText } from "./menus.js";
+import { lockText, unsaved } from "./menus.js";
 import { PRESETS, SLOTS, SWATCHES, TINTS, cleanOutfit, lock, option, shuffle, wearPreset } from "../sim/wardrobe.js";
 
 const face = extra => svg('<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="25" fill="#ff9d2e"/><path d="M20 38q12 14 24 0" fill="none" stroke="#4a2a14" stroke-width="4" stroke-linecap="round"/><ellipse cx="24" cy="26" rx="3.4" ry="5" fill="#4a2a14"/><ellipse cx="40" cy="26" rx="3.4" ry="5" fill="#4a2a14"/>' + (extra ?? "") + "</svg>");
@@ -100,9 +100,9 @@ export class Wardrobe {
             if (data.points < shut.price) { app.audio.cue("no"); this.say(o.label + " costs " + points(shut.price) + ". You have " + points(data.points) + "."); return; }
             data.points -= shut.price;
             data.bought.push(o.slot + ":" + o.id);
-            app.save.commit();
+            const kept = app.save.commit();
             app.audio.cue("unlock");
-            this.say(o.label + " is yours.");
+            this.say(o.label + " is yours." + (kept ? "" : " " + unsaved(app.save)));
         } else if (shut || needs) { app.audio.cue("no"); this.say(shut ? lockText(shut) : "Something is missing for that one."); return; }
         else app.audio.cue(o.slot === "emote" ? "emote" : "wear", { name: o.id });
         this.draft = cleanOutfit({ ...draft, [o.slot]: draft[o.slot] === o.id && option(o.slot, "none") ? "none" : o.id }, data);
@@ -123,10 +123,11 @@ export class Wardrobe {
     keep() {
         const { app } = this;
         app.save.data.outfit = this.draft;
-        app.keepSave();
+        const kept = app.keepSave();
+        void app.redress();
         app.audio.cue("unlock");
         app.emote(this.draft.emote);
-        app.toast("Looking zesty.");
+        if (kept) app.toast("Looking zesty.");
         setTimeout(() => { if (app.screen === "wardrobe") app.go("title"); }, 900);
     }
 }

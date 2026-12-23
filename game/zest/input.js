@@ -30,12 +30,17 @@ export class Input {
 
     remap(keys) {
         this.keys = new Map();
-        for (const [action, { keys: standard }] of Object.entries(ACTIONS)) for (const code of keys[action]?.length ? keys[action] : standard) this.keys.set(code, action);
+        const own = action => keys[action]?.length > 0;
+        for (const [action, { keys: standard }] of Object.entries(ACTIONS)) if (!own(action)) for (const code of standard) this.keys.set(code, action);
+        // His own come last, so a key he chose is never taken back.
+        for (const action of Object.keys(ACTIONS)) if (own(action)) for (const code of keys[action]) this.keys.set(code, action);
     }
 
     key(event, on) {
+        // A Mac says nothing of keys let go while Command is down.
+        if (event.key === "Meta" && !on) this.release();
         const action = this.keys.get(event.code);
-        if (!action || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (!action || on && (event.metaKey || event.ctrlKey || event.altKey)) return;
         if (event.target.closest?.("input, select, textarea")) return;
         if (!this.active) return;
         event.preventDefault();

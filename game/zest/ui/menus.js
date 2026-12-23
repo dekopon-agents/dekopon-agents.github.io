@@ -122,19 +122,26 @@ export function settings(app, { from, said }) {
     const choice = (label, key, options, after) => h("label.row", h("span", label), h("select", { onchange: e => { change(key, JSON.parse(e.target.value)); after?.(); } }, options.map(([value, text]) => h("option", { value: JSON.stringify(value), selected: s[key] === value }, text))));
     const mute = h("input", { type: "checkbox", checked: save.muted, onchange: e => { save.muted = e.target.checked; app.applySettings(); } });
     const note = h("p.note", { role: "status" }, said ?? (save.kept && !save.newer ? "" : unsaved(save)));
+    let disarm = () => {};
     const keyRow = action => {
         const button = h("button.key", { type: "button" }, app.key(action));
         button.onclick = () => {
+            disarm();
             button.textContent = "Press a key…";
             const take = e => {
+                // He left the settings instead.
+                if (!button.isConnected) return disarm();
                 e.preventDefault();
                 e.stopPropagation();
-                removeEventListener("keydown", take, true);
+                disarm();
                 if (e.code !== "Escape" || action === "pause") {
-                    // A key does one thing: take it off whatever had it.
+                    // A key does one thing: whatever had it keeps its others, or swaps.
+                    const mine = s.keys[action] ?? ACTIONS[action].keys;
                     for (const other of Object.keys(ACTIONS)) {
                         const list = s.keys[other] ?? ACTIONS[other].keys;
-                        if (other !== action && list.includes(e.code)) s.keys[other] = list.filter(code => code !== e.code);
+                        if (other === action || !list.includes(e.code)) continue;
+                        const rest = list.filter(code => code !== e.code);
+                        s.keys[other] = rest.length ? rest : mine;
                     }
                     s.keys[action] = [e.code];
                     save.commit();
@@ -143,6 +150,7 @@ export function settings(app, { from, said }) {
                 keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow));
                 keys.children[Object.keys(ACTIONS).indexOf(action)].querySelector("button").focus();
             };
+            disarm = () => { removeEventListener("keydown", take, true); button.textContent = app.key(action); disarm = () => {}; };
             addEventListener("keydown", take, true);
         };
         return h("div.row", h("span", ACTIONS[action].label), button);

@@ -383,6 +383,11 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   /* Below the map, which sits under the lap on a phone. */
   .touching .hud-guide { top: max(15.5rem, 29%); }
 }
+/* The pad has the left to itself. */
+@media (max-width: 26rem) and (orientation: portrait) {
+  .touch-pad { width: min(11.5rem, 100vw - 13.6rem); }
+  .touch .touch-wave { right: .8rem; bottom: 11.6rem; }
+}
 @media (max-width: 760px) and (orientation: portrait) {
   .course { flex-direction: row; }
   .course img { width: 42%; aspect-ratio: auto; min-height: 7.4rem; }

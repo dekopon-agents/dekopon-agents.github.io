@@ -32,7 +32,7 @@ export function padMenus(app) {
 
 /** Keys can't be rebound from a gamepad, and a file can't be picked with one. */
 const controls = app => [...app.root.querySelectorAll(".screen :is(button, a[href], input:not([type=file]), select, summary), .toasts button")]
-    .filter(e => !e.disabled && !e.matches(".key") && e.checkVisibility());
+    .filter(e => !e.disabled && !e.closest("[inert]") && !e.matches(".key") && e.checkVisibility());
 
 const focus = element => element?.focus({ focusVisible: true });
 
