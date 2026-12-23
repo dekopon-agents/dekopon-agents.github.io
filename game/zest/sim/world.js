@@ -40,7 +40,8 @@ export class World {
         }
         this.rocks = (course.rocks ?? []).map(r => ({ r: 2, ...r }));
         this.arches = (course.arches ?? []).map(({ s, offset = 0 }) => ({ s, ...route.at(s, offset) }));
-        for (const arch of this.arches) for (const side of [-1, 1])
+        const standing = (course.props ?? []).filter(p => p.name === "cedar-arch").map(p => ({ ...p, yaw: (p.yaw ?? 0) * Math.PI / 180 }));
+        for (const arch of [...this.arches, ...standing]) for (const side of [-1, 1])
             this.rocks.push({ x: arch.x - Math.cos(arch.yaw) * side * ARCH.half, z: arch.z + Math.sin(arch.yaw) * side * ARCH.half, r: 0.9, post: true });
         for (const { x, z, r } of course.props ?? []) if (r) this.rocks.push({ x, z, r, post: true });
         this.zones = course.zones ?? [];

@@ -708,3 +708,18 @@ test("the mega ramp gives the longest jump there is", () => {
     assert.ok(world.finale.ramp.sunk > world.finale.ramp.high && !world.finale.shun.length, "under water until then");
     race.finale.rest();
 });
+
+test("something waits far out to sea on every course, and only Free Ride tells him", () => {
+    for (const world of WORLDS.filter(w => w.finale)) for (const mode of ["free", "tour"]) {
+        const { secret } = world.course, race = new Race(world, { mode, rivals: [] }), c = race.player.craft;
+        assert.ok(world.route.nearest(secret.x, secret.z).distance > 120, "well off the course");
+        race.time = 0;
+        const found = [];
+        for (let i = 0; i < 200; i++) {
+            if (!i) Object.assign(c, { x: secret.x - secret.r + 2, z: secret.z, vx: 0, vz: 0 });
+            race.step(REST);
+            found.push(...race.drain().filter(e => e.type === "secret"));
+        }
+        assert.equal(found.length, mode === "free" ? 1 : 0);
+    }
+});

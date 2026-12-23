@@ -188,6 +188,7 @@ export class Audio {
                 near: () => this.notes([79, 84, 79, 84], 0.09, { type: "triangle", gain: 0.24 }),
                 paid: () => { this.notes([72, 76, 79, 84, 88, 91, 96], 0.07, { type: "square", gain: 0.15 }); this.notes([48, 55, 60], 0.14, { type: "triangle", gain: 0.4 }); this.cue("cheer"); }
             })[data.stage]?.(),
+            secret: () => { this.notes([64, 71, 76, 83, 88], 0.16, { type: "sine", gain: 0.26 }); this.squeak(); },
             finish: () => this.notes([72, 76, 79, 84, 79, 84, 88], 0.11, { type: "square", gain: 0.15 }),
             cheer: () => { for (let i = 0; i < 5; i++) this.hiss(1.3, { from: 700 + i * 260, to: 900 + i * 200, gain: 0.10, delay: i * 0.06, q: 3 }); },
             emote: () => data.name === "duck-squeak" ? this.squeak() : this.notes([76, 79, 76, 83], 0.07, { type: "triangle", gain: 0.2 }),

@@ -81,6 +81,8 @@ export const SHOTS = {
     "finale-sunset-zest-open": surprise("sunset-zest", "player.lap === 1 && player.s > 440 && player.s < 600", "u() > -26"),
     "finale-sunset-zest-leap": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.leap && player.craft.air > 1.3"),
     "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.bonus", 1.9),
+    // What is hidden far out to sea, from where he first gets the news.
+    ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["secret-" + id, { width: 1440, height: 810, app: true, setup: put("free", 0.1, "world => { document.body.classList.add('calm'); document.querySelector('.hud-big').replaceChildren(); const { x, z } = world.course.secret, { from = [-36, 14], up = 0 } = window.tweak; return { x: x + from[0], z: z + from[1], yaw: Math.atan2(-from[0], -from[1]) }; }", id) }])),
     settings: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); game.app.go("settings"); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
     wardrobe: { width: 1672, height: 941, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("wardrobe"); await game.dressUp({ ...game.outfit, face: "none", eyewear: "sunglasses", torso: "peel-jacket" }); for (let i = 0; i < 30; i++) game.update(1 / 60); } }
 };

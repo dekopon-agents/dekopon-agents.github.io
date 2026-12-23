@@ -64,6 +64,14 @@ export class Race {
 
     emit(type, racer, data = {}) { this.events.push({ type, racer, who: racer?.who, ...data }); }
 
+    /** Something far out on the open sea, for whoever goes to look in Free Ride. */
+    explore() {
+        const { secret } = this.world.course, { craft: c } = this.player;
+        if (this.mode !== "free" || this.discovered || !secret || Math.hypot(c.x - secret.x, c.z - secret.z) > secret.r) return;
+        this.discovered = true;
+        this.emit("secret", this.player, { name: secret.name, say: secret.say });
+    }
+
     /** Events since the last call. */
     drain() { return this.events.splice(0); }
 
@@ -106,6 +114,7 @@ export class Race {
         this.bump();
         this.bob(t);
         this.rank();
+        this.explore();
         if (go && this.left !== Infinity && !this.done) {
             this.left -= STEP;
             if (this.left <= 0) {

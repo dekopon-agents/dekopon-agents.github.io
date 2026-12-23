@@ -257,6 +257,7 @@ export class Hud {
         if (e.type === "gate" && race.mode === "attack" && !e.clean) this.pop("No bonus", "Missed a buoy", "bad");
         if (e.type === "wipeout") this.shout(e.sandy ? "Fresh sandbox" : "Splash!", "splash", 1200);
         if (e.type === "finale") this.finale(e, race);
+        if (e.type === "secret") { this.pop(e.name, e.say, "gold"); this.say.textContent = e.name + ". " + e.say; }
         if (e.type === "finish") this.shout(race.mode === "tour" ? PLACE_WORD[e.place] + "!" : "Finished!", "finish", 2400);
         if (e.type === "zone") this.hint("No-wake zone. Policy is policy.");
         if (e.type === "duck") this.pop("Quack!", e.rival[0].toUpperCase() + e.rival.slice(1) + " looked", "good");
