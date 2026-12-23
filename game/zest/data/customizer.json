@@ -38,7 +38,9 @@
           ]
         },
         { "id": "snorkel", "label": "Snorkel", "unlock": "default", "leafMode": "through" },
-        { "id": "palm-tree-hat", "label": "Tiny Palm Tree", "unlock": "points:350", "leafMode": "over" }
+        { "id": "palm-tree-hat", "label": "Tiny Palm Tree", "unlock": "points:350", "leafMode": "over" },
+        { "id": "lab-goggles", "label": "Lab Goggles", "unlock": "points:200", "leafMode": "through" },
+        { "id": "bubble-helmet", "label": "Bubble Helmet", "unlock": "points:600", "leafMode": "through" }
       ]
     },
     {
@@ -83,7 +85,10 @@
         { "id": "life-vest", "label": "Life Vest", "unlock": "default", "over": "rash-guard" },
         { "id": "cedar-hoodie", "label": "Cedar Hoodie", "unlock": "points:350" },
         { "id": "explorer-vest", "label": "Explorer Vest", "unlock": "default", "over": "rash-guard" },
-        { "id": "fringe-vest", "label": "Fringe Vest", "unlock": "points:250", "over": "rash-guard" }
+        { "id": "fringe-vest", "label": "Fringe Vest", "unlock": "points:250", "over": "rash-guard" },
+        { "id": "bikini-top", "label": "Fruit Salad Bikini Top", "unlock": "points:200" },
+        { "id": "lab-coat", "label": "Lab Coat", "unlock": "points:300", "over": "rash-guard" },
+        { "id": "moon-suit", "label": "Moon Suit", "unlock": "points:600" }
       ]
     },
     {
@@ -128,7 +133,11 @@
         { "id": "fanny-pack", "label": "Fanny Pack", "unlock": "default", "over": "board-shorts" },
         { "id": "tool-belt", "label": "Tool Belt", "unlock": "points:200", "over": "board-shorts" },
         { "id": "grass-skirt", "label": "Grass Skirt", "unlock": "points:300" },
-        { "id": "disco-flares", "label": "Disco Flares", "unlock": "feat:stunt-10000" }
+        { "id": "disco-flares", "label": "Disco Flares", "unlock": "feat:stunt-10000" },
+        { "id": "wave-shorts", "label": "Long Wave Shorts", "unlock": "points:200" },
+        { "id": "checkered-shorts", "label": "Long Checkered Shorts", "unlock": "points:200" },
+        { "id": "bikini-bottom", "label": "Fruit Salad Bikini Bottom", "unlock": "points:200" },
+        { "id": "moon-trousers", "label": "Moon Trousers", "unlock": "points:400" }
       ]
     },
     {
@@ -329,6 +338,36 @@
         "head": "traffic-cone",
         "neck": "flamingo-ring",
         "feet": "clogs"
+      }
+    },
+    {
+      "id": "moonwalker",
+      "label": "Moonwalker",
+      "outfit": {
+        "head": "bubble-helmet",
+        "torso": "moon-suit",
+        "arms": "foil-gloves",
+        "waist": "moon-trousers"
+      }
+    },
+    {
+      "id": "peer-reviewer",
+      "label": "Peer Reviewer",
+      "outfit": {
+        "head": "lab-goggles",
+        "torso": "lab-coat",
+        "neck": "bow-tie",
+        "waist": "checkered-shorts"
+      }
+    },
+    {
+      "id": "fruit-salad",
+      "label": "Fruit Salad",
+      "outfit": {
+        "eyewear": "heart-shades",
+        "torso": "bikini-top",
+        "waist": "bikini-bottom",
+        "feet": "sandals"
       }
     }
   ]

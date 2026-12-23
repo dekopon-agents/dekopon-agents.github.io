@@ -2,6 +2,7 @@
 from wardrobe import *
 
 TAU = 2 * math.pi
+DRESS = deke.dress
 LEGS = HIPS + ["shinL", "shinR"]
 WHITE = lambda name="cloth:lab", color="#f7f8f6": material(name, color, mottled(0.93, 7), rough=0.72, bump=weave(300, 0.0008))
 
@@ -77,20 +78,24 @@ def wave_shorts():
 # --- bikini --------------------------------------------------------------------------------------
 
 
-NAVEL = (0.0, 0.545)
+NAVEL = (0.0, 0.550)
+
+
+def shoulders(p):
+    """The top of each arm, sinking into the real one before the elbow."""
+    q = np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
+    return deke.limb_field("L")(q) - 0.0025 + 0.030 * smooth(q[..., 0], 0.200, 0.265)
 
 
 def midriff(p):
     """The belly a shirt hides. It draws in above the hips, so any waistband closes round the outside of it."""
     body = union(deke.torso_field(-0.004), ellipsoid((0, -0.026, 0.572), (0.226, 0.200, 0.120)), k=0.05)(p)
-    arms = mirror(tube([(0.080, 0, 0.735), (0.165, 0, 0.752), (0.245, 0, 0.665)], [0.088, 0.0815, 0.066], k=0.03))(p)
-    # Shoulders sink into his arms rather than ending on them.
-    whole = smin(body, arms, 0.03)
+    whole = smin(body, shoulders(p), 0.05)
     z = p[..., 2]
     tuck = np.hypot(p[..., 0], p[..., 1] * 1.12) - np.interp(z, (0.40, 0.478, 0.505, 0.54, 0.60), (0.150, 0.176, 0.208, 0.262, 0.40))
     front = np.hypot(p[..., 0] - NAVEL[0], z - NAVEL[1]) + (p[..., 1] > 0)
     # Every navel orange has one.
-    dimple = 0.020 * hump(front, 0.013) - 0.0065 * hump(front - 0.023, 0.0075)
+    dimple = 0.030 * hump(front, 0.016) - 0.0095 * hump(front - 0.029, 0.0095)
     return -smin(-whole, -tuck, 0.03) + dimple
 
 
@@ -101,7 +106,7 @@ def seat(p):
 
 
 def fruity(name="cloth:fruit"):
-    return printed(name, bpy.data.images.load(str(PRINTS / "fruit-bikini.webp")), 0.24, 0.55, weave(330, 0.0006))
+    return printed(name, bpy.data.images.load(str(PRINTS / "fruit-bikini.webp")), 0.18, 0.55, weave(330, 0.0006))
 
 
 def round_print(p):
@@ -112,7 +117,7 @@ def round_print(p):
 def bikini_top():
     """A bandeau with a flounce, halter strings, and the belly it leaves bare."""
     fruit, trim = fruity(), material("cloth:secondary", "#ffd23f", mottled(0.92, 9), rough=0.6, bump=weave(330, 0.0006))
-    skin = sculpt("belly", midriff, ((-0.33, -0.25, 0.41), (0.33, 0.23, 0.80)), 0.0036, deke.peel())
+    skin = sculpt("belly", midriff, ((-0.33, -0.25, 0.41), (0.33, 0.23, 0.90)), 0.0036, deke.peel())
     pieces = [(skin, 1900, TRUNK + ["armL", "armR"])]
     trunk = union(deke.torso_field(0.0), ellipsoid((0, -0.026, 0.572), (0.226, 0.200, 0.120)), k=0.05)
     # Two gentle cups, for the look of the thing.
@@ -138,8 +143,8 @@ def bikini_top():
         path = curve([(sign * 0.105, -0.40, 0.700), (sign * 0.112, -0.36, 0.735), (sign * 0.108, -0.30, 0.770), (sign * 0.094, -0.24, 0.805)], 40)
         path = surface(outer, path, (0, 1, 0))[0].astype(float)
         pieces.append(strap(f"halter{sign}", path, 0.0105, 0.0052, outer, 9, ["chest"], trim)[0])
-    at, axes = frame_at(solid, 0, 0.660)
-    return pieces + bow("bow", at + axes[2] * 0.022, axes, trim, 0.0098, ["chest"], 1.0)
+    at, axes = frame_at(solid, 0, 0.672)
+    return pieces + bow("bow", at + axes[2] * 0.020, axes, trim, 0.0090, ["chest"], 0.82)
 
 
 def bikini_bottom():
@@ -177,8 +182,8 @@ def bikini_bottom():
 
 
 LAB = Trunk((0.300, 0.36, 0.44, 0.52, 0.60, 0.68, 0.74, 0.775, 0.800, 0.822),
-            (0.334, 0.322, 0.308, 0.306, 0.299, 0.282, 0.254, 0.224, 0.190, 0.158),
-            (0.292, 0.284, 0.276, 0.279, 0.268, 0.248, 0.219, 0.193, 0.168, 0.142),
+            (0.334, 0.322, 0.308, 0.306, 0.301, 0.290, 0.274, 0.250, 0.214, 0.170),
+            (0.292, 0.284, 0.276, 0.279, 0.270, 0.252, 0.227, 0.203, 0.176, 0.145),
             (0.018, 0.015, 0.012, 0.010, 0.006, 0.004, 0.002, 0.002, 0.002, 0.002),
             lambda angle, z: 0.012 * np.sin(angle * 6 + 0.9) * smooth(z, 0.62, 0.32) + 0.003 * rumple(angle, z))
 
@@ -192,10 +197,10 @@ def lab_coat():
     pieces = [cloth("coat", body, (13, 46), FLAPS, [white, inside], False, 0.012, trim=0)]
     shape = union(LAB.field, sheath(COAT_ARM, 0.120), k=0.05)
     # A notched lapel, then a collar lying flat round the neck; below them only a turned edge.
-    width = lambda g: np.interp(g, (0, 0.44, 0.52, 0.70, 0.86, 0.945, 0.965, 0.985, 1.02, 1.10, 1.25, 1.5), (0.012, 0.012, 0.022, 0.064, 0.096, 0.104, 0.060, 0.058, 0.090, 0.082, 0.068, 0.064))
-    height = lambda a, g, w: 0.004 + 0.012 * smooth(a, 0, 0.18) + w * 0.030 * np.sin(math.pi * a ** 0.8)
+    width = lambda g: np.interp(g, (0, 0.44, 0.52, 0.70, 0.86, 0.945, 0.965, 0.985, 1.02, 1.10, 1.25, 1.5), (0.012, 0.012, 0.022, 0.064, 0.096, 0.104, 0.060, 0.058, 0.096, 0.100, 0.094, 0.078))
+    height = lambda a, g, w: 0.004 + 0.012 * smooth(a, 0, 0.18) + w * 0.022 * np.sin(math.pi * a ** 0.8)
     collar, edge, normals = turnover("lapel", *edges(body), shape, width, height, (6, 96), FLAPS, [white, inside], 0.010, smoothing=500)
-    line = edge + unit(nearest(edge, normals)) * 0.0045
+    line = edge + normals * 0.0045
     pieces.append(adorn(collar, sweep("lapel-seam", relax(line, 4), 0.0016, seam, sides=5)))
     for sign in (1, -1):
         profile = [(0.025, 0.118), (0.09, 0.121), (0.16, 0.119), (0.215, 0.114), (0.262, 0.108), (0.300, 0.104), (0.322, 0.103), (0.333, 0.101), (0.336, 0.096), (0.328, 0.090), (0.27, 0.088)]
@@ -241,7 +246,7 @@ def lab_coat():
     scroll = [placed("paper", roll, size, 0.0018, paper, at + axes[2] * 0.014, spin), placed("tie", lambda p: np.hypot(np.hypot(p[..., 0], p[..., 2]) - 0.0235, (p[..., 1] - 0.062) * 0.5) - 0.0034, size, 0.0018, ribbon, at + axes[2] * 0.014, spin)]
     pieces.append(group("scroll", scroll, reduce(scroll[0], 260), flat("cloth:paper-low", "#fff6df", 0.7), right))
 
-    pieces += emblem("badge", "", aim(-46, 0.640, 0.036, 0.036), LAB.field, 8, right, light=20)
+    pieces += emblem("badge", "round", aim(-46, 0.640, 0.036, 0.036), LAB.field, 8, right, light=20)
     spots = [frame_at(LAB.field, yaw, z) for yaw, z in ((33.5, 0.545), (34.5, 0.475), (35.5, 0.405))]
     button = flat("gloss:lab-button", "#eef3f4", 0.35)
     pieces.append(discs("buttons", [(at + axes[2] * 0.006, axes) for at, axes in spots], 0.0115, 0.0055, button, button, left))
@@ -266,10 +271,12 @@ def moon_suit():
     base = union(ellipsoid((0, 0.004, 0.560), (0.262, 0.226, 0.205)), ellipsoid((0, 0, 0.700), (0.232, 0.196, 0.140)), mirror(cone((0.10, 0, 0.735), (0.175, 0, 0.722), 0.118, 0.116)), k=0.05)
     seams = lambda p: 0.013 * hump(p[..., 2] - 0.512, 0.010) + 0.011 * hump(p[..., 2] - 0.740 + 0.10 * np.abs(p[..., 0]), 0.009) * (np.abs(p[..., 0]) < 0.24)
     solid = lambda p: base(p) + seams(p) - 0.0030 * noise(p * vec(9, 9, 7) + 4)
-    room = ((-0.32, -0.27, 0.42), (0.32, 0.27, 0.86))
-    body = sculpt("suit", hide(solid, 0.446, 0.835), room, 0.0044, white)
+    room = ((-0.32, -0.27, 0.42), (0.32, 0.27, 0.88))
+    # The shoulders stand higher than the collar: without this they bulge up through it.
+    neck = lambda p: np.maximum(np.hypot(p[..., 0], p[..., 1] * 1.07) - 0.176, 0.785 - p[..., 2])
+    body = sculpt("suit", cut(hide(solid, 0.446, 0.860), neck, k=0.006), room, 0.0044, white)
     outer = grow(solid, 0.008)
-    pieces = [(body, stand_in("suit", tub(lambda p: base(p) + seams(p), 0.446, 0.835), room, 0.0065, 2400, white), TRUNK)]
+    pieces = [(body, stand_in("suit", cut(tub(lambda p: base(p) + seams(p), 0.446, 0.860), neck, k=0.006), room, 0.0065, 2400, white), TRUNK)]
     around = np.linspace(0, TAU, 160, endpoint=False)
     hoop = lambda rx, ry, z: np.stack([rx * np.sin(around), -ry * np.cos(around), np.full(160, z)], 1)
     pieces.append(cord("collar", hoop(0.182, 0.170, 0.806), 0.0210, ring, ["chest"], True, 7, 6))
@@ -296,7 +303,7 @@ def moon_suit():
     # The gauge reads citrus.
     middle = at + np.array([-0.036, 0.0, 0.0345]) @ axes
     dial = lambda points: (np.asarray(points)[:, :1] * 0.031 * axes[0] + np.asarray(points)[:, 1:2] * 0.031 * axes[1] + middle + axes[2] * 0.2, -axes[2])
-    pieces += emblem("dial", "", dial, lambda p: (p - middle.astype(np.float32)) @ axes[2].astype(np.float32), 8, ["chest"], light=18)
+    pieces += emblem("dial", "round", dial, lambda p: (p - middle.astype(np.float32)) @ axes[2].astype(np.float32), 8, ["chest"], light=18)
     for sign in (1, -1):
         hose = curve([tuple(at + np.array([sign * 0.050, -0.050, 0.004]) @ axes), tuple(at + np.array([sign * 0.066, -0.092, 0.022]) @ axes), (sign * 0.150, -0.232, 0.512), (sign * 0.226, -0.140, 0.516), (sign * 0.262, -0.020, 0.545), (sign * 0.240, 0.110, 0.600)], 120)
         push = np.maximum(0.017 - outer(hose.astype(np.float32)), 0)[:, None]
@@ -330,11 +337,21 @@ def moon_trousers():
     return pieces
 
 
+def bare(name, make):
+    """wear() for clothes that bring his skin along. Their menu picture leaves it out: only on him has it a peel colour."""
+    def publish():
+        pieces = make()
+        deke.dress(name, pieces, 1024)
+        if deke.dress is DRESS:  # preview.py swaps dress() to catch the pieces unpublished
+            card(name, [high for high, _, _ in pieces if not high.data.materials[0].name.startswith("peel:")])
+    return publish
+
+
 TARGETS = {
     "checkered-shorts": wear("checkered-shorts", checkered_shorts, 1024),
     "wave-shorts": wear("wave-shorts", wave_shorts, 1024),
-    "bikini-top": wear("bikini-top", bikini_top, 1024),
-    "bikini-bottom": wear("bikini-bottom", bikini_bottom, 1024),
+    "bikini-top": bare("bikini-top", bikini_top),
+    "bikini-bottom": bare("bikini-bottom", bikini_bottom),
     "lab-coat": wear("lab-coat", lab_coat, 1024, view=(16, 8)),
     "moon-suit": wear("moon-suit", moon_suit, 1024),
     "moon-trousers": wear("moon-trousers", moon_trousers, 768),
