@@ -247,7 +247,10 @@ export class Hud {
         // First race: teach each thing once, when it matters.
         const seen = app.save.data.seen;
         const teach = (id, ...content) => { if (!seen[id]) { seen[id] = true; app.save.commit(); this.hint(...content); } };
-        if (e.type === "launch" && e.power > 4) teach("tricks", app.key("hop", 1), " in the air to flip. Steer too for a spin.");
+        if (e.type === "launch" && e.power > 4) {
+            if (!seen.tricks) teach("tricks", app.key("hop", 1), " in the air to flip. Steer too for a spin.");
+            else if (!this.tip.firstChild) teach("lean", "Hold ", app.key("brake", 1), " in the air to lean back and land clean.");
+        }
         if (e.type === "buoy" && race.player.craft.meter > 0.5) teach("boost", app.key("boost", 1), " for Zest Boost.");
     }
 }

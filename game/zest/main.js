@@ -154,7 +154,8 @@ export class Game {
         const { view, race } = this, mine = event.racer === race.player, c = event.racer?.craft;
         if (event.type === "land") {
             view.splash(c.x, c.z, Math.min(1.8, 0.35 + event.hit * 0.13));
-            if (mine) view.chase.kick(Math.min(1, event.hit * 0.09));
+            // Sinking softens the jolt.
+            if (mine) { view.chase.kick(Math.min(1, event.hit * 0.09) * (1 - event.plunge * 0.5)); view.chase.thump(Math.min(16, event.hit) * event.plunge); }
         }
         if (event.type === "buoy-hit") event.buoy.kick = 1;
         if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);

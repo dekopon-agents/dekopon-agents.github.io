@@ -17,6 +17,7 @@ export class Chase {
         this.back = 5.3;
         this.air = 0;
         this.shake = 0;
+        this.sag = this.sagging = 0;
         this.pull = 0;
         this.swing = 0;
         this.way = 1;
@@ -24,6 +25,9 @@ export class Chase {
     }
 
     kick(force) { if (!this.steady) this.shake = Math.max(this.shake, force); }
+
+    /** A landing he sinks into carries the camera down after him, and it comes back up a little late. */
+    thump(hit) { if (!this.steady) this.sagging -= Math.max(0, hit - 4) * 0.30; }
 
     update(dt, p, c, world, t, { rear = false, wide = 1, count = 0 } = {}) {
         const { camera } = this;
@@ -44,11 +48,14 @@ export class Chase {
         const yaw = this.yaw + (rear ? Math.PI : 0) + this.swing * this.way * 0.8 + open * 2.6;
         eye.set(p.x - Math.sin(yaw) * back, this.y + high, p.z - Math.cos(yaw) * back);
         const floor = Math.max(world.surface(eye.x, eye.z, t), world.terrain.height(eye.x, eye.z)) + 0.75;
-        eye.y = Math.max(eye.y, floor);
+        const small = Math.min(dt, 0.033);
+        this.sagging -= (this.sag * 100 + this.sagging * 9) * small;
+        this.sag += this.sagging * small;
+        eye.y = Math.max(Math.max(eye.y, floor) + this.sag, floor - 0.25);
         this.shake = Math.max(0, this.shake - dt * 2.6);
         const j = this.shake * this.shake * 0.16;
         const past = 2.6 * (1 - this.swing * 0.9) * (1 - open);
-        at.set(p.x + Math.sin(yaw) * past, this.y + 1.02 + this.air * 0.35, p.z + Math.cos(yaw) * past);
+        at.set(p.x + Math.sin(yaw) * past, this.y + 1.02 + this.air * 0.35 + this.sag * 1.8, p.z + Math.cos(yaw) * past);
         camera.position.set(eye.x + Math.sin(t * 61) * j, eye.y + Math.sin(t * 73 + 1) * j, eye.z + Math.sin(t * 67 + 2) * j);
         camera.up.set(0, 1, 0);
         camera.lookAt(at);
