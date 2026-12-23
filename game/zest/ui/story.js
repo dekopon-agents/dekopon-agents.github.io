@@ -75,7 +75,7 @@ export function opening(app, done) {
         const { alt, caption, lines, shape = 1 } = PANELS[at], last = at === PANELS.length - 1;
         const bubbles = lines.map(({ who, say, named, unseen, at: wide, tall }, i) => h("p.bubble" + (unseen ? ".off" : ""), { style: { ...place("", wide), ...place("tall-", tall), "--wait": FIRST + i * BEAT + "s" } }, h(named ? "b" : "b.unseen", who + (named ? "" : ": ")), " ", say));
         stage.classList.remove("all");
-        const src = url(at), picture = h("img", { src, alt, onerror: () => stage.append(again) });
+        const src = url(at), picture = h("img", { src, alt, onerror: () => { picture.style.opacity = 0; stage.append(again); }, onload: () => { picture.style.opacity = ""; } });
         const again = h("button.wide.again", { type: "button", onclick: () => { again.remove(); picture.src = src; } }, "Retry picture");
         stage.replaceChildren(caption ? h("p.caption", caption) : "", h("div.sheet", { style: { "--shape": shape } }, picture, bubbles));
         count.textContent = at + 1 + "/" + PANELS.length;

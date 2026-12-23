@@ -172,7 +172,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-tip .red { color: #cf2f1d; } .hud-tip .yellow { color: #9a6a00; }
 /* Lessons stay up, so they keep to the side, out of his way. */
 .hud-teach { position: absolute; left: 1.4rem; bottom: calc(26vmin + 2.2rem); max-width: min(17rem, 26vw); }
-.hud-teach p { margin: 0; padding: .5rem 1rem; font-size: 1.15em; background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; }
+.hud-teach p { margin: 0; padding: .5rem 1rem; font: 600 1.15em "Zest", system-ui, sans-serif; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; }
 .hud-teach .red { color: #cf2f1d; } .hud-teach .yellow { color: #9a6a00; }
 /* One column under the clock, so the way back, the sand count and the pops never sit on each other. */
 .hud-guide { position: absolute; left: 0; right: 0; top: max(6.2rem, 13%); display: grid; justify-items: center; gap: .4rem; text-align: center; pointer-events: none; }
@@ -273,6 +273,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .results { justify-self: center; align-self: end; margin: 0 0 .8rem; max-height: 72dvh; }
 }
 @media (max-height: 520px) {
+  h1 img { width: min(20rem, 82vw); }
   .opening { grid-template: auto / auto auto; align-items: center; --wide: min(100vw - 11.5rem, (100dvh - 1rem) * 1.7); --high: min(100dvh - 1rem, var(--wide) / .66); }
   .story-bar { flex-direction: column; }
   .story-bar .wide, .story-bar .quiet { min-width: 9.1rem; }
@@ -304,7 +305,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   .touching .hud-gauge { right: auto; left: 1.2rem; translate: none; bottom: 8.8rem; width: 7.6rem; }
   .touching .hud-tip { bottom: 16.5rem; }
-  .touching .hud-teach { left: .6rem; bottom: 17rem; max-width: 11rem; }
+  /* In the sky under the map, clear of him, with the pops stepping down past it. */
+  .touching .hud-teach { left: .6rem; top: 15rem; bottom: auto; max-width: 12rem; }
+  .touching .teaching .hud-guide { top: max(20.5rem, 29%); }
   /* Below the map, which sits under the lap on a phone. */
   .touching .hud-guide { top: max(15.5rem, 29%); }
 }

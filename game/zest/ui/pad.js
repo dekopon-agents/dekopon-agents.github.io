@@ -15,7 +15,7 @@ export function padMenus(app) {
         if (y > 0.6) down.add(13);
         // A press belongs to the screen it began on, so one never carries into the next.
         if (screen !== app.screen) pressed.clear();
-        else if (!["race", "opening", "loading"].includes(screen)) for (const i of down) if (!held.has(i)) {
+        else if (!["race", "opening"].includes(screen)) for (const i of down) if (!held.has(i)) {
             app.input.device = "pad";
             pressed.add(i);
             if (STEPS[i]) move(app, ...STEPS[i]);
