@@ -98,6 +98,7 @@ const PLAIN = [
     // The landing he is still in the water from.
     ["plunge", 31, "Uint8", 255], ["hard", 32, "Uint8", 180], ["deep", 33, "Uint8", 250], ["grade", 34, "Uint8", 255], ["tip", 35, "Int8", 16], ["rock", 36, "Int8", 32], ["leant", 37, "Uint8", 200]
 ];
+const FASTEST = 45;
 const RANGE = { Int8: [-128, 127], Uint8: [0, 255], Int16: [-32768, 32767] };
 const HOP = 1, BOOST = 2, BOOSTING = 4, FLYING = 8, DOWN = 16, MOVED = 32, SHIELD = 64, PERCHED = 128, BACKWARD = 1 << 14, WAITING = 1 << 15;
 const NAMES = [null, "leaf-spin", "peel-flip", "cedar-roll", "mustache-twirl"];
@@ -135,6 +136,10 @@ export function unpack(bytes) {
         steer: Math.max(-1, c.steer), hard: Math.min(1.4, c.hard), held: act.hop, boosting: Boolean(flags & BOOSTING), flying: Boolean(flags & FLYING), perched: Boolean(flags & PERCHED), waiting: Boolean(flags & WAITING),
         level: Math.min(LEVELS, flags >> 8 & 7), down: flags & DOWN ? Math.max(0.01, stunned) : 0, spinout: flags & DOWN ? 0 : stunned
     });
+    // Faster than any craft goes: a bump from him would throw others across the bay.
+    const speed = Math.hypot(c.vx, c.vz), slower = Math.min(1, FASTEST / speed || 0);
+    c.vx *= slower; c.vz *= slower;
+    c.vy = clamp(c.vy, -FASTEST, FASTEST);
     if (trick) {
         c.trick = { name: trick, time: Math.min(has(29) ? bytes[28] / 100 : 0, TRICKS[trick].length), length: TRICKS[trick].length, way: flags & BACKWARD ? -1 : 1 };
         turned(c);

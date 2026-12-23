@@ -157,6 +157,7 @@ export class App {
         if (this.save.newer) this.toast(menus.unsaved(this.save));
         const code = linked();
         if (code) return this.go("friends", { code });
+        if (location.hash.length > 1) this.toast("That link is broken. Ask for it again.");
         if (data.seen.opening) return this.go("title");
         // The first picture comes in with the game, not onto an empty frame.
         await first();

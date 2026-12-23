@@ -103,7 +103,7 @@ export class Crew {
         const lines = [this.down && h("p.crew-lost", "Lost the server. Trying again…"), state.closing && h("p.crew-lost", "The server is closing soon.")];
         const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.riders(state.race), this.count]
             : page === "loading" ? [h("h2", "Get ready!"), this.players(state)]
-            : page === "results" ? [this.headline(state), this.riders(state.race), this.earned(state), state.race.over && this.setup(state), this.foot(state, "Again")]
+            : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.foot(state, "Again")]
             : [h("h2", "Race friends"), this.share(), this.players(state), this.setup(state), this.foot(state, "Ready")];
         this.body.replaceChildren(...[...lines, ...parts].flat().filter(Boolean));
         if (at) this.body.querySelector('[data-id="' + at + '"]')?.focus({ preventScroll: true });
@@ -128,7 +128,7 @@ export class Crew {
     riders({ riders, start }) {
         const { seat: me } = this.friends.room, still = r => r.place ?? (r.finish === null ? 99 : 50 + r.finish / 1e9);
         return h("ol.order.crew-order", [...riders].sort((a, b) => still(a) - still(b)).map(r => h("li" + (r.seat === me ? ".me" : ""), h("b", r.place ? ORDINAL[r.place] : "–"), this.dot(r.seat), h("span", r.name),
-            h("time", r.finish !== null ? clock((r.finish - start) * STEP) : r.place ? "Out there" : "Riding"))));
+            h("time", r.finish !== null ? clock((r.finish - start) * STEP) : r.place ? "No finish" : "Riding"))));
     }
 
     headline({ race }) {
@@ -157,7 +157,7 @@ export class Crew {
     foot({ players, race }, word) {
         const { friends } = this, { room } = friends, ready = room.me?.ready, over = !race || race.over;
         return h("div.crew-foot", h("nav.crew-go", this.button("ready", ready ? word + " ✓" : word, () => friends.ready(), ready ? ".on" : ".hot"),
-            over && room.hosting && players.length > 1 && this.button("start", "Start", () => room.say("start"))), this.count);
+            over && room.hosting && players.length > 1 && this.button("start", "Start now", () => room.say("start"))), this.count);
     }
 
     /** The line at the bottom, which counts. */
@@ -166,7 +166,7 @@ export class Crew {
         if (!state) return;
         const left = tick => Math.max(0, Math.ceil((tick - room.tick) / TICKS)), waiting = state.players.filter(p => !p.away && !p.ready), { race } = state;
         const said = state.phase === "race" ? race?.ends ? "Race ends in " + left(race.ends) : ""
-            : state.phase === "loading" ? "" : state.again !== null ? "Next race in " + left(state.again)
+            : state.phase === "loading" ? "" : state.again !== null && !state.closing && state.players.some(p => p.ready) ? "Next race in " + left(state.again)
             : state.players.length === 1 ? "Send a friend the link!" : room.me?.ready && waiting.length ? "Waiting for " + (waiting.length === 1 ? waiting[0].name : waiting.length + " friends") : "";
         if (this.count.textContent !== said) this.count.textContent = said;
     }

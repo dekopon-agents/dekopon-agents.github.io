@@ -155,6 +155,7 @@ test("whatever a friend's bytes say, the race goes on", () => {
         race.step(GO);
         settle(race);
         for (const { craft: c, travelled } of race.racers) for (const v of [c.x, c.y, c.z, c.vx, c.vy, c.vz, c.yaw, c.pitch, c.roll, travelled]) assert.ok(Number.isFinite(v));
+        for (const { craft: c } of race.racers) assert.ok(Math.hypot(c.vx, c.vz) < 50);
     }
     assert.ok(race.player.travelled > 60, "he got " + race.player.travelled);
 });

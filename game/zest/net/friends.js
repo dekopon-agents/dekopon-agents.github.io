@@ -78,6 +78,7 @@ export class Friends {
         // Gone so long that he comes back as somebody else.
         if (this.riding && this.race.player.seat !== seat) this.riding = false;
         kept(SEAT, { code, token });
+        this.app.code = code;
         history.replaceState(null, "", "#" + code);
         this.back = progress && { ...progress, away };
         this.retell = true;
@@ -95,9 +96,9 @@ export class Friends {
 
     on_room(state) {
         const best = Math.max(...state.players.map(p => p.rules));
-        // Somebody has a newer game. Once for each, or a made-up number could do it for ever.
-        if (best > RULES && state.phase === "lobby" && kept(RELOADED) !== best) {
-            kept(RELOADED, best);
+        // Somebody has a newer game. Once is enough to get it, and a made-up number can't do it again.
+        if (best > RULES && state.phase === "lobby" && kept(RELOADED) !== RULES) {
+            kept(RELOADED, RULES);
             try { sessionStorage.setItem("zest.retry", "1"); } catch { return; }
             return location.reload();
         }
