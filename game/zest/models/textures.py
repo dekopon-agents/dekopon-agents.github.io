@@ -164,16 +164,15 @@ def ground(folder):
 
 
 def pictures(art, out):
-    """The logo and the two opening panels."""
+    """The logo and the painted opening panel."""
     logo = Image.open(art / "logo" / "zest-coast.png").convert("RGBA")
     logo = logo.crop(logo.getchannel("A").point(lambda a: 255 if a > 10 else 0).getbbox())
     logo.thumbnail((1000, 1000), Image.LANCZOS)
     out.mkdir(parents=True, exist_ok=True)
     logo.save(out / "logo.webp", quality=86, method=6)
-    for i in (1, 2):
-        panel = Image.open(art / "story" / f"panel-{i}.png").convert("RGB")
-        panel.thumbnail((1280, 1280), Image.LANCZOS)
-        panel.save(out / f"story-{i}.webp", quality=78, method=6)
+    panel = Image.open(art / "story" / "panel-1.png").convert("RGB")
+    panel.thumbnail((1280, 1280), Image.LANCZOS)
+    panel.save(out / "story-1.webp", quality=78, method=6)
     poster = Image.open(art.parent / "concept" / "a2-keyart.png").convert("RGB")
     poster.save(out / "poster.webp", quality=82, method=6)
     garage = Image.open(art / "garage" / "garage.png").convert("RGB")
