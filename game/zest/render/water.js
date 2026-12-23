@@ -1,20 +1,15 @@
 import * as THREE from "three/webgpu";
 import {
-    Fn, If, abs, cameraFar, cameraNear, cameraPosition, clamp, dot, exp, float, floor, fract, length, max, min, mix, normalize, perspectiveDepthToViewZ,
+    Break, Fn, If, Loop, abs, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, exp, float, floor, fract, length, max, min, mix, normalize, perspectiveDepthToViewZ,
     positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from "three/tsl";
 import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
+import { dark, mirrored, thrown } from "./night.js";
+export { WATERS } from "./look.js";
 
 /** How far the two small layers of ripples are turned, in radians: laid square, their repeats line up into a grid. */
 const RIPPLE = 0.62, WAVELET = 2.05;
 const turned = (v, angle) => vec2(v.x.mul(Math.cos(angle)).sub(v.y.mul(Math.sin(angle))), v.x.mul(Math.sin(angle)).add(v.y.mul(Math.cos(angle))));
-
-export const WATERS = {
-    bright: { deep: "#05708c", body: "#149cc0", crest: "#50cfd4", shallow: "#86eee2", off: "#1a7fc4", foam: "#fbfdfc", clear: 0.32, dab: "#4aa9e4", chop: 0.85 },
-    gold: { deep: "#045f7a", body: "#0f8fae", crest: "#3fc6c0", shallow: "#7be6d8", off: "#187ab4", foam: "#fffaf2", clear: 0.42, dab: "#46abe0", chop: 1 },
-    lagoon: { deep: "#067f97", body: "#14b2c6", crest: "#5fe2d6", shallow: "#4fdccb", off: "#1c8fcb", foam: "#fbfdfc", clear: 0.15, dab: "#58bff0", chop: 0.4 },
-    dusk: { deep: "#0a3a66", body: "#126a8e", crest: "#38b4ac", shallow: "#72d6c8", off: "#3d5f9c", foam: "#fff1e4", clear: 0.95, dab: "#8a74a6", chop: 0.6 }
-};
 
 /** The same height field as sim/waves.js, as shader nodes. Returns (height, slope x, slope z, how much of it is breaker). */
 export class SeaNodes {
@@ -116,14 +111,55 @@ function rings(inner = 0.35, outer = 2600, count = 190, spokes = 300) {
     return geometry;
 }
 
+/** How many strides a mirrored ray takes, each three quarters longer than the last, and how high the tallest thing on a map stands. */
+const STRIDES = 10, TALLEST = 26;
+
+/** What stands where a ray from the water leads, read out of the small picture of the scene: colour, and how sure that is. */
+const met = ({ color, depth }) => Fn(([from, ray]) => {
+    const start = cameraViewMatrix.mul(vec4(from, 1)).xyz, way = cameraViewMatrix.mul(vec4(ray, 0)).xyz;
+    // On the screen too the ray is a straight line, so it is projected once and only stepped along.
+    const seen = cameraProjectionMatrix.mul(vec4(start, 1)).toVar(), along = cameraProjectionMatrix.mul(vec4(way, 0)).toVar();
+    const spot = far => { const c = seen.add(along.mul(far)); return vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)); };
+    const past = (far, at) => start.z.add(way.z.mul(far)).negate().add(perspectiveDepthToViewZ(depth.sample(at).level(0).r, cameraNear, cameraFar));
+    const near = float(0).toVar(), far = start.z.negate().mul(0.03).add(0.4).toVar(), hit = float(0).toVar(), at = vec2(0).toVar();
+    Loop(STRIDES, () => {
+        at.assign(spot(far));
+        If(abs(at.x.sub(0.5)).greaterThan(0.5).or(abs(at.y.sub(0.5)).greaterThan(0.5)).or(near.mul(ray.y).greaterThan(TALLEST)), () => { Break(); });
+        const deep = past(far, at).toVar();
+        If(deep.greaterThan(0).and(deep.lessThan(far.sub(near).mul(1.5).add(0.6))), () => { hit.assign(1); Break(); });
+        near.assign(far);
+        far.assign(far.mul(1.75).add(0.25));
+    });
+    If(hit.greaterThan(0), () => {
+        Loop(5, () => {
+            const middle = near.add(far).mul(0.5).toVar();
+            If(past(middle, spot(middle)).greaterThan(0), () => { far.assign(middle); }).Else(() => { near.assign(middle); });
+        });
+        at.assign(spot(far));
+        // Passing behind something thin is not meeting it.
+        hit.assign(past(far, at).lessThan(far.mul(0.03).add(0.12)).select(1, 0));
+        // It gives way before the edge of the frame, beyond which nothing is known.
+        hit.mulAssign(smoothstep(0.5, 0.44, abs(at.x.sub(0.5))).mul(smoothstep(0.0, 0.07, at.y)));
+    });
+    return vec4(color.sample(at).level(0).rgb, hit);
+});
+
 export class Water {
     constructor({ nodes, sky, maps, wake, quality }) {
         this.nodes = nodes;
         this.center = uniform(new THREE.Vector2());
-        const c = this.colors = Object.fromEntries(["deep", "body", "crest", "shallow", "off", "foam", "dab"].map(key => [key, uniform(new THREE.Color())]));
+        const c = this.colors = Object.fromEntries(["deep", "body", "crest", "shallow", "off", "foam", "dab", "spray", "white", "road", "glowColor"].map(key => [key, uniform(new THREE.Color())]));
         this.clear = uniform(0.34);
         this.chop = uniform(1);
         this.tall = uniform(1);
+        this.haze = uniform(0.0011);
+        this.melt = uniform(0.82);
+        /** How much it is a mirror, and how much calmer it looks than it is. */
+        this.mirror = uniform(0);
+        this.still = uniform(0);
+        /** How brightly it lights up at night where it is stirred. */
+        this.glow = uniform(0);
+        const reflected = quality.refraction && met(quality.refraction);
         const lamp = this.lamp = uniform(new THREE.Vector3(0, 1, 0));
         const t = nodes.time;
         const material = this.material = new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false });
@@ -152,7 +188,7 @@ export class Water {
             const askew = vec2(p.x.mul(0.82).sub(p.y.mul(0.57)), p.x.mul(0.57).add(p.y.mul(0.82))).add(streaks.rg.sub(0.5).mul(2.4)).toVar();
             const chop = texture(maps.water, askew.mul(1 / 8.5).add(vec2(t.mul(-0.021), t.mul(0.016))));
             const fine = texture(maps.water, p.add(chop.rg.sub(0.5).mul(0.9)).mul(1 / 2.7).add(vec2(t.mul(0.05), t.mul(-0.043))));
-            const bumps = streaks.rg.sub(0.5).mul(0.55).add(chop.gr.sub(0.5).mul(0.80)).add(fine.rg.sub(0.5).mul(0.55).mul(far.oneMinus()));
+            const bumps = streaks.rg.sub(0.5).mul(0.55).add(chop.gr.sub(0.5).mul(0.80)).add(fine.rg.sub(0.5).mul(0.55).mul(far.oneMinus())).mul(this.still.oneMinus());
             // Within a few boat lengths the surface breaks into small facets, long across the view.
             const close = smoothstep(60, 5, distance).mul(this.chop).toVar();
             const ripple = texture(maps.water, turned(p, RIPPLE).mul(1 / 2.3).add(chop.rg.mul(0.22)).add(vec2(t.mul(-0.09), t.mul(0.07))));
@@ -224,14 +260,24 @@ export class Water {
             const under = mix(mix(lit, tinted, murk), mix(c.shallow, c.foam, 0.6), stir.air.mul(murk).mul(0.45));
 
             // Reflections use a calmer surface than the shading does, so the sky lands in soft bands, not speckle.
-            const calm = normalize(vec3(sea.y.add(bumps.x.mul(0.30)).negate(), 1, sea.z.add(bumps.y.mul(0.30)).negate()));
+            const level = this.still.mul(0.92).oneMinus();
+            const calm = normalize(vec3(sea.y.mul(level).add(bumps.x.mul(0.30)).negate(), 1, sea.z.mul(level).add(bumps.y.mul(0.30)).negate()));
             const bounce = reflect(view.negate(), calm).toVar();
+            const upward = normalize(vec3(bounce.x, max(bounce.y, 0.01), bounce.z)).toVar();
             bounce.y.assign(max(bounce.y, 0).add(0.07));
-            const mirror = mix(sky.color(normalize(bounce)).mul(vec3(0.80, 0.95, 1.0)), mix(c.crest, c.off, far), 0.42);
-            const fresnel = pow(saturate(dot(calm, view)).oneMinus(), 4).mul(0.62).mul(glass.mul(0.95).oneMinus());
+            const above = sky.color(normalize(bounce)).toVar();
+            If(this.mirror.greaterThan(0), () => {
+                // The painted land behind everything, then whatever stands nearer.
+                const land = sky.backdrop.toward(upward, float(2)).toVar();
+                above.assign(mix(above, land.rgb, land.a.mul(sky.backdrop.on)));
+                if (reflected) { const thing = reflected(positionWorld, upward).toVar(); above.assign(mix(above, thing.rgb, thing.a)); }
+            });
+            const mirror = mix(above.mul(mix(vec3(0.80, 0.95, 1.0), vec3(0.82, 0.93, 0.92), this.mirror)), mix(c.crest, c.off, far), this.mirror.oneMinus().mul(0.42));
+            const grazing = saturate(dot(calm, view)).oneMinus().toVar();
+            const fresnel = mix(pow(grazing, 4).mul(0.62), pow(grazing, 2.2).mul(0.80).add(0.10), this.mirror).mul(glass.mul(0.95).oneMinus());
             const color = mix(under, mirror, saturate(fresnel)).toVar();
             // Facets leaning away carry dabs of plain sky.
-            color.assign(mix(color, c.dab, smoothstep(0.04, 0.55, away).mul(0.50).mul(glass.oneMinus())));
+            color.assign(mix(color, c.dab, smoothstep(0.04, 0.55, away).mul(0.50).mul(this.still.oneMinus()).mul(glass.oneMinus())));
 
             // Sun: a glowing path, plus hard little sparkles on both the sun and lamp sides.
             const toSun = saturate(dot(normalize(bounce), sunny));
@@ -244,7 +290,7 @@ export class Water {
             // A low sun lays a road of light on the sea.
             const road = pow(saturate(dot(normalize(view.xz.negate()), normalize(sunny.xz))), 160).mul(smoothstep(0.35, 0.12, sunny.y)).mul(sky.uniforms.disc);
             const shimmer = smoothstep(0.44, 0.62, chop.b.mul(0.5).add(wavelet.b.mul(0.5))).mul(smoothstep(-0.10, 0.22, toward));
-            color.addAssign(mix(sky.uniforms.glow, vec3(1, 0.62, 0.16), 0.55).mul(road).mul(shimmer.mul(1.5).add(far.mul(0.45)).add(0.06)).mul(glass.oneMinus()));
+            color.addAssign(mix(sky.uniforms.glow, c.road, 0.55).mul(road).mul(shimmer.mul(1.5).add(far.mul(0.45)).add(0.06)).mul(glass.oneMinus()));
 
             // Glitter: a facet flashes while it tips just as far as it takes to mirror the sun, which most do right under it. A sun hung a little low draws the patch out toward the horizon.
             const between = vec3(sunny.x, sunny.y.mul(0.6), sunny.z).add(view), tip = sea.yz.add(chop.gr.sub(0.5).mul(0.8)).add(turned(texture(maps.water, waveletAt).bias(2).rg.sub(0.5), -WAVELET).mul(2.2)).add(between.xz.div(between.y));
@@ -257,7 +303,7 @@ export class Water {
             const grain = lace.r.mul(0.65).add(wide.r.mul(0.35));
             const where = streaks.b.mul(0.6).add(chop.b.mul(0.4));
             const caps = smoothstep(0.46, 1.0, height.mul(0.80).add(where.sub(0.5).mul(1.9)).add(steepness.mul(0.45)));
-            const crestFoam = max(caps.mul(0.42), smoothstep(0.80, 0.99, wall).mul(0.85));
+            const crestFoam = max(caps.mul(0.42).mul(this.still.mul(0.9).oneMinus()), smoothstep(0.80, 0.99, wall).mul(0.85));
             // Averaged, so the grid the ground is stored on never shows in the waterline.
             const bedDepth = chart.toVar(), lapped = float(0.14).toVar();
             If(chart.lessThan(3.5), () => {
@@ -281,7 +327,14 @@ export class Water {
             color.assign(mix(color, mix(c.crest, c.foam, 0.5), amount.mul(0.22)));
             color.assign(mix(color, c.foam.mul(shade), mask.mul(0.96)));
 
-            const haze = exp(distance.mul(-0.0011)).oneMinus().mul(0.82);
+            If(dark.greaterThan(0), () => {
+                color.addAssign(mix(color, c.white, 0.10).mul(thrown(positionWorld)).mul(mask.mul(0.9).add(0.75)));
+                color.addAssign(mirrored(positionWorld, normalize(bounce)).mul(1.1));
+                // Tiny creatures light up wherever the water is disturbed, and in the shallows that never lie quite still.
+                const stirred = max(stir.foam, stir.air).mul(0.9).add(smoothstep(1.9, 0.2, bedDepth).mul(smoothstep(0.0, 0.25, bedDepth)).mul(lace.r.mul(0.8).add(0.25)).mul(0.55));
+                color.addAssign(mix(c.glowColor, vec3(1), stirred.mul(mask).mul(0.4)).mul(stirred).mul(this.glow).mul(lace.b.mul(0.5).add(0.6)));
+            });
+            const haze = exp(distance.mul(this.haze.negate())).oneMinus().mul(this.melt);
             // The last film of water thins out over the sand, creeping in and out.
             const creep = sin(t.mul(0.9).add(p.x.add(p.y).mul(0.06))).mul(0.025).add(0.045).add(wide.r.mul(0.07));
             const film = smoothstep(0.0, 0.07, bedDepth.sub(creep)).mul(smoothstep(0.0, 0.10, thickness).max(smoothstep(0.3, 0.6, bedDepth)));
@@ -298,6 +351,7 @@ export class Water {
         for (const [key, value] of Object.entries(this.colors)) value.value.set(look[key]);
         this.clear.value = look.clear;
         this.chop.value = look.chop;
+        for (const key of ["haze", "melt", "mirror", "still", "glow"]) this[key].value = look[key];
         this.tall.value = tall;
     }
 

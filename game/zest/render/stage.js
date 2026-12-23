@@ -91,6 +91,10 @@ export class Stage {
             beneath.getTexture("normal").type = THREE.UnsignedByteType;
             const shade = this.occlusion = ssao(beneath.getTextureNode("depth"), sample(at => unpackRGBToNormal(facing.sample(at))), camera);
             shade.radius.value = 0.32;
+            // Every material that asks for the shade would have it made all over again.
+            const setup = shade.setup;
+            let made = null;
+            shade.setup = builder => made ??= setup.call(shade, builder);
             main.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
         } else if (beneath) main.contextNode = context({ beneath: beneath.getTextureNode() });
         if (quality.bloom) {
@@ -107,8 +111,9 @@ export class Stage {
     }
 
     /** Distant land melts into the sky behind it, as the water does. */
-    haze(sky, { haze = 0.0016, mist } = {}) {
+    haze(sky, { haze, mist, shade }) {
         this.murk.value = haze;
+        depth.value = shade;
         this.mist.value.set(mist ?? "#000000");
         this.misty.value = mist ? 0.7 : 0;
         if (this.scene.fogNode) return;

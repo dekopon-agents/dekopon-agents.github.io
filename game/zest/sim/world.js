@@ -16,10 +16,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Everything on a course that the rules can touch, built from its JSON. */
 export class World {
-    constructor(course) {
+    /** made: the slow parts of the same course from sim/raise.js, worked out off the main thread. */
+    constructor(course, made = {}) {
         this.course = course;
         this.route = new Route(course.route);
-        this.terrain = new Terrain(course.land);
+        this.terrain = new Terrain(course.land, made.land);
         this.sea = new Sea(course.waves, (x, z) => this.depth(x, z));
         const { route } = this;
         this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
@@ -52,7 +53,7 @@ export class World {
         }
         this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
         this.fans = course.fans ?? [];
-        this.garden = garden(this);
+        this.garden = made.garden ?? garden(this);
         this.solids = new Solids(this);
     }
 

@@ -46,7 +46,8 @@ export function courses(app, { mode }) {
             h("span.course-text", h("b", course.name), h("span", open ? course.line : "Finish " + COURSES[i - 1].name + " first"),
                 open && h("span.facts", best && h("i", "Best " + best), all > 0 && h("i", golden + "/" + all + " golden"))));
     };
-    return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("p", MODES[mode].line), h("div.courses", COURSES.map(cell)));
+    const dark = h("input", { type: "checkbox", checked: data.settings.dark, onchange: e => { data.settings.dark = e.target.checked; app.save.commit(); app.audio.cue("press"); } });
+    return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("div.pick-line", h("p", MODES[mode].line), h("label.after-dark", dark, "After dark")), h("div.courses", COURSES.map(cell)));
 }
 
 export function failed(app, again) {

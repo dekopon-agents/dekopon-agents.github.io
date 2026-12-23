@@ -1,13 +1,13 @@
 import { DUSK } from "./render/sky.js";
-import { SKIES, View, tall } from "./render/view.js";
+import { View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
 import { COURSES, course } from "./courses/index.js";
 import { STEP } from "./sim/craft.js";
 import { settled } from "./sim/plunge.js";
 import { Race } from "./sim/race.js";
-import { World } from "./sim/world.js";
 import { cleanOutfit } from "./sim/wardrobe.js";
 import { Save } from "./save.js";
+import { Worlds } from "./worlds.js";
 import { Beat, Judge } from "./pace.js";
 import { App } from "./ui/app.js";
 
@@ -24,9 +24,11 @@ export class Game {
         this.view = new View(canvas, options);
         this.manual = Boolean(options.manual);
         this.chosen = Boolean(options.chosen);
-        this.worlds = new Map();
+        this.worlds = new Worlds(this.view.quality.land);
         this.spare = 0;
         this.state = null;
+        /** After dark, from the next course entered on. */
+        this.dark = false;
         this.outfit = cleanOutfit(options.outfit ?? HERO);
         this.wanted = 0;
     }
@@ -38,20 +40,17 @@ export class Game {
         return this;
     }
 
-    world(id) {
-        if (!this.worlds.has(id)) this.worlds.set(id, new World(course(id)));
-        return this.worlds.get(id);
-    }
-
     /** One at a time, or two would build into one scene: he can leave his friends while their next course is loading. */
     enter(id, how) { return this.entering = Promise.resolve(this.entering).catch(() => {}).then(() => this.arrive(id, how)); }
 
     async arrive(id, how = {}) {
-        const world = this.world(id);
+        const world = await this.worlds.get(course(id));
         this.view.indoors(false);
+        this.view.dark = this.dark;
         if (this.view.world !== world) await this.view.enter(world, how);
         // The results had a sunset of their own.
         else if (this.view.party) this.view.relight();
+        await this.view.nightfall();
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         return world;
@@ -75,21 +74,8 @@ export class Game {
         this.advance(0, null);
     }
 
-    /** Fetch what a course is made of and work out its ground and water ahead of time, so that entering it is quick. */
-    async prepare(id) {
-        const { view, stage } = this, { kits = ["course", "beach", "land"], sky } = course(id), { clouds } = SKIES[sky] ?? sky, files = [...new Set([...kits, "pickups"])];
-        const all = Promise.all([
-            stage.model("cast/fans").catch(() => {}),
-            // One that failed is asked for again next time.
-            view.painted(clouds).catch(error => { delete view.sheets[clouds]; throw error; }),
-            Promise.all(files.map(file => stage.model("props/" + file))).then(() => view.props.load(...files))
-        ]);
-        all.catch(() => {});
-        // This takes a while the first time, so whatever is said about it goes on the screen first.
-        await new Promise(done => setTimeout(done, 30));
-        this.world(id);
-        await all;
-    }
+    /** Fetch what a course is made of and have its ground and water worked out ahead of time, so that entering it is quick. */
+    async prepare(id) { await Promise.all([this.view.prepare(course(id), this.dark), this.worlds.get(course(id))]); }
 
     /** What a race that was called off had in the air. */
     clear() {
@@ -121,6 +107,7 @@ export class Game {
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
+        this.dark = false;
         const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
@@ -242,7 +229,8 @@ export class Game {
         race.finale?.rest();
         view.place3d(c);
         const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
-        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        // After dark the night stays as it is.
+        if (!view.dark) view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.own.jump(c);

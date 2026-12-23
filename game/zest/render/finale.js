@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { hoard } from "./night.js";
 import { Sparks } from "./spray.js";
 
 const m4 = new THREE.Matrix4(), size = new THREE.Vector3();
@@ -43,22 +44,24 @@ class VaultView {
         const { spot, size, up } = site, safe = this.safe = new THREE.Group();
         this.door = new THREE.Group().add(view.props.single("vault-door"));
         this.door.position.set(-1.50, 0, 1.62);
-        // The hoard lights itself, so the doorway reads as gold from across the water.
-        this.glow = new THREE.PointLight("#ffc04a", 0, 26, 1.6);
-        this.glow.position.set(0, 1.7, 0.4);
-        safe.add(view.props.single("vault"), this.door, this.glow);
+        safe.add(view.props.single("vault"), this.door);
         safe.position.set(spot.x, up, spot.z);
         safe.rotation.y = spot.yaw + Math.PI;
         safe.scale.setScalar(size);
         this.group.add(safe);
+        // The hoard lights itself, so the doorway reads as gold from across the water. A light of three's own would have every material on the map made again.
+        safe.updateMatrixWorld();
+        safe.localToWorld(hoard.at.value.set(0, 1.7, 0.4));
     }
+
+    dispose() { hoard.power.value = 0; }
 
     update(dt, race, focus) {
         const { view, site, safe } = this, k = race?.finale?.k ?? 0, { time } = view;
         this.ramp.update(dt, time, focus);
         if (!safe) return;
         this.door.rotation.y = -site.swing(k);
-        this.glow.intensity = 70 * k;
+        hoard.power.value = 6 * k;
         const { spot } = site, near = Math.hypot(spot.x - focus.x, spot.z - focus.z);
         if (near < 38) for (const side of [-1, 1]) { const p = spot.at(0, side * 3); view.wake.stamp(p.x, p.z, site.base * 0.8, 0.4 * dt); }
         // Gold dust drifts out of the doorway.
