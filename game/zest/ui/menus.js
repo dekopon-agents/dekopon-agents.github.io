@@ -133,6 +133,8 @@ export function settings(app, { from, said }) {
                 if (!button.isConnected) return disarm();
                 e.preventDefault();
                 e.stopPropagation();
+                // Those belong to the browser.
+                if (/^(Control|Alt|Meta)/.test(e.code)) return;
                 disarm();
                 if (e.code !== "Escape" || action === "pause") {
                     // A key does one thing: whatever had it keeps its others, or swaps.

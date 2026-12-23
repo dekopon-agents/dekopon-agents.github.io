@@ -121,8 +121,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .story-count { min-width: 2.4em; color: #fffaf1; font-variant-numeric: tabular-nums; }
 
 /* Riding */
-.hud { padding: max(1rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); color: #fffaf1; font-family: "Zest Display", system-ui, sans-serif; font-weight: 400; transition: opacity .2s; }
-.hud.away, [data-screen="pause"] .hud, [data-screen="settings"] .hud { opacity: 0; }
+.hud { padding: max(1rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); color: #fffaf1; font-family: "Zest Display", system-ui, sans-serif; font-weight: 400; transition: opacity .2s, visibility .2s; }
+.hud.away, [data-screen="pause"] .hud, [data-screen="settings"] .hud { opacity: 0; visibility: hidden; }
 .hud-left, .hud-middle, .hud-right, .hud-place, .hud-lap, .hud-time, .hud-score, .hud-chain, .hud-speed, .hud-big, .hud-guide { paint-order: stroke fill; -webkit-text-stroke: .34em rgb(12 78 92 / .92); text-stroke: .34em rgb(12 78 92 / .92); }
 .hud-left { position: absolute; left: 1.4rem; top: .8rem; }
 .hud-place { line-height: .95; }

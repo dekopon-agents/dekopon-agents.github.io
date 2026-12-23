@@ -77,7 +77,7 @@ eleventyExcludeFromCollections: true
         document.querySelector(".ui")?.remove();
         progress(0);
         clearTimeout(timer);
-        offer(error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.");
+        offer(!document.createElement("canvas").getContext("webgl2") ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.");
       }
     };
     // A gamepad presses Play too. The menus take over once the game is in.

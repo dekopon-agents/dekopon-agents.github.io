@@ -47,7 +47,7 @@ export class App {
         still.addEventListener("change", () => this.applySettings());
         // Another tab saved: take its medals before writing anything, or they are lost.
         addEventListener("storage", e => { if (e.key === KEY) this.reread(); });
-        addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
+        addEventListener("keydown", e => { if (!e.repeat && this.screen !== "race" && (e.code === "Escape" || this.screen === "pause" && this.input.keys.get(e.code) === "pause")) this.escape(e); });
         // A link opened in a tab that has the game already.
         addEventListener("hashchange", () => {
             const code = linked();

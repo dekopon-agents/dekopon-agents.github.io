@@ -74,7 +74,8 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     const held = await page.evaluate(() => window.game.race.time);
     await step(page, 1);
     expect(await page.evaluate(() => window.game.race.time)).toBe(held);
-    await page.keyboard.press("Escape");
+    await expect(page.locator(".hud")).toBeHidden();
+    await page.keyboard.press("KeyP");
     expect(await screen(page)).toBe("race");
     // Skip to the line instead of simulating ninety seconds on a software renderer.
     await page.evaluate(() => {
