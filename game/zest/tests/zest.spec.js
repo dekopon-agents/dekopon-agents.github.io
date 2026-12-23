@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { oneThree } from "../../../scripts/one-three.mjs";
+import { RULES } from "../net/wire.js";
 
 // Shaders compile on the CPU in CI, slowly.
 test.setTimeout(300000);
@@ -150,7 +151,7 @@ async function friend(page, name) {
     const began = Date.now(), now = () => Math.floor((Date.now() - began) * 60 / 1000), room = { sockets: [], said: [] };
     const state = {
         t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
-        players: [{ seat: 0, name, rules: 1, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: 1, ready: false, loaded: false, away: false, points: 0 }]
+        players: [{ seat: 0, name, rules: RULES, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: RULES, ready: false, loaded: false, away: false, points: 0 }]
     };
     room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
     room.start = () => {
