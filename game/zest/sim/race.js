@@ -460,7 +460,8 @@ export class Race {
     sectors(racer) {
         const { gates, route } = this.world;
         const goal = racer.lap * route.length + gates[racer.gate];
-        if (racer.finish !== null || racer.travelled < goal) return;
+        // Out of time is out of time, though he coasts on for a moment.
+        if (racer.finish !== null || racer.travelled < goal || this.done && racer === this.player) return;
         const clean = racer.sectorClean;
         racer.sectorClean = true;
         racer.gate++;

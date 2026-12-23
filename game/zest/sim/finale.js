@@ -342,8 +342,9 @@ export class Finale {
     guide(racer, near) { if (this.k > 0.95) this.site.guide?.(racer, near); else racer.cut = false; }
 
     watch(racer) {
-        if (this.k > 0.95 && !racer.craft.down && this.site.crossed?.(racer, this.race.clock)) racer.leap = { until: this.race.clock + 4 };
-        if (racer.leap?.until < this.race.clock) racer.leap = null;
+        if (this.k > 0.95 && !racer.craft.down && this.site.crossed?.(racer, this.race.clock)) racer.leap = { by: this.race.clock + 1, until: this.race.clock + 4 };
+        // Over the crest he has a moment to leave the water: a hop somewhere further on isn't the jump.
+        if (racer.leap?.until < this.race.clock || racer.leap?.by < this.race.clock && !racer.craft.flying) racer.leap = null;
         if (!racer.leap || !this.site.passed?.(racer)) return;
         racer.leap = null;
         this.pay(racer);
@@ -352,7 +353,7 @@ export class Finale {
     /** Once a race, and only to the player: rivals who blunder through it get nothing. Free Ride can do it all day for the fun of it. */
     pay(racer) {
         const { race } = this, free = race.mode === "free";
-        if (racer !== race.player || racer.bonus && !free || racer.finish !== null) return;
+        if (racer !== race.player || racer.bonus && !free || racer.finish !== null || race.done) return;
         const paid = free ? 0 : BONUS;
         racer.bonus = paid;
         racer.score += paid;

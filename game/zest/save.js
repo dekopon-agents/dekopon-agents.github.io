@@ -19,6 +19,7 @@ export const fresh = () => ({ version: VERSION, outfit: cleanOutfit({}), bought:
 const LINES = Object.fromEntries(COURSES.map(c => [c.id, c.revision ?? 1]));
 
 const number = (v, low, high) => Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : null;
+const current = (raw, list) => Object.fromEntries(Object.entries(list).filter(([id]) => (raw.lines?.[id] ?? 1) === LINES[id]));
 const record = (value, check) => Object.fromEntries(Object.entries(value && typeof value === "object" ? value : {}).filter(([id]) => COURSES.some(c => c.id === id)).map(([id, v]) => [id, check(v)]).filter(([, v]) => v !== null));
 
 /** Whatever was stored, return something the game can run on. */
@@ -29,10 +30,10 @@ export function tidy(raw) {
     out.bought = [...new Set(Array.isArray(raw.bought) ? raw.bought.filter(id => typeof id === "string" && known(id)) : [])];
     out.feats = Object.keys(FEATS).filter(id => Array.isArray(raw.feats) && raw.feats.includes(id));
     out.medals = record(raw.medals, v => v === "finish" || MEDALS.includes(v) ? v : null);
-    for (const key of ["best", "laps", "attack"]) out[key] = Object.fromEntries(Object.entries(record(raw[key], v => number(v, 5, 3600))).filter(([id]) => (raw.lines?.[id] ?? 1) === LINES[id]));
+    for (const key of ["best", "laps", "attack"]) out[key] = current(raw, record(raw[key], v => number(v, 5, 3600)));
     out.stunt = record(raw.stunt, v => number(v, 0, 1e9));
     out.golden = record(raw.golden, v => Array.isArray(v) ? [...new Set(v.filter(n => Number.isInteger(n) && n >= 0 && n < 500))] : null);
-    out.ghosts = record(raw.ghosts, v => typeof v === "string" && v.length < 60000 ? v : null);
+    out.ghosts = current(raw, record(raw.ghosts, v => typeof v === "string" && v.length < 60000 ? v : null));
     out.seen = Object.fromEntries(Object.entries(raw.seen ?? {}).filter(([, v]) => v === true));
     const s = raw.settings ?? {};
     out.settings.sound = number(s.sound, 0, 1) ?? out.settings.sound;

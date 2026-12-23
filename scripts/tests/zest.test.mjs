@@ -499,6 +499,18 @@ test("waving pays once a race and never against the clock", () => {
     }
 });
 
+test("once the clock has run out, crossing the line counts for nothing", () => {
+    const race = new Race(new World(COURSES[0]), { mode: "attack" }), { player, world } = race;
+    race.time = 10;
+    race.left = 0;
+    race.end();
+    player.lap = race.laps - 1;
+    player.gate = world.gates.length - 1;
+    player.travelled = race.laps * world.route.length + 1;
+    race.sectors(player);
+    assert.ok(player.finish === null && !race.results().finished);
+});
+
 test("a ghost from under older rules is ignored and the best time kept", () => {
     const old = btoa("\0".repeat(200));
     for (const words of [old, "2:" + old, "3:" + old]) assert.equal(Ghost.read(words), null);
@@ -506,7 +518,7 @@ test("a ghost from under older rules is ignored and the best time kept", () => {
     assert.equal(save.attack["cedar-cove"], 80);
     assert.equal(save.attack["sunny-side-up"], undefined, "that course has been laid out again since");
     assert.equal(tidy({ ...save, attack: { "sunny-side-up": 70 } }).attack["sunny-side-up"], 70);
-    assert.equal(Ghost.read(save.ghosts["sunny-side-up"]), null);
+    assert.equal(save.ghosts["sunny-side-up"], undefined);
 });
 
 /** Enough of Web Audio to see which nodes are still wired up. */
@@ -733,6 +745,12 @@ test("the golden dekopon rides the crest, and only going over the top beside it 
         race.finale.happened(player, "land", { air, bad });
         assert.equal(player.bonus, paid);
     }
+    // Past it and riding on, a later hop is only a hop.
+    player.leap = { by: race.clock + 1, until: race.clock + 4 };
+    race.clock += 1.5;
+    player.craft.flying = false;
+    race.finale.watch(player);
+    assert.equal(player.leap, null);
     race.finale.rest();
     assert.equal(roller.height, small);
 });
