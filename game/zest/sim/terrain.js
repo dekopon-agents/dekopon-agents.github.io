@@ -84,5 +84,25 @@ export class Terrain {
         return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g;
     }
 
+    /** Which way the visible ground folds in the square whose near corner is (i, j): true along (i, j) to (i + step, j + step). */
+    folds(i, j, step) {
+        const { cells, grid } = this, at = j * cells + i;
+        return Math.abs(grid[at] - grid[at + step * cells + step]) < Math.abs(grid[at + step] - grid[at + step * cells]);
+    }
+
+    /** Height of the ground as drawn with every step-th point of the grid. */
+    ground(x, z, step) {
+        const { cells, cell, size, grid } = this, last = Math.floor((cells - 1) / step) * step - step;
+        const u = Math.max(0, (x + size / 2) / cell), v = Math.max(0, (z + size / 2) / cell);
+        const i = Math.min(last, Math.floor(u / step) * step), j = Math.min(last, Math.floor(v / step) * step), at = j * cells + i;
+        const f = Math.min(1, (u - i) / step), g = Math.min(1, (v - j) / step);
+        const a = grid[at], b = grid[at + step], c = grid[at + step * cells], d = grid[at + step * cells + step];
+        if (this.folds(i, j, step)) return f > g ? a + (b - a) * f + (d - b) * g : a + (c - a) * g + (d - c) * f;
+        return f + g < 1 ? a + (b - a) * f + (c - a) * g : d + (c - d) * (1 - f) + (b - d) * (1 - g);
+    }
+
+    /** The lowest that any quality level draws the ground. */
+    floor(x, z) { return Math.min(this.ground(x, z, 1), this.ground(x, z, 2)); }
+
     depth(x, z) { return -this.height(x, z); }
 }

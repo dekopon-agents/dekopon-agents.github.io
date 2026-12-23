@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { Fn, abs, dot, float, max, mix, normalWorldGeometry, positionWorld, saturate, sin, smoothstep, texture, vec2, vec3 } from "three/tsl";
-import { noise } from "../sim/terrain.js";
+import { stood } from "../sim/garden.js";
 
 /** Ground and seabed. Deep bed the eye can't reach is left out. */
 export class Land {
@@ -20,7 +20,7 @@ export class Land {
         for (let j = 0; j + step < cells; j += step) for (let i = 0; i + step < cells; i += step) {
             if (Math.max(at(i, j), at(i + step, j), at(i, j + step), at(i + step, j + step)) < -7.4) continue;
             const a = id(i, j), b = id(i + step, j), c = id(i, j + step), d = id(i + step, j + step);
-            if (Math.abs(at(i, j) - at(i + step, j + step)) < Math.abs(at(i + step, j) - at(i, j + step))) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d);
+            if (terrain.folds(i, j, step)) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d);
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -63,64 +63,18 @@ export class Land {
     }
 }
 
-const TAU = Math.PI * 2;
-
-const CORALS = ["pink", "gold", "plum", "rust"];
-
-/** Decide what grows where. Same course, same garden. */
-export function garden(world, { density = 1, props }) {
-    const { terrain, route, course } = world, placed = [];
-    let seed = 91;
-    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const matrix = (x, y, z, yaw, size, lean, turn) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, yaw, turn, "YXZ")), typeof size === "number" ? new THREE.Vector3().setScalar(size) : new THREE.Vector3(...size));
-    const put = (name, x, z, { yaw = random() * TAU, size = 1, sink = 0.1, lean = 0, turn = 0, y } = {}) => {
-        if (props.has(name)) placed.push({ name, matrix: matrix(x, (y ?? terrain.height(x, z)) - sink * (typeof size === "number" ? size : 1), z, yaw, size, lean, turn) });
+/** Pictures of what the course's garden says is there. density: how much of the small stuff to keep. put adds furniture. */
+export function dress(world, { density = 1 }) {
+    const at = new THREE.Vector3(), turned = new THREE.Quaternion(), scale = new THREE.Vector3(), tip = new THREE.Euler();
+    const matrix = ({ x, y, z, turn, size }) => new THREE.Matrix4().compose(at.set(x, y, z), turned.set(...turn), scale.set(...size));
+    const placed = world.garden.filter(thing => !(thing.spare >= density)).map(thing => ({ name: thing.name, matrix: matrix(thing) }));
+    /** roll: tipped along its length, for things strung between posts. */
+    const put = (name, x, z, { roll = 0, ...how }) => {
+        const thing = stood(world.terrain, name, x, z, how);
+        if (roll) thing.turn = turned.setFromEuler(tip.set(0, how.yaw, roll, "YXZ")).toArray();
+        placed.push({ name, matrix: matrix(thing) });
     };
-    const slope = (x, z) => Math.hypot(terrain.height(x + 1.5, z) - terrain.height(x - 1.5, z), terrain.height(x, z + 1.5) - terrain.height(x, z - 1.5)) / 3;
-    const style = { trees: 1, palms: 1, boulders: 1, stone: "pink", cedars: 0, cell: 4.6, scale: 1, ...course.garden };
-    const clear = (x, z, r) => !(course.keep ?? []).some(k => Math.hypot(k.x - x, k.z - z) < k.r + r);
-    const patchy = (x, z) => noise(x * 0.05 + 40, z * 0.05);
-    const half = terrain.size / 2 - 4, cell = style.cell / Math.sqrt(density);
-    const plant = (name, x, z, { size, ...rest }) => put(name, x, z, { size: typeof size === "number" ? size * style.scale : size.map(s => s * style.scale), ...rest });
-    for (let gx = -half; gx < half; gx += cell) for (let gz = -half; gz < half; gz += cell) {
-        const x = gx + random() * cell, z = gz + random() * cell, pick = random(), more = random();
-        const h = terrain.height(x, z);
-        if (h < -2.8) continue;
-        if (h < -0.7 && style.coral && noise(x * 0.11, z * 0.11 + 9) > -0.15 && pick < style.coral) {
-            for (let i = 0; i < 1 + more * 2.5; i++) plant("coral-" + CORALS[Math.floor(random() * 4)], x + random() * 3.4, z + random() * 3.4, { size: Math.min(2.2, -h * 0.85) * (0.6 + random() * 0.4), sink: 0.05 });
-            continue;
-        }
-        if (h < -1.6) continue;
-        const steep = slope(x, z), patch = patchy(x, z);
-        if (h > 2.3 && steep < 1.0 && clear(x, z, 3)) {
-            if (pick < 0.62 * style.trees) {
-                if (random() < style.cedars) plant("cedar-tree-" + (1 + Math.floor(random() * 2)), x, z, { size: 0.8 + more * 0.7 });
-                else plant("tree-clump-" + (1 + Math.floor(random() * 3)), x, z, { size: 0.9 + more * 0.8, sink: 0.35 });
-            } else if (pick < 0.62 * style.trees + 0.20) plant("bush", x, z, { size: 0.8 + more * 0.9 });
-        } else if (h > 1.25 && h < 2.6 && clear(x, z, 1.2)) {
-            if (pick < 0.10 * style.palms) plant("palm-" + (1 + Math.floor(random() * 2)), x, z, { size: 0.9 + more * 0.45 });
-            else if (pick < 0.30 && patch > -0.3) plant("grass-tuft", x, z, { size: 0.8 + more * 0.7 });
-            else if (pick < 0.40) plant("flower-bush", x, z, { size: 0.8 + more * 0.4 });
-        }
-        if (h > -1.3 && steep > 0.42 && pick > 1 - 0.55 * style.boulders && clear(x, z, 2)) {
-            const stone = style.stone === "mixed" ? (patch > 0 ? "pink" : "grey") : style.stone;
-            plant("boulder-" + stone + "-" + (1 + Math.floor(random() * 3)), x, z, { size: 1.1 + more ** 2 * 2.6, sink: 0.35 });
-        }
-        // Cliffs are stacked columns: the steeper the ground, the more of them per step.
-        if (h > 0.6 && steep > 0.85 && clear(x, z, 2)) for (let i = 0, n = Math.min(3, steep * 1.05 * style.boulders + random()); i < n - 1; i++) {
-            const stone = style.stone === "mixed" ? (patch > 0 ? "pink" : "grey") : style.stone;
-            plant("boulder-" + stone + "-" + (1 + Math.floor(random() * 3)), x + random() * cell, z + random() * cell, { size: [2.6 + random() * 2.2, 2.6 + random() * 2.4, 2.6 + random() * 2.2], sink: 1.5 });
-        }
-        // Green spills over the top of them.
-        if (h > 5 && steep >= 0.9 && steep < 2.6 && more < 0.62 * style.trees) plant("tree-clump-" + (1 + Math.floor(random() * 3)), x, z, { size: 1.1 + random() * 0.9, sink: -1.1 });
-    }
-    // Rocks he can hit stand out from the scenery: always grey, always awash.
-    world.rocks.filter(r => !r.post).forEach((rock, i) => {
-        put("boulder-grey-" + (1 + i % 3), rock.x, rock.z, { size: rock.r / 1.0, y: -0.25 * rock.r, sink: 0 });
-        put("boulder-grey-" + (1 + (i + 1) % 3), rock.x + rock.r * 0.9, rock.z + rock.r * 0.5, { size: rock.r * 0.45, y: -0.2 * rock.r, sink: 0 });
-    });
-    for (const { name, x, z, yaw = 0, size = 1, y, sink = 0 } of course.props ?? []) put(name, x, z, { yaw: yaw * Math.PI / 180, size, y, sink });
-    return { placed, put, random };
+    return { placed, put };
 }
 
 /** Walk from open water toward land and find where the sand reaches a height. */
