@@ -30,9 +30,11 @@ export class Props {
 
     async load(...files) {
         files = files.filter(file => !this.files.has(file));
+        // Without its kit a buoy is judged but never drawn, so a failed one fails the load.
+        const loaded = await Promise.all(files.map(file => this.stage.model("props/" + file)));
         for (const file of files) this.files.add(file);
         const paints = new Paints(0.2), fresh = [];
-        for (const gltf of (await Promise.all(files.map(file => this.stage.model("props/" + file).catch(() => null)))).filter(Boolean)) for (const node of gltf.scene.children) {
+        for (const gltf of loaded) for (const node of gltf.scene.children) {
             const tables = new Map();
             node.updateMatrixWorld(true);
             node.traverse(o => {

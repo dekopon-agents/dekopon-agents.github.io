@@ -54,6 +54,35 @@ for (const course of COURSES) test("a rider can finish " + course.name + " in a 
     assert.equal(world.pickups.filter(p => p.kind === "golden-dekopon").length, 3);
 });
 
+test("a newer game's save is not written over, and two tabs keep each other's medals", () => {
+    const shelf = stored => ({ getItem: () => stored, setItem: (_, value) => { stored = value; } });
+    const newer = JSON.stringify({ version: 99, medals: { "sunny-side-up": "gold" } }), kept = shelf(newer);
+    const old = new Save(kept);
+    assert.equal(old.commit(), false);
+    assert.equal(old.import(JSON.stringify(fresh())), true);
+    assert.equal(kept.getItem(), newer);
+    assert.equal(new Save(shelf(null)).import(newer), false);
+    old.erase();
+    assert.equal(JSON.parse(kept.getItem()).version, 1, "erasing is asked for");
+
+    const both = shelf(null), a = new Save(both), b = new Save(both);
+    a.data.medals["sunny-side-up"] = "gold";
+    a.commit();
+    b.read();
+    b.data.settings.sound = 0.1;
+    b.commit();
+    assert.deepEqual(new Save(both).data.medals, { "sunny-side-up": "gold" });
+});
+
+test("a wave with a full meter keeps its reward for later", () => {
+    const race = new Race(new World(CALM), { mode: "tour" });
+    race.player.craft.meter = 1;
+    assert.equal(race.payWave(), false);
+    race.player.craft.meter = 0.5;
+    assert.equal(race.payWave(), true);
+    assert.equal(race.player.craft.meter, 0.6);
+});
+
 test("red buoys are passed on the right, yellow on the left", () => {
     const world = new World(CALM);
     const pass = (index, offset) => {

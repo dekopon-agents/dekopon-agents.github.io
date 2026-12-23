@@ -32,8 +32,8 @@ export class Game {
 
     get stage() { return this.view.stage; }
 
-    async load(progress) {
-        await this.view.load(progress);
+    async load() {
+        await this.view.load();
         return this;
     }
 
@@ -348,7 +348,10 @@ function pickQuality({ quality, tier }) {
 export async function start({ canvas, progress, bare = false, ...options }) {
     const save = new Save();
     const game = new Game(canvas, { ...options, chosen: Boolean(options.quality), quality: options.quality ?? pickQuality(save.data.settings), outfit: bare ? HERO : save.data.outfit });
-    await game.load(progress);
+    let part = 0;
+    // How many downloads there will be isn't known, so each one takes a tenth of what is left.
+    game.stage.loaded = () => progress?.(part += (1 - part) / 10);
+    await game.load();
     if (!bare && !options.quality && save.data.settings.quality === "auto") game.stage.sharpest = 1.5;
     const fit = () => game.stage.resize(canvas.clientWidth, canvas.clientHeight);
     addEventListener("resize", fit);
@@ -362,6 +365,8 @@ export async function start({ canvas, progress, bare = false, ...options }) {
         };
         await app.open();
     }
+    game.stage.loaded = null;
+    progress?.(1);
     game.run();
     return game;
 }

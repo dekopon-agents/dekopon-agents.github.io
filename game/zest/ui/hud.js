@@ -39,6 +39,7 @@ export class Hud {
         this.pops = h("div.hud-pops");
         this.big = h("div.hud-big");
         this.tip = h("div.hud-tip");
+        this.lesson = h("div.hud-teach");
         this.marks = strip(0).map(({ name }) => h(name.length > 1 ? "i" : "b", name.length > 1 ? "" : name));
         this.compass = h("div.hud-compass", { "aria-hidden": "true" }, this.marks);
         this.way = h("span");
@@ -47,7 +48,7 @@ export class Hud {
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
         this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time, this.chain), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, h("div.hud-guide", this.lost, this.sand, this.pops), this.touch(), this.say);
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
@@ -92,6 +93,9 @@ export class Hud {
         this.pops.replaceChildren();
         this.big.replaceChildren();
         this.tip.replaceChildren();
+        this.lesson.replaceChildren();
+        this.throttled = this.steered = 0;
+        this.jumped = false;
         this.sand.replaceChildren();
         this.lost.classList.remove("on");
         this.lap.textContent = this.time.textContent = "";
@@ -155,6 +159,7 @@ export class Hud {
         const heading = headingOf(this.app.view.camera.quaternion);
         this.turnCompass(heading);
         this.guide(race, p, c, heading);
+        this.teach(race, p, c, dt);
         this.plot(race);
     }
 
@@ -193,6 +198,43 @@ export class Hud {
         }
     }
 
+    learnt(id) {
+        const { save } = this.app;
+        if (save.data.seen[id]) return;
+        save.data.seen[id] = true;
+        save.commit();
+    }
+
+    /** A new player's lessons, one at a time, each up until he has done it. A warning or a tip comes first. */
+    teach(race, p, c, dt) {
+        const { app } = this, { seen } = app.save.data, riding = !race.done && p.finish === null;
+        const { throttle = 0, steer = 0 } = app.input.out ?? {};
+        if (!seen.drive && riding && race.time > 0 && Math.hypot(c.vx, c.vz) > 3) {
+            if (throttle > 0.5) this.throttled += dt;
+            if (Math.abs(steer) > 0.3) this.steered += dt;
+            if (this.throttled > 1 && this.steered > 0.4) this.learnt("drive");
+        }
+        const busy = !riding || this.last.lost || this.last.sand || this.tip.childElementCount;
+        const id = busy ? "" : !seen.drive ? "drive" : !seen.buoys && race.mode !== "free" ? "buoys" : !seen.tricks && this.jumped ? "tricks" : "";
+        const said = id && id + app.input.device;
+        if (this.last.teach === said) return;
+        this.last.teach = said;
+        this.root.classList.toggle("teaching", Boolean(id));
+        if (!id) return this.lesson.replaceChildren();
+        const words = h("p", ...this.words(id));
+        this.lesson.replaceChildren(words);
+        this.say.textContent = words.textContent;
+    }
+
+    words(id) {
+        const { app } = this, key = action => app.key(action, 1);
+        if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
+        if (id === "tricks") return [key("hop"), " in the air to flip. Steer too for a spin."];
+        if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
+        if (app.input.device === "touch") return ["Hold ", key("throttle"), " to go. Slide ◀ ▶ to steer."];
+        return [key("throttle"), " to go. ", key("left"), " and ", key("right"), " steer."];
+    }
+
     plot(race) {
         race.racers.forEach((r, i) => {
             const at = onMap(r.craft.x, r.craft.z, this.box, 12), dot = this.dots[i], was = this.drawn[i];
@@ -209,7 +251,8 @@ export class Hud {
     }
 
     pop(title, detail, kind = "") {
-        while (this.pops.childElementCount >= 2) this.pops.firstChild.remove();
+        // The line that says which side of a buoy outlasts whatever pops after it.
+        while (this.pops.childElementCount >= 2) (this.pops.querySelector(".pop:not(.wrong)") ?? this.pops.firstChild).remove();
         const pop = h("div.pop" + (kind ? "." + kind : ""), h("b", title), detail && h("span", detail));
         this.pops.append(pop);
         setTimeout(() => pop.remove(), 1700);
@@ -253,7 +296,7 @@ export class Hud {
         if (e.type === "buoy") {
             this.pop(e.level === 5 ? "Max zest!" : "Clean!", "+" + 100 * e.level, "good");
         }
-        if (e.type === "buoy-miss") this.pop("Wrong side", e.buoy.color === "red" ? "Keep right of red" : "Keep left of yellow", "bad");
+        if (e.type === "buoy-miss") this.pop("Wrong side", e.buoy.color === "red" ? "Keep right of red" : "Keep left of yellow", "bad.wrong");
         if (e.type === "buoy-hit") this.pop("Boing!", "Engine back to zero", "bad");
         if (e.type === "combo") this.pop(e.tricks.map(t => LABELS[t]).join(" + "), (e.times > 1 ? "×" + e.times + "  " : "") + "+" + points(e.paid), "trick");
         if (e.type === "lap") this.shout(e.last ? "Final lap!" : "Lap " + e.lap, "lap", 1300);
@@ -270,13 +313,12 @@ export class Hud {
         if (e.type === "pickup" && e.kind === "bucket-spade") this.pop("Bucket & spade", "Keeps your engine through a spill", "good");
         if (e.type === "pickup" && e.kind === "leaf-shield") this.pop("Leaf shield", "Takes one knock", "good");
         if (e.type === "pass" || e.type === "lap" || e.type === "finish") this.say.textContent = e.type === "lap" ? "Lap " + e.lap : PLACE_WORD[race.player.place];
-        // First race: teach each thing once, when it matters.
-        const seen = app.save.data.seen;
-        const teach = (id, ...content) => { if (!seen[id]) { seen[id] = true; app.save.commit(); this.hint(...content); } };
-        if (e.type === "launch" && e.power > 4) {
-            if (!seen.tricks) teach("tricks", app.key("hop", 1), " in the air to flip. Steer too for a spin.");
-            else if (!this.tip.firstChild) teach("lean", "Hold ", app.key("brake", 1), " in the air to lean back and land clean.");
-        }
-        if (e.type === "buoy" && race.player.craft.meter > 0.5) teach("boost", app.key("boost", 1), " for Zest Boost.");
+        // Lessons end when he does the thing: a buoy on the right side, a trick landed.
+        if (e.type === "buoy") this.learnt("buoys");
+        if (e.type === "trick") this.learnt("tricks");
+        if (e.type === "launch" && e.power > 4) this.jumped = true;
+        const { seen } = app.save.data;
+        if (e.type === "buoy" && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " for Zest Boost."); }
+        if (e.type === "launch" && e.power > 4 && seen.tricks && !seen.lean && !this.tip.firstChild) { this.learnt("lean"); this.hint("Hold ", app.key("brake", 1), " in the air to lean back and land clean."); }
     }
 }

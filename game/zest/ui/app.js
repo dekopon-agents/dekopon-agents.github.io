@@ -1,16 +1,20 @@
 import { h } from "./dom.js";
 import * as menus from "./menus.js";
-import { opening } from "./story.js";
+import { first, opening } from "./story.js";
 import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
 import { ACTIONS, Input } from "../input.js";
+import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
+import { KEY } from "../save.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
 
 const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
 const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
+/** Milliseconds with nothing arriving before the player is offered a Retry. */
+const STALL = 20000;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Screens and the flow between them: title, courses, wardrobe, race, pause, results. */
@@ -38,8 +42,11 @@ export class App {
             if (document.hidden && this.screen === "race") this.pause();
         });
         still.addEventListener("change", () => this.applySettings());
+        // Another tab saved: take its medals before writing anything, or they are lost.
+        addEventListener("storage", e => { if (e.key === KEY) this.reread(); });
         addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
         this.applySettings();
+        padMenus(this);
     }
 
     key(action, most = 2) {
@@ -62,11 +69,18 @@ export class App {
         document.body.classList.toggle("calm", calm);
     }
 
+    reread() {
+        this.save.read();
+        this.applySettings();
+        this.input.remap(this.save.data.settings.keys);
+        if (this.screen === "settings") this.go("settings", { from: this.from });
+    }
+
     escape(e) {
         if (this.screen === "pause") { e.preventDefault(); this.resume(); }
         else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
         else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
-        else if (["courses", "wardrobe"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
+        else if (["courses", "wardrobe", "failed"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
     }
 
     show(name, element) {
@@ -75,7 +89,8 @@ export class App {
         this.panel.replaceChildren(...(element ? [element] : []));
         this.input.active = name === "race";
         if (name !== "race") this.input.release();
-        const first = element?.querySelector("button.hot, button:not([disabled]):not([tabindex='-1'])");
+        // Two queries: one list would take whichever comes first on the page, which is Back.
+        const first = element?.querySelector("button.hot") ?? element?.querySelector("button:not([disabled]):not([tabindex='-1'])");
         first?.focus({ preventScroll: true, focusVisible: this.input.device !== "touch" });
     }
 
@@ -96,19 +111,43 @@ export class App {
         this.save.commit();
     }
 
-    /** Hide the seams while the scene is rebuilt. */
-    async behind(work) {
+    /** Hide the seams while the scene is rebuilt. A download that fails ends in a Retry, and so does one that stops. */
+    async behind(work, again) {
         this.veil.classList.add("on");
         await new Promise(done => setTimeout(done, document.body.classList.contains("calm") ? 0 : 180));
-        try { await work(); } finally { this.veil.classList.remove("on"); }
+        let timer;
+        const reload = h("p", "Still loading… ", h("button", { type: "button", onclick: () => location.reload() }, "Retry"));
+        const wait = () => {
+            clearTimeout(timer);
+            reload.remove();
+            timer = setTimeout(() => { this.toasts.replaceChildren(reload); reload.lastChild.focus(); }, STALL);
+        };
+        this.game.stage.loaded = wait;
+        wait();
+        try {
+            await work();
+            return true;
+        } catch (error) {
+            console.warn(error);
+            this.hud.end();
+            this.audio.ride(null, 0);
+            this.show("failed", menus.failed(this, again));
+            return false;
+        } finally {
+            clearTimeout(timer);
+            reload.remove();
+            this.game.stage.loaded = null;
+            this.veil.classList.remove("on");
+        }
     }
 
     async open() {
         const { data } = this.save;
         await this.game.beach();
+        if (this.save.newer) this.toast(menus.unsaved(this.save));
         if (data.seen.opening) return this.go("title");
-        data.seen.opening = true;
-        this.save.commit();
+        // The first picture comes in with the game, not onto an empty frame.
+        await first();
         this.go("opening");
         this.audio.play("title");
     }
@@ -116,10 +155,18 @@ export class App {
     async go(name, options = {}) {
         if (name === "pause") { this.show("pause", menus.pause(this)); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
-        if (name === "opening") { this.show("opening", opening(this, () => this.go("title"))); return; }
+        if (name === "opening") {
+            // Seen once it is finished or skipped, so a closed tab brings it back.
+            this.show("opening", opening(this, () => {
+                this.save.data.seen.opening = true;
+                this.save.commit();
+                this.go("title");
+            }));
+            return;
+        }
         if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
         if (name === "wardrobe") {
-            await this.behind(() => this.game.garage(this.save.data.outfit));
+            if (!await this.behind(() => this.game.garage(this.save.data.outfit), () => this.go("wardrobe"))) return;
             this.audio.play("title");
             this.closet = new Wardrobe(this);
             this.show("wardrobe", this.closet.root);
@@ -128,7 +175,7 @@ export class App {
         if (name === "title") {
             this.hud.end();
             this.audio.pause(false);
-            if (this.game.state !== "title" || this.screen === "wardrobe") await this.behind(() => this.game.beach());
+            if ((this.game.state !== "title" || this.screen === "wardrobe") && !await this.behind(() => this.game.beach(), () => this.go("title"))) return;
             this.audio.play("title");
             this.show("title", menus.title(this));
         }
@@ -139,10 +186,11 @@ export class App {
         this.mode = mode;
         this.feats.clear();
         this.show("loading", null);
-        await this.behind(async () => {
+        const loaded = await this.behind(async () => {
             const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
             await this.game.start(id, { mode, ghost });
-        });
+        }, () => this.race(id, mode));
+        if (!loaded) return;
         this.recorder = mode === "attack" ? new Recorder() : null;
         this.over = 0;
         this.settled = false;
@@ -151,12 +199,7 @@ export class App {
         this.hud.begin(this.game.race);
         this.show("race", null);
         this.game.canvas.focus();
-        const { seen } = this.save.data;
-        if (mode !== "free" && !seen.buoys) {
-            this.hud.hint("Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), ".");
-            seen.buoys = true;
-            this.save.commit();
-        } else if (mode === "free") this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
+        if (mode === "free" && this.save.data.seen.drive) this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
     }
 
     /** The browser took the graphics away. Only a fresh page gets them back. */
@@ -194,8 +237,9 @@ export class App {
         this.show("photo", h("div.photo", h("p", "Drag to orbit, scroll to zoom."), h("button.wide.hot", { type: "button", onclick: snap }, "Save photo"), h("button.wide", { type: "button", onclick: () => this.pause() }, "Done")));
     }
 
-    dressUp(outfit, craft) { return this.game.dressUp(outfit, craft); }
-    redress() { return this.game.redress(this.save.data.outfit); }
+    dressUp(outfit, craft) { return this.game.dressUp(outfit, craft).catch(() => this.missed()); }
+    redress() { return this.game.redress(this.save.data.outfit).catch(() => this.missed()); }
+    missed() { this.toast("Couldn’t download that. Try it again."); }
     emote(name) { this.game.emote(name); this.audio.cue("emote", { name }); }
     spinTo(yaw) { this.game.spinTo(yaw); }
     frame(slot) { this.game.frame(slot); }
@@ -235,7 +279,7 @@ export class App {
         const news = settle(data, results, [...this.feats]);
         // Ghosts from older rules are gone, so any finish replaces a missing one.
         if (results.mode === "attack" && results.time && !(Ghost.read(data.ghosts[results.course])?.length < results.time)) data.ghosts[results.course] = this.recorder.write();
-        this.save.commit();
+        if (!this.save.commit()) this.toast(menus.unsaved(this.save));
         this.hud.end();
         this.audio.play("party");
         this.audio.cue("cheer");

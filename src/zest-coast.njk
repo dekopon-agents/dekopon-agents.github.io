@@ -18,7 +18,7 @@ eleventyExcludeFromCollections: true
     <a class="docs" href="{{ site.releaseNotes }}">Docs {{ release.tag }}</a>
     <h1><img src="/assets/zest/art/logo.webp" width="1000" height="640" alt="Zest Coast"></h1>
     <div class="boot">
-      <button type="button" id="start"><span>Play</span></button>
+      <button type="button" id="start" autofocus><span>Play</span></button>
       <p id="notice" role="status"></p>
       <noscript>Enable JavaScript to play.</noscript>
     </div>
@@ -30,10 +30,32 @@ eleventyExcludeFromCollections: true
     const play = document.querySelector("#start");
     const label = play.firstElementChild;
     const canvas = document.querySelector("#sea");
+    const notice = document.querySelector("#notice");
+    let retry = false, timer;
+    // A browser remembers a module that failed to download, so only a fresh page can try again.
+    const offer = text => {
+      retry = true;
+      label.textContent = "Retry";
+      play.disabled = false;
+      notice.textContent = text;
+    };
     play.onclick = async () => {
+      if (retry) {
+        try { sessionStorage.setItem("zest.retry", "1"); } catch { /* they press Play again */ }
+        return location.reload();
+      }
       play.disabled = true;
       label.textContent = "Loading…";
-      const progress = part => play.style.setProperty("--loaded", part);
+      const progress = part => {
+        play.style.setProperty("--loaded", part);
+        retry = false;
+        play.disabled = true;
+        label.textContent = "Loading…";
+        notice.textContent = "";
+        clearTimeout(timer);
+        if (part < 1) timer = setTimeout(() => offer("Still loading. Slow connection?"), 20000);
+      };
+      progress(0);
       try {
         const { start } = await import("/assets/zest/main.js");
         canvas.hidden = false;
@@ -44,11 +66,21 @@ eleventyExcludeFromCollections: true
         canvas.hidden = true;
         document.querySelector(".ui")?.remove();
         progress(0);
-        label.textContent = "Retry";
-        play.disabled = false;
-        document.querySelector("#notice").textContent = error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.";
+        clearTimeout(timer);
+        offer(error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.");
       }
     };
+    // A gamepad presses Play too. The menus take over once the game is in.
+    let held = false;
+    const pads = setInterval(() => {
+      if (document.body.classList.contains("playing")) return clearInterval(pads);
+      const down = [...navigator.getGamepads?.() ?? []].some(pad => pad?.buttons.some(button => button.pressed));
+      if (held && !down && !play.disabled) play.click();
+      held = down;
+    }, 50);
+    try {
+      if (sessionStorage.getItem("zest.retry")) { sessionStorage.removeItem("zest.retry"); play.click(); }
+    } catch { /* storage blocked */ }
   </script>
 </body>
 </html>

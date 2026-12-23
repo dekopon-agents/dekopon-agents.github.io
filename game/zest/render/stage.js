@@ -129,7 +129,10 @@ export class Stage {
     }
 
     model(path) {
-        if (!this.cache.has(path)) this.cache.set(path, this.loader.loadAsync("/assets/zest/" + path + ".glb"));
+        if (!this.cache.has(path)) this.cache.set(path, this.loader.loadAsync("/assets/zest/" + path + ".glb").then(
+            gltf => { this.loaded?.(); return gltf; },
+            // A failed download is asked for again next time.
+            error => { this.cache.delete(path); throw error; }));
         return this.cache.get(path);
     }
 
@@ -138,6 +141,7 @@ export class Stage {
         map.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
         map.anisotropy = 8;
+        this.loaded?.();
         return map;
     }
 

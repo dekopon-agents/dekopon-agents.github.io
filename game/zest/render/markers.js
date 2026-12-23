@@ -68,6 +68,8 @@ export class Markers {
     /** Where he goes next: a buoy, the finish, or along the sandbar. Nothing while he needs showing back to the course first, or is lined up with an open ramp. */
     next(race) {
         if (!race || race.player.finish !== null || race.done || this.view.party) return null;
+        // On the title screen he sits in a Free Ride that never starts.
+        if (race.mode === "free" && race.time < 0) return null;
         const { player: p } = race, { buoys } = this.world;
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (p.cut) {

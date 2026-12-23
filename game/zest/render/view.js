@@ -53,11 +53,10 @@ export class View {
 
     get camera() { return this.stage.camera; }
 
-    async load(progress = () => {}) {
+    async load() {
         const { stage } = this;
         await stage.init();
-        let done = 0;
-        const paint = (name, options) => stage.texture(name, options).then(map => { progress(++done / 13 * 0.5); return map; });
+        const paint = (name, options) => stage.texture(name, options);
         const color = { color: true }, flat = { color: true, repeat: false };
         const names = { water: {}, wall: {}, foam: {}, caustics: {}, lip: color, spray: flat, sheet: {}, sand: color, seabed: color, grass: color, rock: color, canopy: color };
         const maps = this.maps = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([name, options]) => [name, await paint(name, options)])));
@@ -109,10 +108,11 @@ export class View {
     /** Build a course's ground, plants, buoys, pickups and fans. */
     async enter(world) {
         this.leave();
-        this.world = world;
+        this.world = null;
         const { course, terrain } = world, { props, place } = this;
         const { clouds } = SKIES[course.sky] ?? course.sky;
         const [fans] = await Promise.all([world.fans.length ? this.stage.model("cast/fans").catch(() => null) : null, this.painted(clouds), props.load(...(course.kits ?? ["course", "pickups", "beach", "land"]))]);
+        this.world = world;
         const half = this.bed.image.data;
         for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(terrain.grid[i]);
         this.bed.needsUpdate = true;
@@ -150,10 +150,10 @@ export class View {
         if (Boolean(this.inside) === on) return;
         if (on) {
             this.plate ??= await this.stage.texture("../art/garage", { color: true, repeat: false });
+            await this.props.load("garage");
             this.shape ??= uniform(new THREE.Vector2(1, 1));
             this.outside = scene.backgroundNode;
             scene.backgroundNode = this.backdrop ??= vec4(texture(this.plate, vec2(screenUV.x, screenUV.y.oneMinus()).sub(vec2(0.5, 0.5)).mul(this.shape).add(0.5)).rgb, 1);
-            await this.props.load("garage");
             this.table ??= this.props.has("turntable") ? this.props.single("turntable") : new THREE.Group();
             this.table.scale.set(0.84, 1, 0.84);
             this.set(STUDIO_WARM);

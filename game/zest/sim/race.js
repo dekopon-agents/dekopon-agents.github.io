@@ -262,7 +262,8 @@ export class Race {
 
     /** A wave at the fans is worth a little Zest, once a race and never against the clock. */
     payWave() {
-        if (this.mode === "attack" || this.waved) return false;
+        // A full meter has no room for it, so the wave is still to be had.
+        if (this.mode === "attack" || this.waved || this.player.craft.meter >= 1) return false;
         this.waved = true;
         this.player.craft.meter = Math.min(1, this.player.craft.meter + 0.10);
         return true;
