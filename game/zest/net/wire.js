@@ -15,6 +15,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
 const tick = v => whole(v, 0, 0xffffffff);
 const maybe = check => v => v === null || check(v);
+const missing = check => v => v === undefined || check(v);
 const flag = v => typeof v === "boolean";
 const seat = v => whole(v, 0, SEATS - 1);
 const text = most => v => typeof v === "string" && v.length <= most;
@@ -25,7 +26,8 @@ const each = (check, most) => v => Array.isArray(v) && v.length <= most && v.eve
 /** An object with at least these, each passing its check. */
 const like = checks => v => Boolean(v) && typeof v === "object" && Object.entries(checks).every(([key, check]) => check(v[key]));
 
-const setup = { course: id, laps: v => whole(v, 1, 9), catch_up: flag };
+// Servers before 0.2.0 have no more.
+const setup = { course: id, laps: v => whole(v, 1, 9), catch_up: flag, more: missing(text(256)) };
 const TELLS = {
     welcome: like({ v: number, code: v => typeof v === "string" && /^[A-Z0-9]{6}$/.test(v), seat, token: text(64), now: tick, away: tick, progress: maybe(like({ world: tick, lap: v => whole(v, 0, 9), at: number, keep: text(512) })) }),
     room: like({
@@ -36,6 +38,7 @@ const TELLS = {
     kit: like({ seat, kit: text(1024) }),
     emote: like({ now: tick, seat, id }),
     duck: like({ now: tick, from: seat, to: seat }),
+    item: like({ now: tick, seat, body: text(200) }),
     bye: like({ why: text(32) })
 };
 
