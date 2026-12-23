@@ -89,12 +89,15 @@ export const SHOTS = {
     "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.bonus", 1.9),
     // What is hidden far out to sea, from where he first gets the news.
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["secret-" + id, { width: 1440, height: 810, app: true, setup: put("free", 0.1, "world => { document.body.classList.add('calm'); document.querySelector('.hud-big').replaceChildren(); const { x, z } = world.course.secret, { from = [-36, 14], up = 0 } = window.tweak; return { x: x + from[0], z: z + from[1], yaw: Math.atan2(-from[0], -from[1]) }; }", id) }])),
+    // Each panel of the opening, every bubble out.
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5].map(panel => ["opening-" + (panel + 1), { width: 1440, height: 810, app: true, setup: new Function("game", "return (async () => { game.app.panel.replaceChildren(); await game.app.go('opening'); for (let i = 0; i < 30 && !document.querySelector('.story-count').textContent.startsWith('" + (panel + 1) + "'); i++) { document.querySelector('.story-bar .hot').click(); await new Promise(r => setTimeout(r, 300)); } await new Promise(r => setTimeout(r, 7000)); })()") }])),
+    failed: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); await game.app.behind(() => Promise.reject(new Error("offline")), () => {}); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
     settings: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); game.app.go("settings"); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
     wardrobe: { width: 1672, height: 941, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("wardrobe"); await game.dressUp({ ...game.outfit, face: "none", eyewear: "sunglasses", torso: "peel-jacket" }); for (let i = 0; i < 30; i++) game.update(1 / 60); } }
 };
 
 // The same screens on a phone, both ways up.
-for (const name of ["title", "courses", "hud", "hud-off", "hud-wrong", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe", ...Object.keys(SHOTS).filter(name => name.startsWith("finale-"))]) {
+for (const name of ["title", "opening-1", "opening-2", "opening-3", "opening-4", "opening-5", "opening-6", "failed", "courses", "hud", "hud-off", "hud-wrong", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe", ...Object.keys(SHOTS).filter(name => name.startsWith("finale-"))]) {
     SHOTS[name + "-tall"] = { ...SHOTS[name], width: 390, height: 844, phone: true };
     SHOTS[name + "-wide"] = { ...SHOTS[name], width: 844, height: 390, phone: true };
 }
