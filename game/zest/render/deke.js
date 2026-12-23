@@ -3,7 +3,9 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { STARTLED, drape, fuse, own, reveal, tint } from "./materials.js";
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
-const a = v(), b = v(), c = v(), d = v(), e = v(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
+const a = v(), b = v(), q = new THREE.Quaternion(), above = new THREE.Quaternion(), euler = new THREE.Euler();
+const goal = v(), start = v(), elbow = v(), tip = v(), line = v(), side = v(), bend = v(), to = v(), pole = v();
+const SIDES = [["L", 1], ["R", -1]], NONE = {}, UP = v(0, 1, 0);
 
 /** Craft are modelled roomy and shown at this size beside Deke. */
 export const CRAFT_SCALE = 0.82;
@@ -34,7 +36,16 @@ export class Deke {
             if (o.isBone) this.bones[o.name] = o;
             if (o.isMesh) o.frustumCulled = false;
         });
-        this.rest = Object.fromEntries(Object.entries(this.bones).map(([name, bone]) => [name, { q: bone.quaternion.clone(), p: bone.position.clone() }]));
+        // Poses are worked out here in the root's space; three makes matrices of the result once, when it draws.
+        this.joints = Object.fromEntries(Object.entries(this.bones).map(([name, bone]) => [name, { bone, q: bone.quaternion, p: bone.position, up: null, restQ: bone.quaternion.clone(), restP: bone.position.clone(), level: null }]));
+        this.all = Object.values(this.joints);
+        for (const j of this.all) j.up = this.joints[j.bone.parent.name] ?? null;
+        for (const j of this.all) j.level = this.facing(j, new THREE.Quaternion());
+        // One skeleton for his skin and everything he wears, so his bones go to the GPU once a frame.
+        const skins = [];
+        this.model.traverse(o => { if (o.isSkinnedMesh) skins.push(o); });
+        this.skeleton = skins[0].skeleton;
+        for (const mesh of skins) mesh.skeleton = this.skeleton;
         this.worn = new Map();
         this.leaf = { x: 0, z: 0, vx: 0, vz: 0 };
         const nodes = this.skin.flatMap(m => m.userData.parts.map(part => part.node));
@@ -46,24 +57,55 @@ export class Deke {
     wear(slot, gltf, id, colors) {
         const now = this.worn.get(slot);
         if (gltf && now?.id === id) { tint(now.paint, colors); return; }
-        for (const mesh of now?.meshes ?? []) mesh.removeFromParent();
+        if (now) this.shed(now);
         this.worn.delete(slot);
         if (!gltf) return;
-        const meshes = [];
+        const group = new THREE.Group();
         // Clothes take his shape; a rubber ring or a board keeps its own.
         (/ring$|surfboard/.test(id) || slot === "hand" ? fuse(gltf) : drape(gltf)).scene.traverse(o => {
             if (!o.isSkinnedMesh) return;
             const mesh = o.clone();
-            mesh.bind(new THREE.Skeleton(o.skeleton.bones.map(bone => this.bones[bone.name]), o.skeleton.boneInverses), o.bindMatrix);
+            mesh.bind(this.skeleton, this.fit(o));
             mesh.frustumCulled = false;
-            meshes.push(mesh);
+            group.add(mesh);
         });
-        const group = new THREE.Group();
-        group.add(...meshes);
         const paint = own(group);
         tint(paint, colors);
         this.model.add(group);
-        this.worn.set(slot, { id, meshes: [group], paint });
+        this.worn.set(slot, { id, group, paint });
+    }
+
+    /** Clothes are packed for their own copy of his skeleton. This takes one from there to his. */
+    fit({ skeleton: { bones, boneInverses } }) {
+        const mine = bones.map(bone => this.skeleton.bones.indexOf(this.bones[bone.name]));
+        if (mine.some((at, i) => at !== i)) throw new Error("Bones out of order");
+        return this.skeleton.boneInverses[0].clone().invert().multiply(boneInverses[0]);
+    }
+
+    shed({ group, paint }) {
+        group.removeFromParent();
+        for (const mesh of group.children) mesh.dispose();
+        for (const m of paint) m.dispose();
+    }
+
+    /** His own paint and bones go; the shapes are shared with the next one. */
+    dispose() {
+        for (const worn of this.worn.values()) this.shed(worn);
+        this.worn.clear();
+        this.root.removeFromParent();
+        this.model.traverse(o => { if (o.isMesh) o.dispose(); });
+        for (const m of this.skin) m.dispose();
+        this.skeleton.dispose();
+    }
+
+    /** Calm and clean again. */
+    reset() {
+        this.leaf = { x: 0, z: 0, vx: 0, vz: 0 };
+        this.whirl = 0;
+        this.root.position.set(0, 0, 0);
+        this.root.rotation.set(0, 0, 0);
+        this.cake(0);
+        this.face("smile");
     }
 
     show(name, on) { reveal(this.skin, part => part.node === name, on); }
@@ -86,56 +128,57 @@ export class Deke {
     }
 
     relax() {
-        for (const [name, bone] of Object.entries(this.bones)) {
-            bone.quaternion.copy(this.rest[name].q);
-            bone.position.copy(this.rest[name].p);
-        }
+        for (const j of this.all) { j.q.copy(j.restQ); j.p.copy(j.restP); }
         this.model.position.set(0, 0, 0);
+    }
+
+    /** Which way a joint faces, and where it is, in the root's space. */
+    facing(joint, out) {
+        out.copy(joint.q);
+        for (let up = joint.up; up; up = up.up) out.premultiply(up.q);
+        return out;
+    }
+
+    whereabouts(joint, out) {
+        out.copy(joint.p);
+        for (let up = joint.up; up; up = up.up) out.applyQuaternion(up.q).add(up.p);
+        return out.add(this.model.position);
     }
 
     /** Turn a bone about axes given in model space. */
     turn(name, x = 0, y = 0, z = 0) {
-        const bone = this.bones[name];
-        bone.updateWorldMatrix(true, false);
-        this.model.getWorldQuaternion(r);
-        q.setFromEuler(new THREE.Euler(x, y, z, "YXZ"));
-        q.premultiply(r).multiply(r.invert());
-        this.applyWorld(bone, q);
+        this.swing(this.joints[name], q.setFromEuler(euler.set(x, y, z, "YXZ")));
     }
 
-    applyWorld(bone, delta) {
-        const world = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(delta);
-        const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-        bone.quaternion.copy(parent.invert().multiply(world));
-        bone.updateMatrixWorld(true);
+    /** Turn a joint by a rotation given in the root's space. */
+    swing(joint, by) {
+        if (!joint.up) { joint.q.premultiply(by); return; }
+        this.facing(joint.up, above);
+        joint.q.premultiply(above).premultiply(by).premultiply(above.conjugate());
     }
 
-    aim(name, childName, target) {
-        const bone = this.bones[name];
-        bone.getWorldPosition(a);
-        this.bones[childName].getWorldPosition(b);
-        q.setFromUnitVectors(b.sub(a).normalize(), c.copy(target).sub(a).normalize());
-        this.applyWorld(bone, q.clone());
+    aim(joint, child, target) {
+        this.whereabouts(joint, a);
+        this.whereabouts(child, b).sub(a).normalize();
+        this.swing(joint, q.setFromUnitVectors(b, a.subVectors(target, a).normalize()));
     }
 
     /** Two-bone reach: put end at target, bending toward pole (all in the root's space). */
     reach(upper, lower, end, target, pole) {
-        const goal = this.root.localToWorld(target.clone());
-        const hint = this.root.localToWorld(pole.clone());
-        const start = this.bones[upper].getWorldPosition(v());
-        const elbow = this.bones[lower].getWorldPosition(v());
-        const tip = this.bones[end].getWorldPosition(v());
+        const top = this.joints[upper], middle = this.joints[lower], last = this.joints[end];
+        this.whereabouts(top, start);
+        this.whereabouts(middle, elbow);
+        this.whereabouts(last, tip);
         const one = start.distanceTo(elbow), two = elbow.distanceTo(tip);
-        const line = goal.clone().sub(start);
+        line.subVectors(target, start);
         const length = Math.min(line.length(), (one + two) * 0.999);
         line.normalize();
         const along = (one * one - two * two + length * length) / (2 * length);
         const out = Math.sqrt(Math.max(0, one * one - along * along));
-        const side = hint.sub(start);
+        side.subVectors(pole, start);
         side.addScaledVector(line, -side.dot(line)).normalize();
-        const joint = start.clone().addScaledVector(line, along).addScaledVector(side, out);
-        this.aim(upper, lower, joint);
-        this.aim(lower, end, start.addScaledVector(line, length));
+        this.aim(top, middle, bend.copy(start).addScaledVector(line, along).addScaledVector(side, out));
+        this.aim(middle, last, bend.copy(start).addScaledVector(line, length));
     }
 
     /** Sit on a craft. crouch 0..1 tucks, lean and pitch follow the craft, look turns the head. */
@@ -143,23 +186,23 @@ export class Deke {
         this.relax();
         const drop = crouch * 0.09;
         this.model.position.set(-lean * 0.10, FIT.hips.y - 0.42 - drop, FIT.hips.z - pitch * 0.12);
-        this.root.updateMatrixWorld(true);
         this.turn("hips", 0.16 + crouch * 0.30 + pitch * 0.25, 0, -lean * 0.16);
         this.turn("chest", 0.04 + crouch * 0.12, look * 0.25, -lean * 0.14);
         this.turn("head", -0.20 - crouch * 0.38 - pitch * 0.2 + nod, look * 0.75, lean * 0.12);
-        const act = EMOTES[emote]?.(time, look) ?? {};
-        for (const [side, s] of [["L", 1], ["R", -1]]) {
-            const foot = v(FIT.foot.x * s, FIT.foot.y, FIT.foot.z);
-            if (act["foot" + side]) foot.lerp(v(...act["foot" + side]), ease);
-            this.reach("thigh" + side, "shin" + side, "foot" + side, foot, v(0.55 * s, 0.9, 0.55));
-            this.level("foot" + side, s);
-            const grip = v(FIT.grip.x * s, FIT.grip.y + 0.045, FIT.grip.z - 0.055), pole = v(0.85 * s, 0.72, -0.25);
-            const hand = act["hand" + side];
+        const act = EMOTES[emote]?.(time, look) ?? NONE;
+        for (const [side, s] of SIDES) {
+            const foot = act["foot" + side], hand = act["hand" + side];
+            goal.set(FIT.foot.x * s, FIT.foot.y, FIT.foot.z);
+            if (foot) goal.lerp(to.fromArray(foot), ease);
+            this.reach("thigh" + side, "shin" + side, "foot" + side, goal, pole.set(0.55 * s, 0.9, 0.55));
+            this.level("foot" + side);
+            goal.set(FIT.grip.x * s, FIT.grip.y + 0.045, FIT.grip.z - 0.055);
+            pole.set(0.85 * s, 0.72, -0.25);
             if (hand) {
-                grip.lerp(v(...hand), ease);
-                pole.lerp(v(0.95 * s, 1.0, -0.1), ease);
+                goal.lerp(to.fromArray(hand), ease);
+                pole.lerp(to.set(0.95 * s, 1.0, -0.1), ease);
             }
-            this.reach("arm" + side, "fore" + side, "hand" + side, grip, pole);
+            this.reach("arm" + side, "fore" + side, "hand" + side, goal, pole);
             if (!hand || ease < 0.4) this.palm(side, s);
         }
         if (act.hips) this.turn("hips", 0, 0, act.hips * ease);
@@ -169,23 +212,22 @@ export class Deke {
     /** Standing about: breathing, a gentle sway and any emote. */
     stand({ time = 0, emote = null, ease = 1, look = 0 } = {}) {
         this.relax();
-        this.root.updateMatrixWorld(true);
         const breath = Math.sin(time * 2.1);
         this.turn("hips", 0, 0, Math.sin(time * 1.05) * 0.025);
         this.turn("chest", breath * 0.012, look * 0.3, 0);
         this.turn("head", breath * -0.012, look * 0.6, Math.sin(time * 1.05 + 0.6) * -0.03);
-        const act = EMOTES[emote]?.(time, look) ?? {};
-        for (const [side, s] of [["L", 1], ["R", -1]]) {
+        const act = EMOTES[emote]?.(time, look) ?? NONE;
+        for (const [side, s] of SIDES) {
             const hand = act["hand" + side], foot = act["foot" + side];
             if (hand) {
                 // Emote targets are given seated; standing he is lower.
-                const at = this.root.worldToLocal(this.bones["hand" + side].getWorldPosition(v()));
-                this.reach("arm" + side, "fore" + side, "hand" + side, at.lerp(v(hand[0] * 1.05, hand[1] - 0.42, hand[2] + 0.18), ease), v(0.95 * s, 0.55, -0.1));
+                this.whereabouts(this.joints["hand" + side], goal).lerp(to.set(hand[0] * 1.05, hand[1] - 0.42, hand[2] + 0.18), ease);
+                this.reach("arm" + side, "fore" + side, "hand" + side, goal, pole.set(0.95 * s, 0.55, -0.1));
             }
             if (foot) this.turn("thigh" + side, -0.35 * ease * (0.5 + 0.5 * Math.sin(time * 9)), 0, 0);
         }
         // A sword is no use pointing at the floor.
-        if (this.worn.get("hand")?.id === "cardboard-sword" && !act.handR) this.reach("armR", "foreR", "handR", v(-0.50, 0.63, 0.20), v(-0.95, 0.35, -0.25));
+        if (this.worn.get("hand")?.id === "cardboard-sword" && !act.handR) this.reach("armR", "foreR", "handR", goal.set(-0.50, 0.63, 0.20), pole.set(-0.95, 0.35, -0.25));
         if (act.hips) this.turn("hips", 0, 0, act.hips * ease);
         if (act.nod) this.turn("head", act.nod * ease, 0, (act.tip ?? 0) * ease);
     }
@@ -193,17 +235,15 @@ export class Deke {
     /** Knocked off: limbs out in the air, then sat down with legs in front. */
     sprawl(sat, time, happy = false) {
         this.relax();
-        this.root.updateMatrixWorld(true);
         this.model.position.set(0, sat ? -0.30 : 0, 0);
         const flail = Math.sin(time * 18) * 0.3 * (1 - sat);
-        for (const [side, s] of [["L", 1], ["R", -1]]) {
+        for (const [side, s] of SIDES) {
             this.turn("thigh" + side, sat ? -1.35 : -0.5 + flail * s, 0, s * 0.35);
             this.turn("arm" + side, sat ? -0.3 : flail, 0, s * (sat ? 0.35 : 1.5));
         }
         if (sat && happy) {
             // Hand behind the head, the other propping him up.
-            this.root.updateMatrixWorld(true);
-            this.reach("armR", "foreR", "handR", v(-0.40, 0.98 + Math.sin(time * 9) * 0.03, -0.16), v(-0.95, 0.75, 0));
+            this.reach("armR", "foreR", "handR", goal.set(-0.40, 0.98 + Math.sin(time * 9) * 0.03, -0.16), pole.set(-0.95, 0.75, 0));
             this.turn("head", -0.08, 0.10, -0.12 + Math.sin(time * 9) * 0.03);
             return;
         }
@@ -211,36 +251,18 @@ export class Deke {
     }
 
     /** Flatten a boot on the deck. */
-    level(name, s) {
-        const bone = this.bones[name];
-        const rest = this.restWorld ??= this.captureRest();
-        const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-        const want = this.root.getWorldQuaternion(new THREE.Quaternion()).multiply(rest[name]);
-        bone.quaternion.copy(parent.invert().multiply(want));
-        bone.updateMatrixWorld(true);
-    }
-
-    captureRest() {
-        const saved = Object.entries(this.bones).map(([, bone]) => [bone, bone.quaternion.clone(), bone.position.clone()]);
-        const at = this.model.position.clone();
-        this.relax();
-        this.root.updateMatrixWorld(true);
-        const root = this.root.getWorldQuaternion(new THREE.Quaternion()).invert();
-        const out = Object.fromEntries(Object.entries(this.bones).map(([name, bone]) => [name, root.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion()))]));
-        for (const [bone, quaternion, position] of saved) { bone.quaternion.copy(quaternion); bone.position.copy(position); }
-        this.model.position.copy(at);
-        this.root.updateMatrixWorld(true);
-        return out;
+    level(name) {
+        const { q, up, level } = this.joints[name];
+        q.copy(this.facing(up, above).conjugate()).multiply(level);
     }
 
     /** Wrap a mitt over the grip: fingers forward and down. */
     palm(side, s) {
-        const bone = this.bones["hand" + side];
-        const goal = this.root.localToWorld(v(FIT.grip.x * s + 0.02 * s, FIT.grip.y - 0.03, FIT.grip.z + 0.05));
-        bone.getWorldPosition(a);
-        const tip = v(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()));
-        q.setFromUnitVectors(tip, goal.sub(a).normalize());
-        this.applyWorld(bone, q.clone());
+        const hand = this.joints["hand" + side];
+        this.whereabouts(hand, a);
+        tip.copy(UP).applyQuaternion(this.facing(hand, above));
+        goal.set(FIT.grip.x * s + 0.02 * s, FIT.grip.y - 0.03, FIT.grip.z + 0.05).sub(a).normalize();
+        this.swing(hand, q.setFromUnitVectors(tip, goal));
     }
 
     /** Open the coat: 0 hangs, 1 is flat out behind him. */

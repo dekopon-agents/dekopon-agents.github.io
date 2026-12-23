@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { CRAFT_SCALE, Deke } from "./deke.js";
+import { Drip, rolls } from "./emit.js";
 import { drape, fuse, own, tint } from "./materials.js";
 import { FAR } from "./stage.js";
 import { DOWN } from "../sim/race.js";
@@ -24,25 +25,45 @@ export class RacerView {
         this.root.add(this.tilt);
         this.tilt.add(this.spin);
         this.spin.add(this.hold);
+        this.reset();
+    }
+
+    /** As new for the next race, keeping his clothes and craft. */
+    reset() {
         this.was = Object.fromEntries(KEYS.map(k => [k, 0]));
         this.now = { ...this.was };
         this.at = { ...this.was };
-        this.emote = null;
-        this.crouch = 0;
-        this.look = 0;
-        this.squash = 0;
-        this.thrown = 0;
+        this.emote = this.tails = this.sat = null;
+        this.crouch = this.look = this.squash = this.thrown = 0;
+        this.sunk = 0.17;
         this.speed = { x: 0, y: 0, z: 0 };
+        this.flung = new Drip();
+        this.root.visible = true;
+        this.deke?.reset();
+        return this;
+    }
+
+    /** What is only his goes; models stay loaded. */
+    dispose() {
+        this.root.removeFromParent();
+        this.deke?.dispose();
+        this.unmount();
+    }
+
+    unmount() {
+        this.craft?.removeFromParent();
+        this.craft?.traverse(o => { if (o.isMesh) o.dispose(); });
+        for (const m of this.paint ?? []) m.dispose();
     }
 
     seat(body) {
-        this.deke?.root.removeFromParent();
+        this.deke?.dispose();
         this.deke = new Deke(body);
         this.hold.add(this.deke.root);
     }
 
     mount(gltf, colors) {
-        this.craft?.removeFromParent();
+        this.unmount();
         this.craft = fuse(gltf).scene.clone();
         this.craft.scale.setScalar(CRAFT_SCALE);
         this.paint = own(this.craft);
@@ -89,14 +110,13 @@ export class RacerView {
         for (const k of KEYS) at[k] = k === "yaw" || k === "flip" || k === "twist" || k === "barrel" ? turnBetween(was[k], now[k], f) : was[k] + (now[k] - was[k]) * f;
         if (Math.hypot(now.x - was.x, now.z - was.z) > 4) { at.x = now.x; at.z = now.z; at.y = now.y; at.yaw = now.yaw; }
         // Hulls sit in the water at rest and ride up onto it with speed.
-        this.sunk = this.sunk ?? 0.17;
         this.sunk += ((c.flying || c.down > 0 ? 0.05 : 0.17 - Math.min(0.10, Math.hypot(c.vx, c.vz) * 0.008)) - this.sunk) * Math.min(1, dt * 6);
         this.root.position.set(at.x, at.y - this.sunk, at.z);
         this.tilt.rotation.set(-at.pitch, at.yaw, at.roll + at.lean, "YXZ");
         this.spin.rotation.set(at.flip, -at.twist, at.barrel, "YXZ");
         const speed = Math.hypot(c.vx, c.vz);
         const ax = (c.vx - this.speed.x) / Math.max(dt, 0.004), ay = (c.vy - this.speed.y) / Math.max(dt, 0.004), az = (c.vz - this.speed.z) / Math.max(dt, 0.004);
-        this.speed = { x: c.vx, y: c.vy, z: c.vz };
+        this.speed.x = c.vx; this.speed.y = c.vy; this.speed.z = c.vz;
         const sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
         const ahead = ax * sin + az * cos, side = ax * cos - az * sin;
 
@@ -212,13 +232,17 @@ export class RacerView {
         const ticks = dt * 60;
         if (c.flying && (c.flip || c.twist || c.barrel) && this.view.near(at.x, at.z) > 0.3) {
             // A spin throws a ring of water off the stern.
-            const steps = 3, last = this.tails ?? [];
-            this.tails = [-1, 1].map((s, i) => {
-                tail.set(0.34 * s, 0.12 - PIVOT, -1.05).applyMatrix4(this.spin.matrixWorld);
-                const now = [tail.x - at.x, tail.y - at.y, tail.z - at.z], from = last[i] ?? now;
-                for (let k = 1; k <= steps; k++) spray.trail(...now.map((v, j) => from[j] + (v - from[j]) * k / steps + [at.x, at.y, at.z][j]), c.vx * 0.93, c.vy * 0.93, c.vz * 0.93);
-                return now;
-            });
+            const steps = this.flung.due(ticks * 3), last = this.tails ?? [];
+            if (steps) {
+                this.spin.updateWorldMatrix(true, false);
+                this.tails = [-1, 1].map((s, i) => {
+                    tail.set(0.34 * s, 0.12 - PIVOT, -1.05).applyMatrix4(this.spin.matrixWorld);
+                    const now = [tail.x - at.x, tail.y - at.y, tail.z - at.z], from = last[i] ?? now;
+                    const along = (j, k) => from[j] + (now[j] - from[j]) * k / steps;
+                    for (let k = 1; k <= steps; k++) spray.trail(along(0, k) + at.x, along(1, k) + at.y, along(2, k) + at.z, c.vx * 0.93, c.vy * 0.93, c.vz * 0.93);
+                    return now;
+                });
+            }
         } else this.tails = null;
         if (c.flying || c.down > 0) return;
         const power = Math.min(1, speed / 20), dry = c.shallow;
@@ -231,16 +255,17 @@ export class RacerView {
         if (speed < 4) return;
         const near = this.view.near(at.x, at.z);
         if (!near) return;
-        const amount = ticks * power * near * (calm ? 0.45 : 1) * (1 - dry * 0.7);
+        const odds = power * near * (calm ? 0.45 : 1) * (1 - dry * 0.7);
         const turning = Math.abs(c.lean) * 1.6;
         for (const s of [-1, 1]) {
             const outer = Math.sign(c.lean) === -s ? 1 + turning * 1.6 : 1 - Math.min(0.6, turning * 0.5);
-            if (Math.random() > amount * 0.75 * outer) continue;
             const push = 1.2 + power * 2.2 + (outer > 1 ? turning * 2.4 : 0);
-            const along = 0.75 - Math.random() * 1.1;
-            spray.burst(px(along, half * s), at.y + 0.08, pz(along, half * s), -cos * s * push - sin * 1.5, 1.2 + power * 1.4 * outer, sin * s * push - cos * 1.5, 0.6 * outer, 0.55, c.vx * 0.82, c.vz * 0.82);
+            for (let i = rolls(odds * 0.75 * outer, ticks); i > 0; i--) {
+                const along = 0.75 - Math.random() * 1.1;
+                spray.burst(px(along, half * s), at.y + 0.08, pz(along, half * s), -cos * s * push - sin * 1.5, 1.2 + power * 1.4 * outer, sin * s * push - cos * 1.5, 0.6 * outer, 0.55, c.vx * 0.82, c.vz * 0.82);
+            }
         }
-        if (Math.random() < amount * (0.35 + (c.boosting ? 0.9 : 0))) spray.burst(px(-1.0, 0), at.y + 0.12, pz(-1.0, 0), -sin * 2.0, 1.2 + power * 0.9 + (c.boosting ? 1.0 : 0), -cos * 2.0, 0.55, 0.6, c.vx * 0.62, c.vz * 0.62);
+        for (let i = rolls(odds * (0.35 + (c.boosting ? 0.9 : 0)), ticks); i > 0; i--) spray.burst(px(-1.0, 0), at.y + 0.12, pz(-1.0, 0), -sin * 2.0, 1.2 + power * 0.9 + (c.boosting ? 1.0 : 0), -cos * 2.0, 0.55, 0.6, c.vx * 0.62, c.vz * 0.62);
         if (racer === this.view.star) spray.tint.value.lerp(c.level >= 5 ? HOT : WHITE, Math.min(1, dt * 3));
     }
 }

@@ -16,12 +16,13 @@ const { outputFiles: [bundle] } = await build({
             export { FEATS, KEY, Save, fresh, tidy } from "./save.js";
             export { Ghost, Recorder } from "./ghost.js";
             export * as guide from "./sim/guide.js";
+            export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, Audio } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Audio } = zest;
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
 const CALM = { id: "calm", laps: 1, route: [[0, -80], [60, -40], [60, 40], [0, 80], [-60, 40], [-60, -40]], buoys: [{ s: 60, color: "red" }, { s: 160, color: "yellow" }], waves: {}, land: { size: 400, cells: 64, deep: 10, islands: [] } };
@@ -355,4 +356,26 @@ test("sounds leave the graph when done, and silence makes none", () => {
     audio.ride(craft, 0);
     assert.ok(audio.engine);
     delete globalThis.window;
+});
+
+test("a faster screen throws no more spray", () => {
+    const { Drip, rolls } = emit, seconds = 60;
+    for (const fps of [30, 60, 120, 144]) {
+        const drip = new Drip();
+        let seed = 7, drops = 0, bursts = 0, sure = 0;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let i = 0; i < seconds * fps; i++) {
+            const ticks = 60 / fps;
+            drops += drip.due(ticks * 3);
+            bursts += rolls(0.4, ticks, random);
+            sure += rolls(2.5, ticks, random);
+        }
+        assert.ok(Math.abs(drops - seconds * 180) <= 1, fps + " fps trails " + drops);
+        assert.ok(Math.abs(bursts / (seconds * 24) - 1) < 0.08, fps + " fps bursts " + bursts);
+        assert.ok(Math.abs(sure / (seconds * 60) - 1) < 0.03, fps + " fps at full tilt " + sure);
+    }
+    // At 60 fps it is the plain once-a-frame roll.
+    const drip = new Drip();
+    for (let i = 0; i < 600; i++) assert.equal(drip.due(1 / 60 * 60 * 3), 3);
+    for (const [odds, roll, thrown] of [[0.4, 0.39, 1], [0.4, 0.41, 0], [1.7, 0.99, 1]]) assert.equal(rolls(odds, 1, () => roll), thrown);
 });
