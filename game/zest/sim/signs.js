@@ -9,7 +9,7 @@ export const FAR = 46;
 /** The sea is drawn on for ever, but there is nothing out past here. */
 export const SHORE = 300;
 /** What he can take in at a glance: this far off his heading, which an upright phone still shows, and this far away. */
-const GLANCE = 26 * Math.PI / 180, REACH = 72;
+const GLANCE = 25 * Math.PI / 180, REACH = 72;
 /** The start gate is big enough to see from further off. */
 const GATE = 95;
 /** How far outside a bend its sign stands. */

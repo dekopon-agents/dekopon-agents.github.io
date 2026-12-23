@@ -161,7 +161,8 @@ export class Race {
             if (data.bad) { c.tricks = []; this.wipeout(racer, "landing"); }
             else {
                 if (data.air > 0.45) racer.score += Math.round(data.air * 50);
-                this.bank(racer, data.clean);
+                // Hopping along the flat pays nothing by itself, or it would keep the boost going for ever.
+                this.bank(racer, data.clean && !data.hopped);
             }
         }
         this.emit(type, racer, data);

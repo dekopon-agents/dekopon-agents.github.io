@@ -84,6 +84,23 @@ test("hopping along flat water never beats riding", () => {
     for (const wait of [0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4]) assert.ok(after(wait) < riding * 1.005, "a hop " + wait + " s after each landing");
 });
 
+test("boosting off the flat again and again uses up the meter", () => {
+    const race = new Race(new World(COURSES[0]), { mode: "stunt" }), { player } = race, c = player.craft;
+    const launches = [], flat = { ...sloped(), surface: () => 0 };
+    Object.assign(c, { boosting: true, meter: 1, x: 0, z: 0, y: 0.4, vy: 5, vx: 0, vz: 18, yaw: 0, flying: false, hopped: true });
+    ride(c, { ...GO, boost: true }, flat, 0, (type, data) => launches.push([type, data.big]));
+    assert.deepEqual(launches, [["launch", false]]);
+    Object.assign(c, { y: 0.4, vy: 5, flying: false, hopped: false });
+    ride(c, { ...GO, boost: true }, flat, 0, (type, data) => launches.push([type, data.big]));
+    assert.deepEqual(launches[1], ["launch", true]);
+    for (const [hopped, filled] of [[true, 0], [false, 0.05]]) {
+        c.meter = 0.2;
+        c.tricks = [];
+        race.happened(player, "land", { air: 1, clean: true, hopped });
+        assert.ok(Math.abs(c.meter - 0.2 - filled) < 1e-9);
+    }
+});
+
 test("the vault's floor holds him", () => {
     const world = new World(read("cedar-cove")), race = new Race(world, { mode: "free" }), c = race.player.craft, { spot, sill } = world.finale;
     race.time = 1;

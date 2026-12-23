@@ -65,12 +65,19 @@ export class Markers {
         swarm.flush(n);
     }
 
-    /** The buoy he comes to next, unless he needs showing back to the course first. */
+    /** Where he goes next: a buoy, the finish, or along the sandbar. Nothing while he needs showing back to the course first, or is lined up with an open ramp. */
     next(race) {
         if (!race || race.player.finish !== null || race.done || this.view.party) return null;
         const { player: p } = race, { buoys } = this.world;
-        if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST || p.cut) return null;
+        if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
+        if (p.cut) {
+            const on = race.finale.line(p, 24);
+            return on && { ...on, yaw: 0, side: 0, color: "yellow" };
+        }
+        if (race.finale?.aimed(p)) return null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
+        // The last buoy is behind him: there is no next lap, only the line.
+        if (race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1 && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };
         // Level with one, he is already looking for the one after.
         return this.world.route.ahead(p.s, buoys[i].s) < 7 ? buoys[(i + 1) % buoys.length] : buoys[i];
     }

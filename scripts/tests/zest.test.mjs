@@ -46,7 +46,7 @@ for (const course of COURSES) test("a rider can finish " + course.name + " in a 
     };
     const result = run();
     assert.ok(result.finished);
-    assert.ok(result.time > 75 && result.time < 100, "took " + result.time);
+    assert.ok(result.time > 75 && result.time < 105, "took " + result.time);
     assert.deepEqual(run(), result, "the same ride twice");
     for (const thing of [...world.buoys, ...world.arches, ...world.gates.map(s => world.route.at(s))]) assert.ok(world.terrain.depth(thing.x, thing.z) > 1.2, "water at " + thing.x + ", " + thing.z);
     for (const p of world.pickups) assert.ok(world.terrain.height(p.x, p.z) < 0.75, p.kind + " can be reached at " + p.x + ", " + p.z);

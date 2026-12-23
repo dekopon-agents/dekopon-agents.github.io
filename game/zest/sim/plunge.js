@@ -16,7 +16,7 @@ export const PLUNGE = {
     // Nose above the slope for a perfect entry, error forgiven, error that is a flop.
     trim: 0.08, easy: 0.14, poor: 0.62,
     // Speed lost to depth, lost at once by a flop, and given back by a clean landing.
-    drag: 0.52, slap: 0.008, surge: 12,
+    drag: 0.52, slap: 0.008, surge: 16,
     // How hard a landing must be before it gives any speed back, so that hopping along the flat never beats riding.
     earned: 0.4,
     // The spring on nose and roll, and what sets it going.

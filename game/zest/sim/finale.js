@@ -361,6 +361,14 @@ export class Finale {
         race.emit("finale", racer, { stage: "paid", ...race.world.course.finale, paid });
     }
 
+    /** Heading for a ramp that is up, near enough to its middle to mean it. */
+    aimed({ craft: c }) {
+        const { from } = this.site;
+        if (!from || this.k < 0.95) return false;
+        const along = from.along(c.x, c.z);
+        return along > -40 && along < 4 && Math.abs(from.across(c.x, c.z)) < 4 && c.vx * from.sin + c.vz * from.cos > 0;
+    }
+
     /** Where a rider who fancies it should steer, or null. */
     line(racer, reach) { return this.k > 0.95 && !(racer.bonus && racer.leap === null) ? this.site.line(racer, reach, this.race.clock) : null; }
 }

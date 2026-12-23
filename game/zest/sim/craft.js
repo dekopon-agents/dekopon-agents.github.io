@@ -14,6 +14,8 @@ export function newCraft(place = {}) {
     return {
         x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, spin: 0, pitch: 0, roll: 0, lean: 0,
         flying: false, air: 0, peak: 0, level: 0, meter: 0.25, boosting: false, throttle: 0, steer: 0,
+        // In the air by his own hop, not off a wave or a ramp.
+        hopped: false,
         hopRest: 0, wobble: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
         // The landing he is still in the water from: how much of one, how deep, how well met, and its swing. See plunge.js.
         plunge: 0, hard: 0, deep: 0, grade: 1, tip: 0, rock: 0, leant: 0, waiting: false,
@@ -40,6 +42,9 @@ function footing(c, world, t, out) {
     out.rise = (world.surface(c.x, c.z, t + 0.03) - middle) / 0.03;
     return out;
 }
+
+/** How much water there is under the shallowest part of him. */
+const under = (c, world, t) => Math.min(...[-0.8, 0, 0.8].map(l => world.room(c.x + Math.sin(c.yaw) * l, c.z + Math.cos(c.yaw) * l, t)));
 
 const foot = {};
 
@@ -139,6 +144,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
             settled(c);
             c.vy = Math.max(c.vy, surface) + H.hop;
             c.hopRest = 0.55;
+            c.hopped = surface < 2;
             emit("hop");
         }
     }
@@ -156,12 +162,12 @@ export function ride(c, input, world, t, emit, swift = 1) {
         c.peak = gap;
         if (c.vy > 2.6) {
             c.vy = Math.min(H.highest, c.vy * H.pop + (c.boosting ? 1.9 : 0));
-            emit("launch", { power: c.vy, big: c.boosting });
+            emit("launch", { power: c.vy, big: c.boosting && !c.hopped });
         }
     } else if (c.flying && gap <= 0) {
-        land(c, w, surface, world.room(c.x, c.z, t), input.brake, emit);
+        land(c, w, surface, under(c, world, t), input.brake, emit);
     }
-    if (!c.flying && c.plunge) hold(c, float + surface * dt, surface, world.room(c.x, c.z, t), dt);
+    if (!c.flying && c.plunge) hold(c, float + surface * dt, surface, under(c, world, t), dt);
     else if (!c.flying && gap < -0.5) c.y = float - 0.5;
 
     // Attitude follows the water while riding and the arc while flying.
@@ -195,12 +201,13 @@ function land(c, water, surface, room, brake, emit) {
     c.landing = clamp(hit / 9, 0, 1);
     const bad = unfinished > 0.34 || crooked || (steep > 1.2 && hit > 5);
     const rough = !bad && (unfinished > 0.10 || drift > 0.75);
-    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough && c.grade >= 0.5, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
+    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough && c.grade >= 0.5, hopped: c.hopped, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
     if (c.trick) {
         if (unfinished <= 0.10) c.tricks.push(c.trick.name);
         c.trick = null;
     }
     c.flip = c.twist = c.barrel = 0;
+    c.hopped = false;
     if (rough) {
         c.wobble = 0.8;
         c.vx *= 0.8;
