@@ -1,5 +1,5 @@
 // What does the whole game cost while somebody plays it? By hand only; it needs a real GPU and a built _site.
-//   node game/zest/tests/soak.mjs sunny-side-up,sunset-zest [--browser chromium|firefox] [--quality high] [--seconds 6] [--states title,race,pause,wardrobe,results]
+//   node game/zest/tests/soak.mjs sunny-side-up,sunset-zest [--browser chromium|firefox] [--quality high] [--seconds 6] [--states title,race,pause,wardrobe,results,churn]
 //     [--without occlusion,water] [--set ratio=1.5,wake=512] [--sweep occlusion,bloom,water] [--repeat 3] [--size 1728x1117x2] [--headless] [--webgl] [--out file.json]
 // loop: the game's own animation loop, with the frames it really drew. full: fixed moments drawn back to back at full GPU clock, which is the
 // number to compare between builds. GPU time comes from timestamps; where the browser has none, wall is the time from submitting to finishing.
@@ -74,7 +74,8 @@ async function run(course, without) {
 }
 
 function print({ course, browser, gpu, without, states }, state) {
-    const { loop, full, seen } = states[state];
+    const { loop, full, seen, laps } = states[state];
+    if (laps) return console.log(course, browser + "/" + gpu, "churn  geometries/textures/targets/programs/texture MB/buffer MB", laps.join("  "));
     console.log([course, browser + "/" + gpu, state, without.length ? "without " + without.join("+") : "", seen === "visible" ? "" : seen].filter(Boolean).join("  "));
     if (loop) console.log("  loop", JSON.stringify(loop));
     console.log("  full", JSON.stringify(full));

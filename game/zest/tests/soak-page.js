@@ -112,6 +112,8 @@ async function main() {
         return { cpu: { update: at(log.update, 0.5), render: at(log.render, 0.5), renderP95: at(log.render, 0.95) }, draws: log.calls, triangles: log.triangles, passes: round(count.passes / n), copies: round(count.copies / n), uploads: Math.round(count.uploads / n), kb: Math.round(count.bytes / n / 1024),
             live: { geometries, textures, renderTargets, programs, textureMB: Math.round(texturesSize / 1048576), bufferMB: Math.round((attributesSize + indexAttributesSize) / 1048576) } };
     };
+    // What drawing the insides of closed models costs.
+    if (without.includes("backs")) { const real = game.render; game.render = () => { game.stage.scene.traverse(o => { if (o.isMesh && o.material.side === 2 && !o.material.transparent) { o.material.side = 0; o.material.needsUpdate = true; } }); real.call(game); }; }
     const settled = () => backend.device ? backend.device.queue.onSubmittedWorkDone() : new Promise(done => { const { gl } = backend; gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); done(); });
 
     /** The game's own loop, left alone. */
@@ -166,6 +168,18 @@ async function main() {
     };
     await say({ about: { agent: navigator.userAgent, gpu: backend.isWebGPUBackend ? "webgpu" : "webgl2", timestamps: clock.works, canvas: [game.canvas.width, game.canvas.height], ratio: devicePixelRatio, level: game.stage.level, sound: app.audio.context?.state } });
     for (const state of states) {
+        // Round and round the menus: whatever keeps growing is never let go.
+        if (state === "churn") {
+            const laps = [];
+            game.manual = false;
+            for (let i = 0; i < 6; i++) {
+                await ride(); await wait(400); await app.go("title"); await wait(400); await app.go("wardrobe"); await wait(400);
+                const { live } = totals();
+                laps.push([live.geometries, live.textures, live.renderTargets, live.programs, live.textureMB, live.bufferMB].join("/"));
+            }
+            await say({ state, laps });
+            continue;
+        }
         await enter[state]();
         const loop = seconds ? await watch(seconds * 1000) : null, shots = [];
         if (state === "race") {
