@@ -16,7 +16,7 @@
     "test:game": "playwright test --config=game/playwright.config.js"
   },
   "devDependencies": {
-    "@11ty/eleventy": "4.0.0-alpha.10",
+    "@11ty/eleventy": "4.0.0-alpha.13",
     "@fontsource/fredoka": "5.3.1",
     "@fontsource/lilita-one": "5.3.1",
     "@fontsource/press-start-2p": "5.3.1",
