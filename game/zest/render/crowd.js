@@ -54,4 +54,10 @@ export class Crowd {
         this.time.value += dt;
         this.excite.value += (excite - this.excite.value) * Math.min(1, dt * 3);
     }
+
+    /** The crowd's shape is its own; the fans it was made from stay loaded. */
+    dispose() {
+        this.group.removeFromParent();
+        for (const mesh of this.group.children) { mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
+    }
 }
