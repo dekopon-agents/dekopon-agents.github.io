@@ -138,7 +138,7 @@ export class Game {
         for (const event of race.drain()) this.happened(event);
         const ease = this.spare / STEP, c = race.player.craft;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
-        if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 3.5, up: 0.14, high: 0.62, fov: 40 });
+        if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 4.3, up: 0.19, high: 0.52, fov: 46 });
         else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time });
         if (input?.took("wave")) this.wave();
         if (input?.took("recover")) race.recover();

@@ -377,8 +377,8 @@ export class View {
         if (!this.crater) {
             const rings = 34, around = 120, positions = [], index = [];
             for (let i = 0; i <= rings; i++) for (let j = 0; j < around; j++) {
-                const r = i / rings * 2.0, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4) + 0.55 * noise(Math.cos(a) * r * 6.5, Math.sin(a) * r * 6.5 + 4) + 0.3 * noise(Math.cos(a) * r * 14 + 2, Math.sin(a) * r * 14);
-                positions.push(Math.sin(a) * r, 0.40 * Math.exp(-(((r - 0.98) / 0.36) ** 2)) * (1 + lump * 0.65) * (0.62 - Math.cos(a) * 0.42) + lump * 0.05 - 0.02 - Math.max(0, r - 1.6) * 0.35, Math.cos(a) * r);
+                const r = i / rings * 1.45, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4) + 0.55 * noise(Math.cos(a) * r * 6.5, Math.sin(a) * r * 6.5 + 4) + 0.3 * noise(Math.cos(a) * r * 14 + 2, Math.sin(a) * r * 14);
+                positions.push(Math.sin(a) * r, 0.30 * Math.exp(-(((r - 0.88) / 0.30) ** 2)) * (1 + lump * 0.65) * (0.62 - Math.cos(a) * 0.42) + lump * 0.05 - 0.02 - Math.max(0, r - 1.15) * 0.45, Math.cos(a) * r);
                 const next = (j + 1) % around;
                 if (i < rings) index.push(i * around + j, (i + 1) * around + j, i * around + next, i * around + next, (i + 1) * around + j, (i + 1) * around + next);
             }
@@ -395,7 +395,7 @@ export class View {
             heaped.receiveShadow = heaped.castShadow = true;
             this.crater = new THREE.Group().add(heaped);
             // Somebody was digging here.
-            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.18, 0.08, 0.42, 0.4], ["spade", -0.45, 0.05, 1.25, 2.2]]) if (this.props.has(name)) {
+            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.08, 0.08, 0.36, 0.4], ["spade", -0.40, 0.04, 1.08, 2.2]]) if (this.props.has(name)) {
                 const toy = this.props.single(name);
                 toy.position.set(px, py, pz);
                 toy.rotation.set(0.12, turn, 0.08);
