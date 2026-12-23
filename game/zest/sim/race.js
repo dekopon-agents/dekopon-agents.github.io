@@ -5,6 +5,7 @@ import { Driver, RIVALS } from "./ai.js";
 import { Finale } from "./finale.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
+import { Items } from "./items.js";
 
 export const COUNTDOWN = 3;
 export const DOWN = 1.25;
@@ -33,7 +34,7 @@ const PASS = { by: 1, after: 0.3 };
  * one is out on the water without being in the race. Time is then the shared tick, and start is the tick of Go.
  */
 export class Race {
-    constructor(world, { mode = "tour", rivals = ["pip", "berry", "limey"], laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false } = {}) {
+    constructor(world, { mode = "tour", rivals = ["pip", "berry", "limey"], laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false, items = true } = {}) {
         this.world = world;
         this.mode = mode;
         this.laps = laps;
@@ -50,6 +51,8 @@ export class Race {
         this.floats = world.floats.map(f => ({ ...f, y: 0, vx: 0, vy: 0, vz: 0, spin: 0 }));
         this.racers = [];
         this.finale = world.finale && new Finale(this);
+        // Never against the clock or for a score: ghosts and records are from a course without them.
+        this.items = items && (this.friends || mode === "tour" || mode === "free") ? new Items(this, seed) : null;
         if (riders) riders.forEach((rider, i) => this.admit(rider, i, player));
         else {
             this.add("deke", player, { name: "Deke" });
@@ -70,6 +73,7 @@ export class Race {
             leap: null, bonus: 0, cut: false, ...more
         };
         this.racers.push(racer);
+        this.items?.join(racer);
         return racer;
     }
 
@@ -132,11 +136,13 @@ export class Race {
             if (racer.guest) { this.follow(racer, t); continue; }
             racer.near.length = 0;
             for (const other of this.racers) if (other !== racer && other.craft.down <= 0) racer.near.push(other.craft);
+            racer.hints = racer.driver && this.items ? this.items.think(racer) : null;
             let act = racer.driver ? racer.driver.steer(racer, world, t, this.finale) : input;
             if (!go) act = NOBODY;
             else if (racer.finish !== null && !racer.driver) act = { ...NOBODY, throttle: 0.35, steer: act.steer * 0.5 };
             racer.act = go ? act : input;
             this.press(racer, act);
+            this.items?.act(racer);
             if (c.down > 0) this.recovering(racer);
             else {
                 const emit = (type, data) => this.happened(racer, type, data);
@@ -156,6 +162,7 @@ export class Race {
                 if (racer.chainLeft <= 0) racer.chain = [];
             }
         }
+        this.items?.step();
         this.bump();
         this.bob(t);
         this.rank();
@@ -185,6 +192,7 @@ export class Race {
             if (this.wallow(racer, t)) this.setOff(racer);
             return;
         }
+        if (c.netted > 0) c.netted = Math.max(0, c.netted - STEP);
         perform(c, act, NOBODY, emit);
         ride(c, act, this.world, t, emit, this.swift(racer));
     }
@@ -193,9 +201,10 @@ export class Race {
         const { last, pressed } = racer;
         pressed.hop = act.hop && !last.hop;
         pressed.boost = act.boost && !last.boost;
+        pressed.item = act.item && !last.item;
         pressed.up = act.throttle > 0.5 && last.throttle <= 0.5;
         pressed.down = act.brake > 0.5 && last.brake <= 0.5;
-        last.hop = act.hop; last.boost = act.boost; last.throttle = act.throttle; last.brake = act.brake;
+        last.hop = act.hop; last.boost = act.boost; last.item = act.item; last.throttle = act.throttle; last.brake = act.brake;
     }
 
     swift(racer) {
@@ -208,6 +217,7 @@ export class Race {
         }
         // Friends who are behind get up to as much, and nobody is held back.
         if (this.catchUp && !racer.loose) swift *= 1 + Math.max(0, Math.min(0.05, (this.lead - racer.travelled) / 600));
+        if (racer.craft.netted > 0) swift *= 0.5;
         const { x, z } = racer.craft;
         if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
             swift *= 0.6;
