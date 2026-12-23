@@ -88,6 +88,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .unlocks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 .unlocks li { padding: .3rem .8rem; background: #e5f3c8; border-radius: .8rem; }
 .unlocks small, .earned small { display: block; font-weight: 500; color: var(--soft); }
+/* The way on stays in reach however long the list is. */
+.results .pair { position: sticky; bottom: calc(clamp(1rem, 3vmin, 1.8rem) * -1); margin-bottom: calc(clamp(1rem, 3vmin, 1.8rem) * -1); padding: .5rem 0 clamp(1rem, 3vmin, 1.8rem); background: var(--cream); }
 .earned { font: 400 1.4rem/1.2 "Zest Display", system-ui, sans-serif; color: var(--deep); }
 .earned small { font: 500 .9rem "Zest", system-ui, sans-serif; }
 
@@ -307,6 +309,14 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .calm .bubble { animation-delay: 0s; }
 .calm .pop, .calm .hud-big div, .calm .map-star { animation: none !important; }
 
+/* Fingers need room. */
+.touching :is(.ui button, .ui select, .row) { min-height: 2.75rem; }
+.touching .ui a.wide { min-height: 2.75rem; display: grid; align-content: center; }
+.touching .row input[type="range"] { height: 2.75rem; }
+.touching .settings summary { padding: .8rem 0; }
+.touching .rail button { min-width: 2.75rem; }
+.touching .swatch { flex: none; width: 2.75rem; height: 2.75rem; }
+
 @media (max-width: 760px), (max-height: 520px) {
   .title { left: 50%; translate: -50%; justify-content: end; padding-bottom: 1.2rem; }
   .logo { width: min(17rem, 60vw); margin: 0 auto; }
@@ -323,6 +333,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .logo { width: 11rem; }
   .tagline { display: none; }
   .touching .hud-tip { bottom: auto; top: 5.2rem; }
+  /* Between the thumb and his craft. */
+  .touching .hud-gauge { right: auto; left: calc(max(1rem, env(safe-area-inset-left)) + 12.2rem); translate: none; width: 7rem; }
   /* Too short to stack: the arrow goes beside its distance, clear of him. */
   .hud-guide { top: 4.8rem; }
   /* Under the tip, and one at a time, or they cover him. */
@@ -332,8 +344,17 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .touching .hud-teach { top: 8.2rem; bottom: auto; left: max(.8rem, env(safe-area-inset-left)); max-width: 12rem; }
   .touching .hud.teaching .hud-map { visibility: hidden; }
   .hud-lost.on { grid-auto-flow: column; align-items: center; gap: .5rem; }
-  .rail { width: 6.4rem; grid-template-columns: 1fr 1fr; padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
+  .rail { width: 9.8rem; grid-template-columns: repeat(3, 1fr); padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
   .rail img, .rail svg { max-height: 2rem; }
+  /* All four at once, or nobody knows there are more. */
+  .courses { grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+  .course img { aspect-ratio: 16/8; }
+  .course-text { padding: .4rem .6rem .5rem; font-size: .9em; line-height: 1.25; }
+  .course-text b { font-size: 1.1rem; }
+  .course .medal { right: .4rem; top: .4rem; width: 2.2rem; height: 2.2rem; }
+  .panel:has(> .controls), .settings { width: min(48rem, calc(100vw - 1.6rem)); grid-template-columns: 1fr 1fr; gap: .5rem 1.8rem; }
+  .panel:has(> .controls) > h2, .settings > :is(h2, .note, details[open]) { grid-column: 1 / -1; }
+  .panel > .controls { grid-area: 2 / 2 / span 5 / 3; align-content: space-evenly; margin: 0; }
   .bench { overflow-x: auto; }
   .swatches { flex: none; flex-wrap: nowrap; max-width: none; }
   .roles { flex: none; }
@@ -353,7 +374,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .ui > .crew { width: min(16rem, 62vw); max-height: 46dvh; }
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   .touching .hud-gauge { right: auto; left: 1.2rem; translate: none; bottom: 8.8rem; width: 7.6rem; }
-  .touching .hud-tip { bottom: 16.5rem; }
+  /* In the sky, or it covers him; the pops start below it. */
+  .touching .hud-tip { bottom: auto; top: 15.5rem; }
+  .touching .hud-pops { margin-top: 4.6rem; }
   /* In the sky under the map, clear of him, with the pops stepping down past it. */
   .touching .hud-teach { left: .6rem; top: 15rem; bottom: auto; max-width: 12rem; }
   .touching .teaching .hud-guide { top: max(20.5rem, 29%); }
@@ -361,18 +384,28 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .touching .hud-guide { top: max(15.5rem, 29%); }
 }
 @media (max-width: 760px) and (orientation: portrait) {
+  .course { flex-direction: row; }
+  .course img { width: 42%; aspect-ratio: auto; min-height: 7.4rem; }
+  .course-text { align-content: center; }
+  .course .medal { right: auto; left: .5rem; top: .5rem; width: 2.4rem; height: 2.4rem; }
   .results .facts { grid-template-columns: 1fr; }
   .results .chain { display: none; }
   .results .pair { gap: .4rem; }
   .results .pair .wide { padding: .5rem .3rem .55rem; }
   .results .pair .hot { font-size: 1.2rem; }
-  .rail { right: var(--gap); bottom: auto; width: auto; grid-auto-flow: column; grid-auto-columns: minmax(3rem, 1fr); grid-auto-rows: 3rem; overflow-x: auto; border-radius: 1.2rem; }
+  .wardrobe { --bench: 6.8rem; }
+  /* Every shelf in sight, and the colours two deep beside the dice. */
+  .rail { right: var(--gap); bottom: auto; width: auto; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 2.75rem; padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
   .closet { left: var(--gap); width: auto; top: auto; height: 34dvh; border-width: .4rem; }
-  .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(6.5rem, auto); }
+  .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(7.4rem, auto); }
   .option img { height: 4.2rem; }
-  .bench { right: calc(var(--gap) * 2 + 5.4rem); overflow-x: auto; }
+  .lock { top: 24%; }
+  .bench { right: calc(var(--gap) * 2 + 5.4rem); overflow-x: auto; display: grid; grid-template-rows: 1fr 1fr; grid-auto-flow: column; justify-content: start; gap: .3rem .6rem; padding: .5rem .6rem; }
+  .dice, .dice.chaos { height: 100%; padding: .3rem; border-radius: .9rem; }
   .keep { width: 5.4rem; }
-  .swatches { flex-wrap: nowrap; flex: none; max-width: none; }
-  .roles { flex: none; }
+  .swatches { grid-row: 1 / -1; display: grid; grid-template-rows: 1fr 1fr; grid-auto-flow: column; max-width: none; padding: 0 .4rem; gap: .3rem; }
+  .roles { grid-row: 1 / -1; flex-direction: column; }
+  .roles button { flex: 1; justify-content: center; }
+  .presets { grid-row: 1 / -1; }
   .turn { left: auto; right: 1rem; bottom: calc(var(--bench) + 36dvh + 1rem); width: 3.4rem; }
 }

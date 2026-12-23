@@ -105,13 +105,13 @@ export class View {
         this.chop = sea.waves.swells.reduce((sum, s) => sum + s.amp * (2 - s.mean), 0);
     }
 
-    /** Build a course's ground, plants, buoys, pickups and fans. */
-    async enter(world) {
+    /** Build a course's ground, plants, buoys, pickups and fans. stocked: false leaves out what only a race needs, until stock(). */
+    async enter(world, { stocked = true } = {}) {
         this.leave();
         this.world = null;
         const { course, terrain } = world, { props, place } = this;
         const { clouds } = SKIES[course.sky] ?? course.sky;
-        const [fans] = await Promise.all([world.fans.length ? this.stage.model("cast/fans").catch(() => null) : null, this.painted(clouds), props.load(...(course.kits ?? ["course", "pickups", "beach", "land"]))]);
+        const [fans] = await Promise.all([world.fans.length ? this.stage.model("cast/fans").catch(() => null) : null, this.painted(clouds), props.load(...(course.kits ?? ["course", "pickups", "beach", "land"]).filter(kit => stocked || kit !== "pickups"))]);
         this.world = world;
         const half = this.bed.image.data;
         for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(terrain.grid[i]);
@@ -125,20 +125,17 @@ export class View {
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
         const start = world.route.at(0);
         placed.push({ name: "start-banner", matrix: new THREE.Matrix4().makeRotationY(start.yaw + Math.PI).setPosition(start.x, 0, start.z) });
+        this.placed = placed;
         this.scenery = new Scenery(props, placed, { reach: this.quality.reach });
         place.add(this.land.mesh, this.scenery.group);
-
-        const afloat = (name, list, options) => { const { center, radius } = props.ball(name); return { list, swarm: props.swarm(name, list.length, options), wide: center.length() + radius }; };
         this.markers = new Markers(this, world);
         const buoy = color => world.buoys.filter(b => b.color === color);
         this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))], ...this.markers.floating]
-            .filter(([name, list]) => list.length && props.has(name)).map(([name, list, options]) => afloat(name, list, options));
-        this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
-        this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
-        for (const { swarm } of [...this.buoys, ...this.pickups, ...this.floats]) place.add(swarm.group);
+            .filter(([name, list]) => list.length && props.has(name)).map(([name, list, options]) => this.afloat(name, list, options));
+        for (const { swarm } of this.buoys) place.add(swarm.group);
         place.add(this.marker, this.markers.group);
-        this.finale = staged(this, world);
-        if (this.finale) place.add(this.finale.group);
+        this.stocked = false;
+        if (stocked) await this.stock();
         this.fresh = true;
         this.wake.clear();
         this.spray.clear();
@@ -196,6 +193,30 @@ export class View {
         this.duck.position.set(x, this.sea.height(x, z, time) - 0.3, z);
         this.duck.rotation.set(Math.sin(time * 5) * 0.14, yaw + Math.PI, Math.sin(time * 3.7) * 0.12);
         this.duck.scale.setScalar(4.5 * Math.min(1, left * 2, (4 - left) * 4 + 0.05));
+    }
+
+    afloat(name, list, options) {
+        const { center, radius } = this.props.ball(name);
+        return { list, swarm: this.props.swarm(name, list.length, options), wide: center.length() + radius };
+    }
+
+    /** Put out the pickups, and whatever else on the course comes in their kit. */
+    async stock() {
+        const { world, props, place } = this;
+        if (this.stocked) return;
+        await props.load("pickups");
+        if (this.stocked || this.world !== world) return;
+        this.stocked = true;
+        this.scenery.group.removeFromParent();
+        this.scenery.dispose();
+        this.scenery = new Scenery(props, this.placed, { reach: this.quality.reach });
+        place.add(this.scenery.group);
+        this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
+        this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
+        for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);
+        this.finale = staged(this, world);
+        if (this.finale) place.add(this.finale.group);
+        this.fresh = true;
     }
 
     /** The garage is one painted plate behind a turntable; the sea waits outside. */
@@ -415,8 +436,8 @@ export class View {
         if (!this.crater) {
             const rings = 34, around = 120, positions = [], index = [];
             for (let i = 0; i <= rings; i++) for (let j = 0; j < around; j++) {
-                const r = i / rings * 2.0, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4) + 0.55 * noise(Math.cos(a) * r * 6.5, Math.sin(a) * r * 6.5 + 4) + 0.3 * noise(Math.cos(a) * r * 14 + 2, Math.sin(a) * r * 14);
-                positions.push(Math.sin(a) * r, 0.40 * Math.exp(-(((r - 0.98) / 0.36) ** 2)) * (1 + lump * 0.65) * (0.62 - Math.cos(a) * 0.42) + lump * 0.05 - 0.02 - Math.max(0, r - 1.6) * 0.35, Math.cos(a) * r);
+                const r = i / rings * 1.45, a = j / around * Math.PI * 2, lump = noise(Math.cos(a) * r * 2.4 + 9, Math.sin(a) * r * 2.4) + 0.55 * noise(Math.cos(a) * r * 6.5, Math.sin(a) * r * 6.5 + 4) + 0.3 * noise(Math.cos(a) * r * 14 + 2, Math.sin(a) * r * 14);
+                positions.push(Math.sin(a) * r, 0.30 * Math.exp(-(((r - 0.88) / 0.30) ** 2)) * (1 + lump * 0.65) * (0.62 - Math.cos(a) * 0.42) + lump * 0.05 - 0.02 - Math.max(0, r - 1.15) * 0.45, Math.cos(a) * r);
                 const next = (j + 1) % around;
                 if (i < rings) index.push(i * around + j, (i + 1) * around + j, i * around + next, i * around + next, (i + 1) * around + j, (i + 1) * around + next);
             }
@@ -433,7 +454,7 @@ export class View {
             heaped.receiveShadow = heaped.castShadow = true;
             this.crater = new THREE.Group().add(heaped);
             // Somebody was digging here.
-            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.18, 0.08, 0.42, 0.4], ["spade", -0.45, 0.05, 1.25, 2.2]]) if (this.props.has(name)) {
+            for (const [name, px, py, pz, turn] of [["bucket-yellow", -1.08, 0.08, 0.36, 0.4], ["spade", -0.40, 0.04, 1.08, 2.2]]) if (this.props.has(name)) {
                 const toy = this.props.single(name);
                 toy.position.set(px, py, pz);
                 toy.rotation.set(0.12, turn, 0.08);

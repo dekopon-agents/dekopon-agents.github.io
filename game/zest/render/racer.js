@@ -349,7 +349,7 @@ export class RacerView {
                     tail.set(0.34 * s, 0.12 - PIVOT, -1.05).applyMatrix4(this.spin.matrixWorld);
                     const now = [tail.x - at.x, tail.y - at.y, tail.z - at.z], from = last[i] ?? now;
                     const along = (j, k) => from[j] + (now[j] - from[j]) * k / steps;
-                    for (let k = 1; k <= steps; k++) spray.trail(along(0, k) + at.x, along(1, k) + at.y, along(2, k) + at.z, c.vx * 0.93, c.vy * 0.93, c.vz * 0.93);
+                    for (let k = 1; k <= steps; k++) spray.trail([at.x, at.y, at.z], [0, 1, 2].map(j => along(j, k)), now.map((v, j) => (v - from[j]) / steps), [c.vx * 0.93, c.vy * 0.93, c.vz * 0.93]);
                     return now;
                 });
             }

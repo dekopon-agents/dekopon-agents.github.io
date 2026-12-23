@@ -87,7 +87,7 @@ export class Markers {
     /** A bouncing arrow down to the water beside the next buoy, on the side to pass. It grows and rises with distance, so it can be made out over whatever is between.
      *  While the buoy is out of sight round a bend the arrow waits at that side of the view and tips over toward it. */
     point(race) {
-        const { view: { marker, camera, sea, time } } = this, next = this.next(race);
+        const { view: { marker, camera, sea, time, racers } } = this, next = racers[0]?.sat ? null : this.next(race);
         marker.visible = Boolean(next);
         if (!next) return;
         const aside = 2.6 * next.side, eye = camera.position, c = race.player.craft;

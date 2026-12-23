@@ -58,6 +58,8 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await expect(page.locator(".story-frame")).toContainText("Of paper?");
     await page.keyboard.press("Escape");
     await expect.poll(() => screen(page)).toBe("title");
+    // Pickups wait for the first race.
+    expect(loaded.filter(url => url.endsWith("/pickups.glb"))).toEqual([]);
     await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
     await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");

@@ -43,10 +43,12 @@ export class Game {
         return this.worlds.get(id);
     }
 
-    async enter(id) {
+    async enter(id, how = {}) {
         const world = this.world(id);
         this.view.indoors(false);
-        if (this.view.world !== world) await this.view.enter(world);
+        if (this.view.world !== world) await this.view.enter(world, how);
+        // The title goes without, and a race there may come next.
+        if (how.stocked !== false) await this.view.stock();
         return world;
     }
 
@@ -87,7 +89,7 @@ export class Game {
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
-        const world = await this.enter(COURSES[0].id), { view } = this;
+        const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
@@ -149,7 +151,7 @@ export class Game {
         // Among friends his own clothes may still be on their way.
         if (!player) return;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
-        if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 3.5, up: 0.14, high: 0.62, fov: 40 });
+        if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 4.3, up: 0.19, high: 0.52, fov: 46 });
         else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time });
         if (input?.took("wave")) this.wave();
         if (input?.took("recover")) race.recover();
@@ -206,8 +208,8 @@ export class Game {
         const { view, race } = this, c = race.player.craft;
         race.finale?.rest();
         view.place3d(c);
-        const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
-        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
+        view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.own.jump(c);

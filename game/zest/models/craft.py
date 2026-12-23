@@ -297,8 +297,9 @@ def drape(field, origins, direction, reach=None):
     return hits, normals
 
 
-def inlay(name, drawing, place, field, mat, lift=0.008, edge=0.012, crown=0.0, fine=0.011, coarse=0.055, sink=0.006, simple=0.0035):
-    """Drape a drawing over a body as a raised panel; place(points) gives ray origins and directions. Returns (high, low)."""
+def inlay(name, drawing, place, field, mat, lift=0.008, edge=0.012, crown=0.0, fine=0.011, coarse=0.055, sink=0.006, simple=0.0035, skirt=0.0):
+    """Drape a drawing over a body as a raised panel; place(points) gives ray origins and directions. Returns (high, low).
+    skirt closes the light one's rim down into the body, for panels seen edge on."""
     def build(label, step, rings, simple):
         points, faces, depth = tiles(drawing, step, rings, simple)
         hits, normals = drape(field, *place(points), getattr(place, "reach", None))
@@ -311,6 +312,15 @@ def inlay(name, drawing, place, field, mat, lift=0.008, edge=0.012, crown=0.0, f
         across = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
         wrong = np.einsum("ij,ij->i", across, normals[faces].sum(1)) < 0
         faces = np.where(wrong[:, None], faces[:, ::-1], faces)
+        if simple and skirt:
+            sides = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+            whole = {(a, b) for a, b in sides.tolist()}
+            a, b = np.array([(a, b) for a, b in sides.tolist() if (b, a) not in whole]).T
+            rim, hem = np.unique(a, return_inverse=True)
+            c, d = len(verts) + hem, len(verts) + np.searchsorted(rim, b)
+            faces = np.concatenate([faces, np.column_stack([b, a, c]), np.column_stack([b, c, d])])
+            verts = np.concatenate([verts, hits[rim] - normals[rim] * skirt])
+            points, depth = np.concatenate([points, points[rim]]), np.concatenate([depth, depth[rim]])
         obj = add(label, verts, faces, mat)
         keep(obj, points, depth)
         obj["inlay"] = True
@@ -924,8 +934,8 @@ def zest_runner():
         parts += [inlay("band", band, from_rail(sign), body, teal, 0.007, 0.010),
                   inlay("stripe", gold, from_rail(sign), body, orange, 0.010, 0.008),
                   inlay("ribbon", white, from_rail(sign), body, cream, 0.008, 0.008),
-                  inlay("brow", brow, lay_on(lamp_place()), body, teal, 0.008, 0.012),
-                  inlay("lamp", closed(LAMP), lay_on(lamp_place()), body, lamp, 0.012, 0.012, crown=0.006)]
+                  inlay("brow", brow, lay_on(lamp_place()), body, teal, 0.008, 0.012, skirt=0.014),
+                  inlay("lamp", closed(LAMP), lay_on(lamp_place()), body, lamp, 0.012, 0.012, crown=0.006, skirt=0.014)]
         parts += slices("flank", "fan", flank_slice(sign), body, 6, 0.23)
     parts += slices("back", "round", back_place, cup_field(-0.002, 0.026, 0.46, 0.030), 8, 0.12)
     parts += slices("dial", "round", pod_place, pod_shape, 8, 0.095, 0.11) + slices("bow", "half", bow_place, body, 5, 0.31)
@@ -1356,9 +1366,9 @@ def sandbox_skiff():
     for sign in (1, -1):
         mirrored = (lambda place: place) if sign > 0 else flipped
         eye = closed(LAMP)
-        parts.append(inlay("lamp", eye, mirrored(lamp_place()), body, lamp, 0.010, 0.012, crown=0.006))
+        parts.append(inlay("lamp", eye, mirrored(lamp_place()), body, lamp, 0.010, 0.012, crown=0.006, skirt=0.014))
         lid = closed([(x * 1.17 + 0.004, y * 1.42 + 0.002) for x, y in LAMP])
-        parts.append(inlay("lid", less(lid, eye), mirrored(lamp_place()), body, beach, 0.024, 0.014, fine=0.009))
+        parts.append(inlay("lid", less(lid, eye), mirrored(lamp_place()), body, beach, 0.024, 0.014, fine=0.009, skirt=0.014))
         side = from_rail(sign)
         for start, long, tall in ((-0.560, 0.480, 0.160), (0.110, 0.790, 0.190)):
             wave = surf(start, long, tall)
@@ -1695,10 +1705,13 @@ def disco_deco():
     for sign in (1, -1):
         lay_on = (lambda place: place) if sign > 0 else flipped
         place, side = flank(sign), from_side(sign)
-        parts.append(inlay("band", within(band, -1.0, stern + 0.004), place, skirt, cream, 0.010, 0.012))
+        parts.append(inlay("band", within(band, -1.0, stern + 0.004), place, skirt, cream, 0.010, 0.012, skirt=0.010))
         for k, trim in enumerate((edge[:50], edge[50:], hem[:50], hem[50:])):
-            hits, _ = drape(skirt, *place(trim[::3] if k % 2 == 0 else np.concatenate([trim[::3], trim[-1:]])))
-            parts.append(lace("piping", hits, skirt, 0.0115, brass, 80, 24, sink=-0.007 if k < 2 else -0.013))
+            hits, _ = drape(skirt, *place(trim[(k == 2) * 3::3] if k % 2 == 0 else np.concatenate([trim[::3], trim[-1:]])))
+            # Its front end thins out and sinks into the hull behind the ring.
+            thick = np.full(len(hits), 0.0115) if k % 2 else np.interp(np.arange(len(hits)), [0, 1, 5], [0.001, 0.003, 0.0115])
+            proud = 0.007 if k < 2 else 0.013
+            parts.append(lace("piping", hits, skirt, thick, brass, 80, 24, sink=-proud if k % 2 else np.interp(np.arange(80), [0, 14], [0.012, -proud])[:, None]))
         spots = [(float(stations(y)), z, hue) for y, z, hue in lights] + [(stern - 0.16, 0.584, "pink")]
         hits, normals = drape(skirt, *place(np.array([(u, z) for u, z, _ in spots])))
         parts += [bulb(tuple(h), tuple(m), hue, lit, 0.030) for h, m, (_, _, hue) in zip(hits, normals, spots)]

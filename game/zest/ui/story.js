@@ -7,7 +7,7 @@ const PANELS = [
         shape: 1.5, caption: "Friday, 5:59 p.m.",
         alt: "Deke, a dekopon with a leaf on top, closes his laptop beside a tall stack of binders.",
         lines: [
-            { who: "Boss", say: "Deke! One more\nream before you go!", unseen: true, at: [0, 31.5, 0], tall: [0, 20, 0] },
+            { who: "Boss", say: "Deke! One more\nream before you go!", unseen: true, at: [0, 33, 0], tall: [0, 20, 0] },
             { who: "Deke", say: "…Of paper?", at: [60, 32, 15], tall: [58, 32, 35] }
         ]
     },

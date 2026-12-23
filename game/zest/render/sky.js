@@ -93,12 +93,12 @@ export class Sky {
         this.sunward = direction(lamp.toward, lamp.up);
         this.light.color.set(look.sun);
         this.light.intensity = look.sunPower;
-        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint), look.drifts ?? 0);
+        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint), look);
         this.bakeEnvironment(renderer, look);
     }
 
-    /** A ring of painted cutouts far behind everything, with drifts of long flat ones above. */
-    placeClouds(sheet, tint, drifts) {
+    /** A ring of painted cutouts far behind everything, with drifts of long flat ones above and wisps low in between. */
+    placeClouds(sheet, tint, { drifts = 0, wisps = 0 }) {
         for (const old of this.clouds.children) { old.geometry.dispose(); old.material.dispose(); }
         this.clouds.clear();
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -125,6 +125,7 @@ export class Sky {
             const y = 230 + random() * 620;
             plane.push({ kind: 3, around: (i + random() * 0.8) / drifts * Math.PI * 2 * 3, wide: 420 + random() * 520, y, flat: 0.30 + random() * 0.25 });
         }
+        for (let i = 0; i < wisps; i++) plane.push({ kind: random() < 0.3 ? 0 : 3, around: (i + random()) / wisps * Math.PI * 2, wide: 90 + random() ** 2 * 330, y: 80 + random() * 380, flat: 0.45 + random() * 0.35 });
         plane.sort((a, b) => b.y - a.y);
         const position = [], at = [], cells = [], index = [], corner = new THREE.Vector3(), stand = new THREE.Object3D();
         for (const { kind, around, wide, y, flat = 1 } of plane) {
