@@ -1,4 +1,4 @@
-import { LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
+import { COUGH, LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
 import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver, RIVALS } from "./ai.js";
@@ -364,7 +364,7 @@ export class Race {
         const { route, gates, buoys } = this.world, racer = this.player, from = lap * route.length + (gate ? gates[gate - 1] : 0);
         const travelled = Math.max(from, Math.min(lap * route.length + gates[gate] - 1, at)), s = travelled - lap * route.length;
         Object.assign(racer, { lap, gate, travelled, s, wrong: 0, sectorClean: false, next: Math.max(0, buoys.findIndex(b => b.s > s)) });
-        Object.assign(racer.craft, { down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
+        Object.assign(racer.craft, { down: 0, spinout: 0, cough: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
         this.replace(racer);
         this.setGoing(racer.craft);
         this.emit("recover", racer, { asked: true });
@@ -552,7 +552,8 @@ export class Race {
             racer.score += 100 * c.level;
             this.emit("buoy", racer, { buoy, level: c.level, streak: racer.streak });
         } else {
-            if (racer.touched !== buoy.id) c.level = Math.max(0, c.level - 1);
+            // Hitting one has cost him enough already.
+            if (racer.touched !== buoy.id) { c.level = Math.max(0, c.level - 1); c.cough = COUGH.time; }
             racer.buoysMissed++;
             racer.streak = 0;
             racer.sectorClean = false;

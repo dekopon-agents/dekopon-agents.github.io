@@ -103,14 +103,17 @@ export class Sparks {
         const palette = uniformArray(colors);
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
         this.pool = new Pool(count, material, (m, place, extra) => {
-            const kind = extra.y, paper = kind.greaterThan(7.5);
+            const kind = extra.y, smoke = varying(kind.greaterThan(15.5).select(1.0, 0.0)).greaterThan(0.5), paper = kind.greaterThan(7.5).and(kind.lessThan(15.5));
             const flutter = cos(extra.z.mul(3)).abs().mul(0.8).add(0.2);
             const corner = positionGeometry.xy.mul(paper.select(vec2(0.55, flutter), vec2(1)));
             m.vertexNode = billboard(place, turned(corner, extra.z).mul(place.w));
             const q = uv().sub(0.5).mul(2).abs();
             const star = smoothstep(1.0, 0.75, pow(q.x, 0.55).add(pow(q.y, 0.55)));
-            m.colorNode = palette.element(varying(kind).round().toInt().mod(8)).mul(paper.select(1.0, 1.35));
-            m.opacityNode = varying(paper.select(1.0, 0.0)).greaterThan(0.5).select(1, star).mul(smoothstep(0, 0.25, varying(extra.x)));
+            // A lumpy little cloud, lit from above.
+            const at = uv().sub(0.5).mul(2), lump = length(at).add(sin(atan(at.y, at.x).mul(5).add(varying(extra.z).mul(4))).mul(0.09));
+            m.colorNode = smoke.select(mix(vec3(0.045, 0.05, 0.07), vec3(0.21, 0.22, 0.26), smoothstep(-0.5, 0.7, at.y)), palette.element(varying(kind).round().toInt().mod(8)).mul(paper.select(1.0, 1.35)));
+            const puff = smoothstep(0.88, 0.76, lump).mul(0.85);
+            m.opacityNode = smoke.select(puff, varying(paper.select(1.0, 0.0)).greaterThan(0.5).select(1, star)).mul(smoothstep(0, smoke.select(0.8, 0.25), varying(extra.x)));
         });
         this.mesh = this.pool.mesh;
     }
@@ -128,6 +131,11 @@ export class Sparks {
             const a = Math.random() * Math.PI * 2, out = 0.8 + Math.random() * 2.2;
             this.pool.add({ x: x + Math.sin(a) * 0.3, y: y + 0.1, z: z + Math.cos(a) * 0.3, vx: Math.sin(a) * out, vy: 1.5 + Math.random() * 3, vz: Math.cos(a) * out, size: 0.008 + Math.random() ** 2 * 0.022, life: 0.5 + Math.random() * 0.5, drag: 0.6, fall: 1, kind: 14 + Math.floor(Math.random() * 2), spin: Math.random() * 6, turn: 4 });
         }
+    }
+
+    /** One dark puff out of an engine that isn't well. */
+    smoke(x, y, z, vx, vz) {
+        this.pool.add({ x, y, z, vx: vx + (Math.random() - 0.5) * 0.8, vy: 1.7 + Math.random() * 0.9, vz: vz + (Math.random() - 0.5) * 0.8, size: 0.08 + Math.random() * 0.07, life: 0.45 + Math.random() * 0.35, grow: 0.42, drag: 1.6, fall: -0.03, kind: 16, spin: Math.random() * 6, turn: 1 });
     }
 
     paper(x, y, z, count) {

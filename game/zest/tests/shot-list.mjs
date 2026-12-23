@@ -34,6 +34,16 @@ const surprise = (id, near, then = "true", more = 0, extra = "") => ({ width: 14
 const { presets: PRESETS, base: BASE } = JSON.parse(readFileSync(new URL("../data/customizer.json", import.meta.url)));
 
 export const SHOTS = {
+    // Past the wrong side of a buoy, a moment later.
+    cough: { width: 1440, height: 810, app: true, setup: new Function("game", "return (async () => {" +
+        "game.app.save.data.seen = { buoys: true, tricks: true, boost: true }; game.app.panel.replaceChildren(); await game.app.race('sunny-side-up', 'tour');" +
+        "const { race } = game, { player, world } = race, c = player.craft, pilot = game.autopilot = window.pilot(race);" +
+        "for (let t = 0; t < 12; t += 1 / 60) game.update(1 / 60);" +
+        "const buoy = world.buoys[player.next % world.buoys.length], at = world.route.at(buoy.s - 2, buoy.offset - buoy.side * 3.5);" +
+        "Object.assign(c, { x: at.x, z: at.z, yaw: at.yaw, vx: Math.sin(at.yaw) * 18, vz: Math.cos(at.yaw) * 18 }); player.s = buoy.s - 2; c.y = world.surface(c.x, c.z, race.clock);" +
+        "game.view.chase.reset(c); game.view.racers[0].jump(c);" +
+        "for (let t = 0; t < (window.tweak.wait ?? 0.75); t += 1 / 60) game.update(1 / 60);" +
+        "})()") },
     keyart: { width: 1774, height: 887, setup: () => window.poses.keyArt(window.game, window.tweak) },
     ...Object.fromEntries([["front", 0], ["three", 38], ["side", 90], ["back", 180]].map(([name, yaw]) => ["deke-" + name, {
         width: 444, height: 887, setup: new Function("game", "return window.poses.studio(game, { yaw: " + yaw + ", outfit: window.plain })")

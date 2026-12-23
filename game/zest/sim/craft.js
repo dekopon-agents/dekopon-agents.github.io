@@ -9,6 +9,8 @@ export const HANDLING = {
     turn: 1.85, grip: 3.3, hop: 4.4, gravity: 9.2, pop: 1.14, highest: 11
 };
 export const LEVELS = 5;
+/** A missed buoy costs him half his push and this much of his top speed, for so many seconds. */
+export const COUGH = { time: 1.5, top: 0.7 };
 
 export function newCraft(place = {}) {
     return {
@@ -16,7 +18,7 @@ export function newCraft(place = {}) {
         flying: false, air: 0, peak: 0, level: 0, meter: 0.25, boosting: false, throttle: 0, steer: 0,
         // In the air by his own hop, not off a wave or a ramp.
         hopped: false,
-        hopRest: 0, wobble: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
+        hopRest: 0, wobble: 0, cough: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
         // The landing he is still in the water from: how much of one, how deep, how well met, and its swing. See plunge.js.
         plunge: 0, hard: 0, deep: 0, grade: 1, tip: 0, rock: 0, leant: 0, waiting: false,
         // How far a trick has turned him, on top of the hull's own attitude.
@@ -65,6 +67,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
     c.throttle += (throttle - c.throttle) * Math.min(1, dt * 8);
     c.hopRest = Math.max(0, c.hopRest - dt);
     c.wobble = Math.max(0, c.wobble - dt);
+    c.cough = Math.max(0, c.cough - dt);
     c.landing = Math.max(0, c.landing - dt * 2.5);
 
     c.boosting = !helpless && input.boost && c.meter > 0 && (c.boosting || c.meter > 0.08) && !c.trick;
@@ -79,10 +82,10 @@ export function ride(c, input, world, t, emit, swift = 1) {
     const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.5 * world.packed(c.x, c.z));
     c.shallow = c.flying ? 0 : beached;
 
-    const top = topSpeed(c) * swift * (1 - beached * 0.62);
+    const top = topSpeed(c) * swift * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1);
     if (!c.flying) {
-        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0);
-        if (along < top) along += push * Math.max(0, 1 - along / top) * dt;
+        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0), pull = c.cough ? push / 2 : push;
+        if (along < top) along += pull * Math.max(0, 1 - along / top) * dt;
         else along += (top - along) * 1.3 * dt;
         if (brake) along = along > 0.4 ? Math.max(0, along - H.brake * brake * dt) : Math.max(-H.reverse, along - 7 * brake * dt);
         if (!throttle && !c.boosting) along *= Math.exp(-H.coast * dt);

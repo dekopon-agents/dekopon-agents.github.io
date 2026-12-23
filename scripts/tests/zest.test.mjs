@@ -105,6 +105,25 @@ test("red buoys are passed on the right, yellow on the left", () => {
     assert.equal(pass(1, 4), 1);
 });
 
+test("a missed buoy makes the engine cough: seconds lost, never the race", () => {
+    const world = new World(CALM), buoy = world.buoys[0];
+    const go = offset => {
+        const race = new Race(world, { mode: "attack" }), { player } = race, c = player.craft, by = [];
+        race.time = 1;
+        Object.assign(c, world.route.at(buoy.s - 3, buoy.offset + offset), { level: 3 });
+        c.vx = Math.sin(c.yaw) * 19; c.vz = Math.cos(c.yaw) * 19;
+        Object.assign(player, { s: buoy.s - 3, travelled: 10, next: 0 });
+        for (let i = 0; i < 60 * 5; i++) { race.step({ ...REST, throttle: 1 }); by.push({ cough: c.cough, speed: Math.hypot(c.vx, c.vz) }); }
+        return { by, coughed: by.filter(at => at.cough > 0).length / 60, slowest: Math.min(...by.map(at => at.speed)), gone: by.reduce((sum, at) => sum + at.speed / 60, 0) };
+    };
+    const right = go(4), wrong = go(-4);
+    assert.equal(right.coughed, 0);
+    assert.ok(Math.abs(wrong.coughed - 1.5) < 0.05, "coughs for " + wrong.coughed);
+    const lost = (right.gone - wrong.gone) / (right.gone / 5);
+    assert.ok(lost > 0.4 && lost < 1.2, "costs " + lost + " s");
+    assert.ok(wrong.slowest > 11, "down to " + wrong.slowest);
+});
+
 test("Zest Boost is faster and runs out", () => {
     const world = new World(CALM);
     const go = boost => {

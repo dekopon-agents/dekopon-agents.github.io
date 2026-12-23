@@ -546,6 +546,11 @@ export class View {
         // The nearest riders throw all the water there is to see; the fifth and after make do with less.
         this.racers.map(rider => ({ rider, away: rider.root.position.distanceToSquared(camera.position) })).sort((a, b) => a.away - b.away).forEach(({ rider, away }, i) => { rider.rank = i; rider.plain(i > 3 && away > 400); });
         for (const racer of race?.racers ?? []) { const rider = this.rider(racer); if (rider?.root.visible && this.racers.includes(rider)) rider.update(dt, ease, racer, time); }
+        for (const { craft: c } of race?.racers ?? []) if (c.cough > 0 && Math.random() < dt * (this.calm ? 8 : 22)) {
+            // Out of both sides of the stern, and nearly as fast as he is, or it all blows into the camera.
+            const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), side = Math.random() < 0.5 ? -0.5 : 0.5;
+            this.sparks.smoke(c.x - sin * 0.95 - cos * side, c.y + 0.35, c.z - cos * 0.95 + sin * side, c.vx * 0.9, c.vz * 0.9);
+        }
         this.spray.turn();
         if (world) this.fringe();
         this.froth.flush();

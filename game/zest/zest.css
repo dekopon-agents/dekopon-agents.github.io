@@ -160,6 +160,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .full .meter { stroke: #ff3d6a; } .boosting .meter { stroke: #ffd23f; }
 .flesh { fill: #ffe9c4; } .wedge { fill: #ecd3a4; transition: fill .15s; } .wedge.on { fill: var(--orange); } .max .wedge.on { fill: #ff6a1f; }
 .hud-gauge.boosting svg, .max { animation: hum .12s infinite alternate; }
+.cough { animation: cough .19s infinite alternate; } .cough .wedge.on { fill: #a98f6a; }
 .hud-speed { margin-top: -.1rem; font-size: clamp(1rem, 2.8vmin, 1.5rem); font-variant-numeric: tabular-nums; }
 .hud-pops { display: grid; justify-items: center; gap: .3rem; }
 .pop { animation: pop 1.7s ease-out both; paint-order: stroke fill; -webkit-text-stroke: .3em rgb(12 78 92 / .92); }
@@ -302,6 +303,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @keyframes push { to { transform: scale(1.035); } }
 @keyframes say { from { transform: scale(.5); opacity: 0; } }
 @keyframes pulse { 50% { transform: scale(1.08); } }
+@keyframes cough { from { transform: rotate(-2.2deg); } to { transform: translateY(2px) rotate(2.2deg); } }
 @keyframes hum { to { transform: translateY(-1px) scale(1.008); } }
 @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 12% { transform: scale(1.12); opacity: 1; } 20%, 70% { transform: none; opacity: 1; } 100% { transform: translateY(-1.6rem); opacity: 0; } }
 @keyframes slam { 0% { transform: scale(2.2); opacity: 0; } 25%, 78% { transform: none; opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }

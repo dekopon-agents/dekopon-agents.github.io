@@ -141,6 +141,7 @@ export class Hud {
         const meter = Math.round(c.meter * 100);
         if (this.last.meter !== meter) { this.last.meter = meter; this.meter.style.strokeDasharray = meter + " 100"; this.gauge.classList.toggle("full", meter >= 98); }
         if (this.last.boosting !== c.boosting) { this.last.boosting = c.boosting; this.gauge.classList.toggle("boosting", c.boosting); }
+        if (this.last.cough !== c.cough > 0) this.gauge.classList.toggle("cough", this.last.cough = c.cough > 0);
         if (this.last.level !== c.level) {
             this.last.level = c.level;
             this.wedges.forEach((w, i) => w.classList.toggle("on", i < c.level));
