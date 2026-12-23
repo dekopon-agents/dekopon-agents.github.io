@@ -172,10 +172,10 @@ export class Hud {
     /** The way back to the course, and what the sand is about to do. */
     guide(race, p, c, heading) {
         const playing = !race.done && p.finish === null;
-        const back = playing && !p.cut ? wayBack(race.world.route, c.x, c.z, p.s) : null;
+        const back = playing && !p.cut ? wayBack(race.world.route, c.x, c.z, p.s, p.wrong) : null;
         if (this.last.lost !== Boolean(back)) { this.last.lost = Boolean(back); this.lost.classList.toggle("on", Boolean(back)); }
         if (back) {
-            this.text("way", this.way, "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);
+            this.text("way", this.way, !back.lost ? "Wrong way" : "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);
             const turn = Math.round(bearing(back.x - c.x, back.z - c.z) - heading);
             if (this.last.turn !== turn) { this.last.turn = turn; this.lost.firstChild.style.transform = "rotate(" + turn + "deg)"; }
         }
