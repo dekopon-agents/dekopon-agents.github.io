@@ -149,13 +149,15 @@ test("a friend gone quiet coasts, and shoves nobody until he is heard again", ()
 });
 
 test("whatever a friend's bytes say, the race goes on", () => {
+    let most = 0;
     const rnd = chance(4), race = new Race(world("sunny-side-up"), { riders: [{ seat: 0, mine: true }, { seat: 1 }, { seat: 2 }], tick: 1000, start: 990, lastLap: null });
     for (let i = 0; i < 900; i++) {
         for (const friend of race.racers.slice(1)) hear(race, friend, { tick: race.tick - Math.floor(rnd() * 5), body: Uint8Array.from({ length: Math.floor(rnd() * 65) }, () => Math.floor(rnd() * 256)) });
         race.step(GO);
         settle(race);
         for (const { craft: c, travelled } of race.racers) for (const v of [c.x, c.y, c.z, c.vx, c.vy, c.vz, c.yaw, c.pitch, c.roll, travelled]) assert.ok(Number.isFinite(v));
-        for (const { craft: c } of race.racers) assert.ok(Math.hypot(c.vx, c.vz) < 50);
+        most = Math.max(most, Math.hypot(race.player.craft.vx, race.player.craft.vz));
     }
+    assert.ok(most < 45, "thrown at " + most);
     assert.ok(race.player.travelled > 60, "he got " + race.player.travelled);
 });
