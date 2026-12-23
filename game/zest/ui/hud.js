@@ -1,6 +1,16 @@
 import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
+import { ITEMS, WARNING } from "../sim/items.js";
+
+/** What each thing to throw is called, what it does, and what he hears when it gets him. */
+const FOOD = {
+    seeds: ["Watermelon", "spits seeds ahead", "Pfft!", "seeds"], fruit: ["Pineapple", "lobs it ahead", "Splat!", "pineapple"], banana: ["Banana", "drops it behind", "Whoops!", "banana"],
+    net: ["Net", "throws it ahead", "Caught!", "net"], mine: ["Lemon mine", "drops it behind", "Sour!", "lemon mine"], reamer: ["Reamer", "hunts whoever’s ahead", "Twisted!", "reamer"], juicer: ["Juicer", "", "Squeezed!", "juicer"]
+};
+/** What sticks to the screen, for as long as it takes to slide off. */
+const JUICE = { seeds: "#e8404a", fruit: "#ffd23f", mine: "#f4e23c", reamer: "#ff9f2e", juicer: "#ff9f2e" };
+const BLOB = '<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M50 8c9 0 10 11 19 12s18-6 23 2-5 14-3 22 12 12 8 21-15 5-20 12 1 18-7 21-9-6-14-3 1 27-6 27-3-25-9-27-13 8-20 3 0-15-5-21S1 73 1 63s12-10 13-19-9-14-4-22 16 0 23-3S41 8 50 8Z"/><ellipse class="shine" cx="38" cy="36" rx="10" ry="6" transform="rotate(-24 38 36)"/></svg>';
 
 
 /** A slice of citrus with five segments: Engine Level inside, Zest Boost round the rind. */
@@ -34,6 +44,9 @@ export class Hud {
         this.wedges = [...this.gauge.querySelectorAll(".wedge")];
         this.speed = h("div.hud-speed");
         this.holding = h("div.hud-holding");
+        this.item = h("div.hud-item");
+        this.splat = h("div.hud-splat", { "aria-hidden": "true" });
+        this.alarm = h("div.hud-alarm");
         this.pops = h("div.hud-pops");
         this.big = h("div.hud-big");
         this.tip = h("div.hud-tip");
@@ -45,8 +58,8 @@ export class Hud {
         this.sand = h("div.hud-sand");
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
-        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.pops), this.touch(), this.say);
+        this.root = h("div.hud", { hidden: true }, this.splat, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.item, this.alarm, this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
@@ -78,6 +91,7 @@ export class Hud {
         const icon = path => svg('<svg viewBox="0 0 48 48" aria-hidden="true">' + path + "</svg>");
         return h("div.touch", pad, h("div.touch-side",
             button("wave", "Wave", icon('<path d="M14 26V14a3 3 0 0 1 6 0v8-12a3 3 0 0 1 6 0v12-10a3 3 0 0 1 6 0v14c0 8-4 14-11 14-6 0-9-4-12-10l-3-6c-1-3 3-5 5-2Z"/>')),
+            this.toss = button("item", "Throw", icon('<path d="M24 5 42 14v20L24 43 6 34V14Zm0 5L13 15.500l11 5.500 11-5.500Z"/>')),
             button("hop", "Hop and tricks", icon('<path d="M24 6 40 24H30v8H18v-8H8ZM12 36h24v5H12Z"/>')),
             button("boost", "Zest boost", icon('<path d="M27 4 10 27h11l-3 17 18-25H25Z"/>')),
             button("brake", "Brake", icon('<path d="M12 12h24v24H12Z"/>')),
@@ -92,6 +106,7 @@ export class Hud {
         this.big.replaceChildren();
         this.tip.replaceChildren();
         this.lesson.replaceChildren();
+        for (const box of [this.item, this.splat, this.alarm]) box.replaceChildren();
         this.throttled = this.steered = 0;
         this.jumped = false;
         this.sand.replaceChildren();
@@ -154,11 +169,65 @@ export class Hud {
             this.last.holding = holding;
             this.holding.replaceChildren(...[p.shield && ["leaf-shield", "Leaf shield"], p.bucket && ["bucket-spade", "Bucket"]].filter(Boolean).map(([id, alt]) => h("img", { src: "/assets/zest/cards/" + id + ".webp", alt })));
         }
+        this.larder(race, p);
         const heading = headingOf(this.app.view.camera.quaternion);
         this.turnCompass(heading);
         this.guide(race, p, c, heading);
         this.teach(race, p, c, dt);
         this.plot(race);
+    }
+
+    /** What he can throw, and what is about to land on him. */
+    larder(race, p) {
+        const { items } = race, { app } = this, held = ITEMS[p.food?.held ?? 0] ?? "", said = held && held + app.input.device;
+        if (this.last.item !== said) {
+            this.last.item = said;
+            const face = held && (() => h("img", { src: "/assets/zest/cards/item-" + held + ".webp", alt: FOOD[held][0] }));
+            this.item.replaceChildren(...held ? [face(), h("kbd", app.key("item", 1))] : []);
+            this.toss.replaceChildren(held ? face() : this.icons.item);
+            this.toss.classList.toggle("full", Boolean(held));
+            this.toss.hidden = !items;
+        }
+        // The last moment before a reamer comes down is when to hop.
+        const hunter = items?.things.find(t => t.item === "reamer" && t.to === p.food.slot), left = hunter ? hunter.born + hunter.span - items.tick : Infinity;
+        const alarm = left > WARNING ? "" : left > 34 ? "Reamer!" : left > 0 ? "Hop!" : "", caught = !alarm && p.craft.netted > 0 ? "net" : "";
+        if (this.last.alarm === alarm + caught + app.input.device) return;
+        this.last.alarm = alarm + caught + app.input.device;
+        this.alarm.dataset.now = alarm === "Hop!" ? "now" : "";
+        this.alarm.replaceChildren(...alarm ? [h("b", alarm), h("span", app.key("hop", 1))] : caught ? [h("b", "Wriggle!"), h("span", app.key("hop", 1), app.key("hop", 1), app.key("hop", 1))] : []);
+        if (alarm) { app.audio.cue("alarm"); this.say.textContent = alarm; }
+    }
+
+    /** Juice on the glass, round the edges, so that he still sees where he is going. */
+    smear(item) {
+        const color = JUICE[item];
+        if (!color) return;
+        const spots = [[4, 12, 1], [80, 6, 1.25], [88, 52, 0.9], [-3, 58, 1.2], [30, -7, 0.7], [62, -5, 0.6]].map(([x, y, big], i) => h("i", { style: { left: x + "%", top: y + "%", "--big": big, "--late": i * 0.05 + "s", color } }, svg(BLOB)));
+        this.splat.replaceChildren(...spots);
+        clearTimeout(this.wiped);
+        this.wiped = setTimeout(() => this.splat.replaceChildren(), 2600);
+    }
+
+    /** The food fight, as it concerns him: he is always told what it was and whose. */
+    food(e, race) {
+        const mine = e.racer === race.player, { app } = this;
+        if (e.type === "hit") {
+            const [, , word, thing] = FOOD[e.item], own = e.own ? "Your own " + thing : (e.by?.name ?? "Somebody") + (e.item === "juicer" ? " pulled the lever" : "’s " + thing);
+            if (mine) {
+                if (e.blocked) { this.pops.lastChild?.remove(); this.pop("Blocked!", own, "good"); }
+                else { this.pop(word, own, "bad"); this.smear(e.item); }
+                this.say.textContent = (e.blocked ? "Blocked. " : word + " ") + own;
+            } else if (e.by === race.player) this.pop(e.blocked ? e.racer.name + " blocked it" : "Got " + e.racer.name + "!", e.blocked ? null : FOOD[e.item][0], e.blocked ? "" : "good");
+        }
+        if (e.type === "throw" && e.item === "reamer" && e.thing.to === race.player.food.slot) this.pop("Reamer!", e.racer.name + " sent it", "bad");
+        if (!mine) return;
+        if (e.type === "crate" && e.item) {
+            const [name, does] = FOOD[e.item], key = "item-" + e.item;
+            if (!app.save.data.seen[key]) { this.learnt(key); this.hint(app.key("item", 1), " " + name + ": " + does + "."); }
+            this.say.textContent = name;
+        }
+        if (e.type === "dodge") this.pop("Dodged!", null, "good");
+        if (e.type === "lever") this.pop("Juicer’s set", "For whoever’s next", "good");
     }
 
     turnCompass(heading) {
@@ -300,6 +369,7 @@ export class Hud {
         const mine = e.racer === race.player;
         if (e.type === "count") this.shout(e.left, "count");
         if (e.type === "go") this.shout("Go!", "go");
+        this.food(e, race);
         if (!mine) return;
         const { app } = this;
         if (e.type === "buoy") {

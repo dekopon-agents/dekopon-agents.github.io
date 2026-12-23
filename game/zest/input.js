@@ -6,6 +6,7 @@ export const ACTIONS = {
     right: { label: "Steer right", keys: ["KeyD", "ArrowRight"], pad: 15 },
     hop: { label: "Hop / trick", keys: ["Space"], pad: 0 },
     boost: { label: "Zest boost", keys: ["ShiftLeft", "ShiftRight"], pad: 2 },
+    item: { label: "Throw", keys: ["KeyF", "KeyX"], pad: 5 },
     wave: { label: "Wave to the fans", keys: ["KeyE"], pad: 1 },
     rear: { label: "Look back", keys: ["KeyC"], pad: 11 },
     recover: { label: "Recover", keys: ["KeyR"], pad: 3 },
@@ -70,6 +71,8 @@ export class Input {
         const out = this.out ??= {};
         let steer = held("right") - held("left"), throttle = held("throttle"), brake = held("brake");
         let hop = held("hop"), boost = held("boost"), rear = held("rear");
+        // A tap shorter than a frame still throws.
+        let item = this.took("item") || held("item");
         const pad = [...navigator.getGamepads?.() ?? []].find(p => p?.connected && p.mapping === "standard");
         if (pad) {
             const at = i => pad.buttons[i]?.value ?? 0;
@@ -78,7 +81,7 @@ export class Input {
             steer += stick + at(15) - at(14);
             throttle = Math.max(throttle, at(7));
             brake = Math.max(brake, at(6));
-            hop ||= at(0) > 0.5; boost ||= at(2) > 0.5;
+            hop ||= at(0) > 0.5; boost ||= at(2) > 0.5; item ||= at(5) > 0.5;
             rear ||= at(11) > 0.5 || (pad.axes[3] ?? 0) > 0.7;
             for (const action of ONCE) {
                 const on = at(ACTIONS[action].pad) > 0.5;
@@ -91,6 +94,6 @@ export class Input {
         // Keys are on or off; ease them so a tap is a nudge.
         const rate = steer === 0 || Math.sign(steer) !== Math.sign(this.steer) ? 9 : 5.5;
         this.steer += Math.max(-rate * dt, Math.min(rate * dt, steer - this.steer));
-        return Object.assign(out, { steer: this.device === "keys" ? this.steer : steer, throttle, brake, hop: Boolean(hop), boost: Boolean(boost), rear: Boolean(rear) });
+        return Object.assign(out, { steer: this.device === "keys" ? this.steer : steer, throttle, brake, hop: Boolean(hop), boost: Boolean(boost), item: Boolean(item), rear: Boolean(rear) });
     }
 }

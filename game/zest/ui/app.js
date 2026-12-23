@@ -13,9 +13,11 @@ import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
 
 const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
-const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
+const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 5: "Right bumper", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
 /** Milliseconds with nothing arriving before the player is offered a Retry. */
 const STALL = 20000;
+/** What happens in the food fight. */
+const FOOD = ["crate", "use", "throw", "hit", "plop", "dodge", "lever"];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 /** A friend's link ends in the code of their room. */
 const linked = () => /^#([A-Z2-9]{6})$/i.exec(location.hash)?.[1].toUpperCase();
@@ -349,12 +351,19 @@ export class App {
         this.friends?.event(e);
         const mine = e.racer === race.player;
         if (e.type === "count" || e.type === "go") this.audio.cue(e.type);
+        if (FOOD.includes(e.type)) return this.food(e, race);
         if (!mine) return;
         if (e.type === "pickup") e.step = race.player.segments;
         this.audio.cue(e.type, e);
         if (e.type === "wipeout" && e.sandy) this.feats.add("sandbar-wipeout");
         if (e.type === "duck") this.feats.add("duck-decoy");
         if (e.type === "end" && !this.friends) this.over = 0.0001;
+    }
+
+    /** Whatever is thrown nearby is heard, not only his own. */
+    food(e, race) {
+        const { craft: c } = race.player, at = e.x === undefined ? e.racer?.craft ?? c : e;
+        this.audio.cue(e.type === "hit" ? e.blocked ? "blocked" : "hit-" + e.item : e.type, { ...e, far: Math.hypot(at.x - c.x, at.z - c.z) });
     }
 
     /** After the race has moved on a frame. */

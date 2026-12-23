@@ -144,7 +144,7 @@ export class Audio {
         osc.frequency.setValueAtTime(hz(midi), t);
         if (slide) osc.frequency.exponentialRampToValueAtTime(hz(midi + slide), t + length);
         amp.gain.setValueAtTime(0, t);
-        amp.gain.linearRampToValueAtTime(gain, t + 0.006);
+        amp.gain.linearRampToValueAtTime(Math.max(0.001, gain * (this.near ?? 1)), t + 0.006);
         amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
         osc.connect(amp).connect(to);
         osc.onended = () => drop(osc, amp);
@@ -163,7 +163,7 @@ export class Audio {
         filter.frequency.setValueAtTime(from, t);
         filter.frequency.exponentialRampToValueAtTime(to, t + length);
         amp.gain.setValueAtTime(0, t);
-        amp.gain.linearRampToValueAtTime(gain, t + 0.012);
+        amp.gain.linearRampToValueAtTime(Math.max(0.001, gain * (this.near ?? 1)), t + 0.012);
         amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
         source.connect(filter).connect(amp).connect(out);
         source.onended = () => drop(source, filter, amp);
@@ -173,9 +173,10 @@ export class Audio {
 
     notes(list, gap, options) { list.forEach((midi, i) => this.tone(midi, 0.22, { ...options, delay: (options?.delay ?? 0) + i * gap })); }
 
-    /** One-off cues by name. */
+    /** One-off cues by name. Those from further off are quieter, and past 60 m there are none. */
     cue(name, data = {}) {
-        if (!this.context || !this.heard) return;
+        if (!this.context || !this.heard || data.far > 60) return;
+        this.near = 1 / (1 + ((data.far ?? 0) / 12) ** 2);
         const play = {
             count: () => this.tone(67, 0.22, { type: "square", gain: 0.16 }),
             go: () => { this.tone(79, 0.55, { type: "square", gain: 0.18 }); this.tone(83, 0.55, { type: "triangle", gain: 0.2 }); },
@@ -211,6 +212,29 @@ export class Audio {
             pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 }) : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
             duck: () => this.squeak(),
             shield: () => this.notes([84, 79, 91], 0.05, { type: "sine", gain: 0.3 }),
+            crate: () => { this.hiss(0.12, { from: 1500, to: 500, gain: 0.4, q: 1.2 }); this.tone(50, 0.09, { type: "square", gain: 0.14, slide: -5 }); if (data.item) this.notes([72, 79, 84, 91], 0.055, { type: "triangle", gain: 0.24, delay: 0.05 }); },
+            use: () => data.item === "seeds" ? this.munch() : this.hiss(0.2, { from: 500, to: 1500, gain: 0.14, q: 2 }),
+            throw: () => ({
+                // Pt-pt-pt.
+                seeds: () => { for (let i = 0; i < 4; i++) { this.hiss(0.05, { from: 3400, to: 1500, gain: 0.4, delay: i * 0.028, q: 1.4 }); this.tone(76 - i * 3, 0.05, { type: "square", gain: 0.08, slide: -9, delay: i * 0.028 }); } },
+                fruit: () => this.tone(60, 0.75, { type: "sine", gain: 0.22, slide: 17 }),
+                banana: () => { this.tone(79, 0.16, { type: "triangle", gain: 0.2, slide: -9 }); this.tone(72, 0.2, { type: "triangle", gain: 0.2, slide: -9, delay: 0.14 }); },
+                net: () => this.hiss(0.55, { from: 500, to: 1700, gain: 0.34, q: 2.4 }),
+                mine: () => { this.tone(55, 0.14, { type: "sine", gain: 0.3, slide: -12 }); this.notes([88, 88, 93], 0.11, { type: "square", gain: 0.07, delay: 0.15 }); },
+                reamer: () => { for (let i = 0; i < 3; i++) this.tone(50 + i * 5, 0.5, { type: "sawtooth", gain: 0.08, slide: 12, delay: i * 0.12 }); }
+            })[data.item]?.(),
+            "hit-seeds": () => this.notes([84, 80, 86, 79, 83], 0.035, { type: "square", gain: 0.12 }),
+            "hit-fruit": () => this.splat(),
+            "hit-banana": () => { this.tone(70, 0.5, { type: "sawtooth", gain: 0.12, slide: 24 }); this.tone(94, 0.7, { type: "triangle", gain: 0.2, slide: -26, delay: 0.3 }); this.tone(41, 0.2, { type: "square", gain: 0.2, slide: -7, delay: 0.95 }); },
+            "hit-net": () => { this.hiss(0.3, { from: 1800, to: 400, gain: 0.4, q: 1.6 }); this.notes([64, 60, 55, 52], 0.08, { type: "triangle", gain: 0.24, delay: 0.05 }); },
+            "hit-mine": () => { this.splat(); this.tone(36, 0.5, { type: "sine", gain: 0.6, slide: -12 }); this.notes([91, 95, 98], 0.06, { type: "square", gain: 0.08, delay: 0.1 }); },
+            "hit-reamer": () => { for (let i = 0; i < 6; i++) this.tone(62 + i % 2 * 7 + i * 2, 0.13, { type: "sawtooth", gain: 0.11, slide: 7, delay: i * 0.09 }); this.splat(0.5); },
+            "hit-juicer": () => { this.tone(38, 0.3, { type: "square", gain: 0.3, slide: -8 }); this.splat(0.06); this.tone(86, 0.35, { type: "square", gain: 0.12, slide: -14, delay: 0.1 }); this.tone(48, 0.4, { type: "triangle", gain: 0.3, slide: 26, delay: 0.42 }); },
+            blocked: () => { this.notes([84, 79, 91], 0.05, { type: "sine", gain: 0.3 }); this.tone(57, 0.3, { type: "triangle", gain: 0.3, slide: 14 }); },
+            plop: () => { this.tone(58, 0.14, { type: "sine", gain: 0.3, slide: -14 }); this.hiss(0.25, { from: 900, to: 300, gain: 0.24 }); },
+            dodge: () => { this.hiss(0.3, { from: 700, to: 3200, gain: 0.3, q: 1.6 }); this.notes([79, 86, 91], 0.06, { type: "triangle", gain: 0.24, delay: 0.1 }); },
+            lever: () => { for (let i = 0; i < 7; i++) this.hiss(0.04, { from: 2600 + i * 200, to: 1800, gain: 0.35, delay: i * 0.07, q: 3 }); this.tone(43, 0.6, { type: "sawtooth", gain: 0.10, slide: 12 }); },
+            alarm: () => this.notes([88, 84], 0.09, { type: "square", gain: 0.09 }),
             bump: () => { this.tone(43, 0.16, { type: "square", gain: 0.2, slide: -7 }); this.hiss(0.2, { from: 800, to: 300, gain: 0.3 }); },
             "float-hit": () => this.tone(data.kind === "beach-ball" ? 64 : 45, 0.2, { type: "sine", gain: 0.4, slide: 12 }),
             wipeout: () => { this.tone(74, 0.7, { type: "square", gain: 0.13, slide: -28 }); this.hiss(0.9, { from: 1600, to: 200, gain: 0.7, delay: 0.42 }); },
@@ -237,6 +261,16 @@ export class Audio {
             no: () => this.notes([55, 54], 0.08, { type: "square", gain: 0.09 })
         }[name];
         play?.();
+        this.near = 1;
+    }
+
+    /** Two good bites. */
+    munch() { for (const delay of [0, 0.2, 0.36]) { this.hiss(0.11, { from: 2600, to: 900, gain: 0.42, delay, q: 0.9 }); this.tone(45, 0.08, { type: "square", gain: 0.12, slide: -6, delay }); } }
+
+    splat(delay = 0) {
+        this.hiss(0.10, { from: 3200, to: 700, gain: 0.55, delay, q: 0.6 });
+        this.tone(50, 0.22, { type: "sine", gain: 0.45, slide: -17, delay });
+        this.hiss(0.45, { from: 1100, to: 260, gain: 0.3, delay: delay + 0.06, q: 1.5 });
     }
 
     squeak() {
