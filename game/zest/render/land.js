@@ -57,6 +57,8 @@ export class Land {
             out.addAssign(vec3(0.95, 1.0, 0.86).mul(net).mul(lit).mul(0.95));
             return out;
         })();
+        // Water scatters light, so shadows blur out on the way down.
+        material.receivedShadowNode = Fn(([shadow]) => mix(shadow, float(1), smoothstep(-0.6, -3.2, p.y)));
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.receiveShadow = true;
         this.triangles = index.length / 3;

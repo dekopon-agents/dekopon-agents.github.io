@@ -36,6 +36,7 @@ export function tidy(raw) {
     out.settings.music = number(s.music, 0, 1) ?? out.settings.music;
     if (["auto", "high", "medium", "low"].includes(s.quality)) out.settings.quality = s.quality;
     if (["medium", "low"].includes(s.tier)) out.settings.tier = s.tier;
+    if (s.slow === true) out.settings.slow = true;
     if (typeof s.calm === "boolean") out.settings.calm = s.calm;
     if (s.keys && typeof s.keys === "object") out.settings.keys = Object.fromEntries(Object.entries(s.keys).filter(([, list]) => Array.isArray(list) && list.every(code => typeof code === "string")).map(([k, list]) => [k, list.slice(0, 3)]));
     out.outfit = cleanOutfit(raw.outfit, out);

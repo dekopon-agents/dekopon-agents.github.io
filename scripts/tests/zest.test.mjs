@@ -210,7 +210,11 @@ test("Auto steps down for a slow machine, never for a hitch", () => {
     assert.equal(play(smooth.map((gap, i) => i === 400 ? 5000 : gap)), 0, "a tab left in the background");
     assert.equal(play(steady(1000 / 30, 0.9)), 0, "the first second is for building");
     assert.equal(play(steady(1000 / 30, 3.2)), 1);
-    assert.ok(play(steady(1000 / 30, 20)) >= 5, "keeps going while it stays slow");
+    assert.equal(play(steady(1000 / 30, 40)), 2, "stops when giving things up doesn't help, as in low power mode");
+    const judge = new Judge();
+    let gap = 45, given = 0;
+    for (let i = 0; i < 1500; i++) if (judge.add(gap, 1000 / 60)) { gap *= 0.85; given++; }
+    assert.ok(given >= 5, "keeps going while it helps");
     assert.equal(play(steady(200, 4)), 1, "very slow");
     assert.equal(play(steady(1000 / 45, 20), 1000 / 45), 0, "45 is right on a 90 Hz screen");
 });

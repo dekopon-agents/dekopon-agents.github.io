@@ -59,8 +59,8 @@ Everything else is the code, `check` and `--help`; link it.
 - **No run receipts.** No CI run links or IDs, OS or Homebrew patch versions, observed call counts
   or "we tested". `check-voice.mjs` fails on run links, any `x.y.z or later` and Homebrew version
   numbers.
-- **Word budget.** The rendered technical pages, every page but the landing page, `404` and the
-  "Guide moved" stubs, stay within the budget `check-voice.mjs` enforces. A change over budget
+- **Word budget.** The rendered technical pages, every page but the landing page, `404`, the
+  two games and the "Guide moved" stubs, stay within the budget `check-voice.mjs` enforces. A change over budget
   cuts as much as it adds, or cites the owner's raise.
 - **One fact, one owner.** Contracts live in the core docs; a page links the owning heading
   instead of restating it.

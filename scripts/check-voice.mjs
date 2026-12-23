@@ -8,11 +8,11 @@ import process from "node:process";
 const PAIR_BUDGET = 3;
 
 // Technical pages share one word budget (AGENTS.md, "Documentation hard rules"): every rendered
-// page but the landing page, 404 and the "Guide moved" stubs, counted inside <main>, code
+// page but the landing page, 404, the two games and the "Guide moved" stubs, counted inside <main>, code
 // included. A change over budget cuts as much as it adds. 7000 made room for the owner-requested
 // Official Providers page; 7550 for the owner-requested one-account shape on the Mac page.
 const WORD_BUDGET = 7550;
-const UNBUDGETED = new Set(["index.html", "404.html"]);
+const UNBUDGETED = new Set(["index.html", "404.html", "play/index.html", "play/zest-coast/index.html"]);
 
 // The enumeration cap is a rule about function, not form: a long list used to
 // make something sound thorough is the tic, a long list that IS the spec is

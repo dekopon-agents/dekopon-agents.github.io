@@ -31,7 +31,12 @@ export class Beat {
 
 /** Decides from real frame times when Auto should give something up. */
 export class Judge {
-    constructor() { this.rest(); }
+    constructor() {
+        /** The usual gap when something was last given up, and how many times in a row that didn't help. */
+        this.was = Infinity;
+        this.wasted = 0;
+        this.rest();
+    }
 
     /** Start over and look away for a while: the first frames of anything new are busy building it. */
     rest(ms = 1000) {
@@ -48,11 +53,14 @@ export class Judge {
         this.count++;
         if (gap > frame * 1.25) this.slow++;
         if (this.time < 2000 || this.count < 8) return false;
-        const share = this.slow / this.count;
+        const share = this.slow / this.count, usual = this.time / this.count;
         this.rest(0);
         if (share < 0.35) return false;
         this.rest();
-        return true;
+        // Low power mode or another busy program holds frames back whatever we give up, so stop giving.
+        this.wasted = usual > this.was * 0.92 ? this.wasted + 1 : 0;
+        this.was = usual;
+        return this.wasted < 2;
     }
 }
 
