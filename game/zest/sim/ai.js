@@ -5,9 +5,9 @@ import { wrap } from "./route.js";
 // Rivals ride the player's craft with the player's rules. What differs is taste: the line they like,
 // how they spend boost and what they do with a wave.
 export const RIVALS = {
-    pip: { name: "Pip", drift: 0.6, wide: 1.0, boost: 0.55, hops: 0, tricks: [], swift: 0.955 },
-    berry: { name: "Berry", drift: 2.2, wide: -2.0, boost: 0.10, hops: 0.1, tricks: ["leaf-spin"], swift: 0.965 },
-    limey: { name: "Limey", drift: 1.5, wide: 2.6, boost: 0.35, hops: 1, tricks: ["peel-flip", "cedar-roll", "leaf-spin"], swift: 0.96 }
+    pip: { name: "Pip", drift: 0.6, wide: 1.0, boost: 0.55, hops: 0, tricks: [], swift: 0.935 },
+    berry: { name: "Berry", drift: 2.2, wide: -2.0, boost: 0.10, hops: 0.1, tricks: ["leaf-spin"], swift: 0.945 },
+    limey: { name: "Limey", drift: 1.5, wide: 2.6, boost: 0.35, hops: 1, tricks: ["peel-flip", "cedar-roll", "leaf-spin"], swift: 0.94 }
 };
 
 export class Driver {

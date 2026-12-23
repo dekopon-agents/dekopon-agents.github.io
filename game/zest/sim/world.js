@@ -57,6 +57,13 @@ export class World {
         return h;
     }
 
+    /** Water between the surface and the first solid thing under it: a ramp, a rock or the bed. */
+    room(x, z, t) {
+        let bed = Math.max(this.terrain.height(x, z), this.solids.top(x, z));
+        for (const ramp of this.ramps) bed = Math.max(bed, this.onRamp(ramp, x, z, t));
+        return Math.max(0, this.sea.height(x, z, t) - bed);
+    }
+
     /** Ramps are heavy: they ride the swell under their middle and stay level. */
     lift(ramp, t) { return this.sea.height(ramp.x, ramp.z, t); }
 

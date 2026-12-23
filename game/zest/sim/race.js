@@ -1,4 +1,5 @@
 import { LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
+import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver, RIVALS } from "./ai.js";
 import { DRY, GRACE, OFF, WARN, sandClock } from "./guide.js";
@@ -201,7 +202,9 @@ export class Race {
         if (c.perched) c.vx = c.vz = 0; else this.part(racer);
         const rest = Math.max(world.surface(c.x, c.z, this.clock), c.perched ? world.solids.top(c.x, c.z) : -Infinity);
         c.vy = c.y > rest + 0.05 ? c.vy - 9.2 * STEP : 0;
-        c.y = Math.max(rest, c.y + c.vy * STEP);
+        // Thrown off while under water, the craft bobs up.
+        c.deep = Math.max(0, c.deep - 2 * STEP);
+        c.y = Math.max(rest - c.deep, c.y + c.vy * STEP);
         c.flying = false;
         c.air = 0;
         if (c.down > 0) return;
@@ -220,6 +223,7 @@ export class Race {
     setGoing(c) {
         c.vx = Math.sin(c.yaw) * 8; c.vz = Math.cos(c.yaw) * 8; c.vy = 0;
         c.spin = c.pitch = c.roll = c.lean = 0;
+        settled(c);
     }
 
     replace(racer) {
@@ -278,7 +282,7 @@ export class Race {
         }
         for (const ramp of world.ramps) {
             const h = world.onRamp(ramp, c.x, c.z, t);
-            if (h < c.y + 0.75) continue;
+            if (h < c.y + c.deep + 0.75) continue;
             const across = -(c.x - ramp.x) * Math.cos(ramp.yaw) + (c.z - ramp.z) * Math.sin(ramp.yaw);
             const s = Math.sign(across) || 1;
             this.crash(racer, -Math.cos(ramp.yaw) * s, Math.sin(ramp.yaw) * s, 0.3, "ramp");

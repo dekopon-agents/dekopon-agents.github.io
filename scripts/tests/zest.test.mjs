@@ -497,7 +497,7 @@ test("waving pays once a race and never against the clock", () => {
 
 test("a ghost from under older rules is ignored and the best time kept", () => {
     const old = btoa("\0".repeat(200));
-    assert.equal(Ghost.read(old), null);
+    for (const words of [old, "2:" + old]) assert.equal(Ghost.read(words), null);
     const save = tidy({ version: 1, attack: { "sunny-side-up": 80 }, ghosts: { "sunny-side-up": old } });
     assert.equal(save.attack["sunny-side-up"], 80);
     assert.equal(Ghost.read(save.ghosts["sunny-side-up"]), null);

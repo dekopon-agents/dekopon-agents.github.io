@@ -1,5 +1,6 @@
 // Arcade handling on real wave heights. No three.js, no randomness: the same inputs always give the
 // same ride, which is what lets ghosts and tests replay.
+import { LEAN, PLUNGE, buoyancy, enter, haul, hold, nearing, settled, sway } from "./plunge.js";
 import { wrap } from "./route.js";
 
 export const STEP = 1 / 60;
@@ -14,6 +15,8 @@ export function newCraft(place = {}) {
         x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, spin: 0, pitch: 0, roll: 0, lean: 0,
         flying: false, air: 0, peak: 0, level: 0, meter: 0.25, boosting: false, throttle: 0, steer: 0,
         hopRest: 0, wobble: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
+        // The landing he is still in the water from: how much of one, how deep, how well met, and its swing. See plunge.js.
+        plunge: 0, hard: 0, deep: 0, grade: 1, tip: 0, rock: 0, leant: 0, waiting: false,
         // How far a trick has turned him, on top of the hull's own attitude.
         flip: 0, twist: 0, barrel: 0,
         ...place
@@ -50,7 +53,9 @@ export function ride(c, input, world, t, emit, swift = 1) {
     const helpless = c.down > 0 || c.spinout > 0;
     const steer = helpless ? 0 : clamp(input.steer, -1, 1);
     const throttle = helpless ? 0 : clamp(input.throttle, 0, 1);
-    const brake = helpless ? 0 : clamp(input.brake, 0, 1);
+    // A brake held to lean back in the air gets a moment to let go before it bites.
+    c.leant = input.brake ? Math.max(0, c.leant - dt) : 0;
+    const brake = helpless || c.leant ? 0 : clamp(input.brake, 0, 1);
     c.steer += (steer - c.steer) * Math.min(1, dt * 11);
     c.throttle += (throttle - c.throttle) * Math.min(1, dt * 8);
     c.hopRest = Math.max(0, c.hopRest - dt);
@@ -125,9 +130,13 @@ export function ride(c, input, world, t, emit, swift = 1) {
         c.air += dt;
         c.peak = Math.max(c.peak, c.y - float);
     } else {
-        const lift = (float - c.y) * 130 - (c.vy - surface) * 17;
-        c.vy += clamp(lift, -H.gravity * 1.25, 90) * dt;
-        if (input.hop && !c.held && !c.hopRest && !helpless) {
+        const deep = float - c.y, ordinary = deep * 130 - (c.vy - surface) * 17;
+        c.vy += clamp(c.plunge ? buoyancy(c, deep, surface - c.vy, ordinary) : ordinary, -H.gravity * 1.25, 90) * dt;
+        if (c.plunge) haul(c, deep, c.vy > surface, dt);
+        // Asked for while he is under, a hop waits for him to come up.
+        if (input.hop && !c.held && !c.hopRest && !helpless) c.waiting = true;
+        if (c.waiting && c.deep < 0.12 && !helpless) {
+            settled(c);
             c.vy = Math.max(c.vy, surface) + H.hop;
             c.hopRest = 0.55;
             emit("hop");
@@ -139,34 +148,41 @@ export function ride(c, input, world, t, emit, swift = 1) {
     c.z += c.vz * dt;
 
     const gap = c.y - float;
-    if (!c.flying && gap > 0.22 && c.vy > surface + 0.8) {
+    // Fresh from a landing it takes more of a wave to throw him off.
+    if (!c.flying && gap > 0.22 + c.plunge * 0.25 && c.vy > surface + 0.8 + c.plunge * 1.5) {
+        settled(c);
         c.flying = true;
-        c.air = 0;
+        c.air = c.leant = 0;
         c.peak = gap;
         if (c.vy > 2.6) {
             c.vy = Math.min(H.highest, c.vy * H.pop + (c.boosting ? 1.9 : 0));
             emit("launch", { power: c.vy, big: c.boosting });
         }
     } else if (c.flying && gap <= 0) {
-        land(c, w, surface, emit);
+        land(c, w, surface, world.room(c.x, c.z, t), input.brake, emit);
     }
-    if (!c.flying && gap < -0.5) c.y = float - 0.5;
+    if (!c.flying && c.plunge) hold(c, float + surface * dt, surface, world.room(c.x, c.z, t), dt);
+    else if (!c.flying && gap < -0.5) c.y = float - 0.5;
 
     // Attitude follows the water while riding and the arc while flying.
     const speed = Math.hypot(c.vx, c.vz);
-    const nose = c.flying ? clamp(c.vy * 0.035, -0.40, 0.45) : Math.atan(clamp(w.climb, -1.4, 1.4)) * 0.9 + 0.05 * c.throttle + (c.boosting ? 0.10 : 0) + clamp(speed / 25, 0, 1) * 0.04;
+    // In the last moment of a fall he half matches the slope by himself. The brake leans him back the rest of the way, unless a trick has him.
+    const back = c.trick ? 0 : brake, near = c.flying ? nearing(gap, surface - c.vy) : 0, arc = clamp(c.vy * 0.035, -0.40, 0.45) + back * LEAN.back;
+    const nose = c.flying ? arc + (Math.atan(clamp(w.climb, -1, 1)) + PLUNGE.trim - arc) * near * (LEAN.alone + (1 - LEAN.alone) * back) : Math.atan(clamp(w.climb, -1.4, 1.4)) * 0.9 + 0.05 * c.throttle + (c.boosting ? 0.10 : 0) + clamp(speed / 25, 0, 1) * 0.04;
     const tilt = c.flying ? -c.steer * 0.10 : -Math.atan(clamp(w.bank, -1, 1)) * 0.75;
-    c.pitch += (nose - c.pitch) * Math.min(1, dt * (c.flying ? 3.2 : 11));
-    c.roll += (tilt - c.roll) * Math.min(1, dt * (c.flying ? 3 : 10));
+    const swing = c.plunge ? sway(c, nose, tilt, c.vy - surface, dt) : null, own = 1 - c.plunge;
+    c.pitch += (nose - c.pitch) * Math.min(1, dt * (c.flying ? 3.2 + near * 9 : 11)) * own;
+    c.roll += (tilt - c.roll) * Math.min(1, dt * (c.flying ? 3 : 10)) * own;
+    if (swing) { c.pitch += swing.pitch * c.plunge; c.roll += swing.roll * c.plunge; }
     c.lean += (c.steer * clamp(speed / 13, 0, 1) * (c.flying ? 0.25 : 0.50) - c.lean) * Math.min(1, dt * 7);
     if (c.wobble) c.roll += Math.sin(c.wobble * 26) * 0.05 * c.wobble;
     return c;
 }
 
 /** Meet the water again. Unfinished tricks and steep misfits throw him off. */
-function land(c, water, surface, emit) {
+function land(c, water, surface, room, brake, emit) {
     const hit = surface - c.vy;
-    const steep = Math.abs(c.pitch - Math.atan(water.climb));
+    const off = c.pitch - Math.atan(water.climb), steep = Math.abs(off);
     const drift = Math.abs(wrap(Math.atan2(c.vx, c.vz) - c.yaw));
     const speed = Math.hypot(c.vx, c.vz);
     const unfinished = c.trick ? 1 - c.trick.time / c.trick.length : 0;
@@ -174,11 +190,12 @@ function land(c, water, surface, emit) {
     c.flying = false;
     const air = c.air;
     c.air = 0;
-    c.vy = surface - Math.min(1.4, hit * 0.12);
+    c.leant = brake ? LEAN.grace : 0;
+    c.vy = surface - enter(c, hit, off, drift, room);
     c.landing = clamp(hit / 9, 0, 1);
     const bad = unfinished > 0.34 || crooked || (steep > 1.2 && hit > 5);
     const rough = !bad && (unfinished > 0.10 || drift > 0.75);
-    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough, bad, peak: c.peak });
+    if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
     if (c.trick) {
         if (unfinished <= 0.10) c.tricks.push(c.trick.name);
         c.trick = null;

@@ -214,7 +214,8 @@ export class Solids {
         if (!list) return false;
         const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
         for (const lump of list) {
-            const at = c.y + 0.05;
+            // Sunk by a landing, he meets what he would meet riding there.
+            const at = c.y + c.deep + 0.05;
             if (at >= lump.y + lump.high || (lump.x - c.x) ** 2 + (lump.z - c.z) ** 2 > (lump.r + EDGE) ** 2) continue;
             // As wide as the lump is at the height he meets it, tapering to nothing at the top.
             const off = lump.post ? 0 : at > lump.y ? (at - lump.y) / lump.high : at + HULL.high < lump.y ? (lump.y - at - HULL.high) / lump.high : 0;
