@@ -349,10 +349,10 @@ export class Finale {
         this.pay(racer);
     }
 
-    /** Once a race. Free Ride can do it all day for the fun of it. */
+    /** Once a race, and only to the player: rivals who blunder through it get nothing. Free Ride can do it all day for the fun of it. */
     pay(racer) {
         const { race } = this, free = race.mode === "free";
-        if (racer.bonus && !free || racer.finish !== null) return;
+        if (racer !== race.player || racer.bonus && !free || racer.finish !== null) return;
         const paid = free ? 0 : BONUS;
         racer.bonus = paid;
         racer.score += paid;

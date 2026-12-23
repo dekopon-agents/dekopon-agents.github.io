@@ -93,6 +93,8 @@ class WaveView {
         riders.flush(list.length);
     }
 
+    dispose() { this.riders?.dispose(); }
+
     paid(racer) { burst(this.view, racer.craft); }
 }
 
@@ -176,6 +178,17 @@ class JumpView {
         this.shells = this.shells.filter(s => s.fuse > 0);
         if (this.shells.length) this.lit = 3;
         if ((this.lit = (this.lit ?? 0) - dt) > 0) fire.update(dt);
+    }
+
+    /** Nothing in the air from the race before. */
+    clear() {
+        this.shells = [];
+        this.fire.pool.clear();
+    }
+
+    dispose() {
+        this.fire.mesh.geometry.dispose();
+        this.fire.mesh.material.dispose();
     }
 
     paid(racer) {

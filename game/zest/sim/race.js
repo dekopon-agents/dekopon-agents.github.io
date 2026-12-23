@@ -423,7 +423,7 @@ export class Race {
         }
         if (this.mode !== "stunt") this.sectors(racer, from);
         // Lost: too far from the line for too long.
-        const lost = near.distance > (world.course.bounds ?? FAR);
+        const lost = !racer.cut && near.distance > (world.course.bounds ?? FAR);
         racer.lost = lost ? racer.lost + STEP : 0;
         if (lost && racer.lost - STEP === 0) this.emit("lost", racer);
         // On dry sand the player gets the sand count instead of either of these.

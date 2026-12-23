@@ -263,6 +263,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .touching .hud-tip { bottom: auto; top: 5.2rem; }
   /* Too short to stack: the arrow goes beside its distance, clear of him. */
   .hud-guide { top: 4.8rem; }
+  .touching .hud-pops { margin-top: 3.6rem; }
   .hud-lost.on { grid-auto-flow: column; align-items: center; gap: .5rem; }
   .rail { width: 6.4rem; grid-template-columns: 1fr 1fr; padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
   .rail img, .rail svg { max-height: 2rem; }
