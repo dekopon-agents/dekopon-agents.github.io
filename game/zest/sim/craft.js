@@ -46,7 +46,7 @@ const foot = {};
  */
 export function ride(c, input, world, t, emit, swift = 1) {
     const dt = STEP, H = HANDLING;
-    const { sea, terrain } = world;
+    const { sea } = world;
     const helpless = c.down > 0 || c.spinout > 0;
     const steer = helpless ? 0 : clamp(input.steer, -1, 1);
     const throttle = helpless ? 0 : clamp(input.throttle, 0, 1);
@@ -65,8 +65,8 @@ export function ride(c, input, world, t, emit, swift = 1) {
     let along = c.vx * sin + c.vz * cos, slide = -c.vx * cos + c.vz * sin;
 
     // Shallows drag on the hull; dry sand stops it.
-    const depth = terrain.depth(c.x, c.z);
-    const beached = clamp((0.55 - depth) / 0.6, 0, 1);
+    const depth = world.depth(c.x, c.z);
+    const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.9 * world.packed(c.x, c.z));
     c.shallow = c.flying ? 0 : beached;
 
     const top = topSpeed(c) * swift * (1 - beached * 0.62);

@@ -72,6 +72,7 @@ export function results(app, { results: r, news }) {
             r.mode !== "stunt" && r.laps.length > 0 && fact("Best lap", clock(Math.min(...r.laps))),
             r.mode !== "stunt" && fact("Style", points(r.score)),
             fact("Best combo", r.best ? [points(r.best), r.bestChain.length > 0 && h("span.chain", " (" + [...new Set(r.bestChain)].map(t => LABELS[t]).join(", ") + ")")] : "–"),
+            r.finale && fact(r.finale.name, r.finale.paid ? "+" + points(r.finale.paid) : "–"),
             fact("Buoys", r.buoys.clean + "/" + (r.buoys.clean + r.buoys.missed)),
             fact("Longest air", r.longest.toFixed(1) + " s"),
             fact("Splashes", r.wipeouts)),

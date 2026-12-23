@@ -11,6 +11,7 @@ import { Crowd } from "./crowd.js";
 import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
+import { staged } from "./finale.js";
 import { noise } from "../sim/terrain.js";
 import { ARCH } from "../sim/world.js";
 
@@ -110,7 +111,7 @@ export class View {
         this.nodes.bed.box.value.set(-terrain.size / 2, -terrain.size / 2, terrain.size, terrain.size);
         this.setSea(world.sea);
         this.setLook(course.sky, course.water, tall(course));
-        this.land = new Land({ terrain, maps: this.maps, time: this.nodes.time, look: course.ground ?? {}, step: this.quality.land });
+        this.land = new Land({ terrain, maps: this.maps, time: this.nodes.time, level: this.nodes.level, look: course.ground ?? {}, step: this.quality.land });
         const { placed, put } = dress(world, { density: this.quality.density });
         this.crowds(world, put, fans);
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
@@ -120,12 +121,14 @@ export class View {
         place.add(this.land.mesh, this.scenery.group);
 
         const buoy = color => world.buoys.filter(b => b.color === color);
-        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))]]
+        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))]]
             .filter(([name, list]) => list.length && props.has(name)).map(([name, list]) => ({ list, swarm: props.swarm(name, list.length) }));
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, list, swarm: props.swarm(kind, list.length, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, list, swarm: props.swarm(kind, list.length, { far: true }) }));
         for (const { swarm } of [...this.buoys, ...this.pickups, ...this.floats]) place.add(swarm.group);
         place.add(this.marker);
+        this.finale = staged(this, world);
+        if (this.finale) place.add(this.finale.group);
         this.wake.clear();
         this.spray.clear();
     }
@@ -424,7 +427,7 @@ export class View {
                 const until = race?.taken.get(p.id);
                 const gone = until !== undefined && (kind === "golden-dekopon" || until > race.clock);
                 p.shown = Math.max(0, Math.min(1, (p.shown ?? 1) + (gone ? -dt * 7 : dt * 3)));
-                const y = (p.lift ? p.lift + 0.6 : sea.height(p.x, p.z, time) + 0.75) + Math.sin(time * 2.2 + i * 0.7) * 0.09;
+                const y = (p.lift ? p.lift + 0.6 + sea.level : sea.height(p.x, p.z, time) + 0.75) + Math.sin(time * 2.2 + i * 0.7) * 0.09;
                 euler.set(0, time * 1.9 + i * 0.5, 0);
                 swarm.set(i, m4.compose(pos.set(p.x, y + (1 - p.shown) * 1.2, p.z), quat.setFromEuler(euler), size.setScalar(Math.max(0.0001, p.shown * (kind === "golden-dekopon" ? 1.25 : 1.1)))));
             });
@@ -444,6 +447,7 @@ export class View {
             this.fansClose = close;
             this.crowd.update(dt, this.party || this.roar ? 1 : close < 45 ? 0.6 : 0.25);
         }
+        this.finale?.update(dt, race, focus);
         if (this.party) this.friends?.update(dt, 1);
         this.point(race);
     }

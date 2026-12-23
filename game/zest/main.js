@@ -69,6 +69,7 @@ export class Game {
         this.state = "loading";
         const world = await this.enter(COURSES[0].id), { view } = this;
         this.race = new Race(world, { mode: "free" });
+        this.race.finale?.rest();
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
         await view.haunt(null);
         const c = this.race.player.craft, spot = world.course.title ?? { x: c.x, z: c.z, yaw: 180 };
@@ -124,7 +125,7 @@ export class Game {
         let ticks = 0;
         while (this.spare >= STEP && ticks++ < 6) {
             this.spare -= STEP;
-            race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock) : act);
+            race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
             race.racers.forEach((racer, i) => view.racers[i].snapshot(racer.craft));
         }
         if (this.spare > STEP) this.spare = 0;
@@ -162,12 +163,14 @@ export class Game {
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
+        if (event.type === "finale" && event.stage === "paid") view.finale?.paid(event.racer);
         this.app?.event(event);
     }
 
     /** Results: golden hour, trophy, everybody waving. */
     party(results) {
         const { view, race } = this, c = race.player.craft;
+        race.finale?.rest();
         view.place3d(c);
         const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
         view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));

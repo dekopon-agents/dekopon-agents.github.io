@@ -6,4 +6,4 @@ import { cleanOutfit } from "../sim/wardrobe.js";
 
 window.poses = poses;
 window.plain = cleanOutfit({});
-window.pilot = race => race.player && new Driver({ drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 }, 3);
+window.pilot = (race, taste = {}, seed = 3) => race.player && new Driver({ ...taste, drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 }, seed);

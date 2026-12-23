@@ -26,7 +26,7 @@ dusk      slice-ramp                                         waterline, lip towa
           lighthouse, string-pole                            ground
           string-lights                                      left end of the cord; right end at x = 5
 cove      cedar-arch, buoy-cedar                             waterline
-          vault, coral-pink, coral-gold, coral-plum,
+          vault, vault-door (origin on its hinge), coral-pink, coral-gold, coral-plum,
           coral-rust                                         ground
 wild      sea-stack, cliff-segment                           waterline
           cedar-tree-1, cedar-tree-2                         ground
@@ -123,6 +123,7 @@ preview("turntable", "garage", ["turntable"], [("turntable", 0, 0, 0.165, 0, 1)]
 preview("marks", "course", ["nowake", "flags", "banner"], [("buoy-nowake", -1.2, -4, 0.1, 0, 1), ("checkpoint-left", -3.6, -4, 0.1, 0, 1), ("checkpoint-right", 1.4, -4, 0.1, 0, 1), ("start-banner", 0, 3, 0, 0, 1)], [dict(target=(0, 0, 2.0), distance=16, height=1.5, lens=50), dict(target=(-1.0, -4, 1.4), distance=8, height=0.8, lens=50)])
 preview("dusk", "dusk", ["lighthouse", "ramp", "lights"], [("lighthouse", -7, 6, 0, 20, 1), ("slice-ramp", 3, 2, 0, -30, 1), ("string-lights", -2.5, -4, 3.4, 0, 1), ("string-pole", -2.5, -4, 0, 0, 1), ("string-pole", 2.5, -4, 0, 0, 1)], [dict(target=(0, 1, 4.2), distance=26, height=3, lens=45), dict(target=(3, 2, 0.8), distance=14, height=4, yaw=200, lens=45), dict(target=(0, -4, 3.0), distance=6, height=0.0, lens=45)])
 preview("arch", "cove", ["arch", "buoy", "vault"], [("cedar-arch", 0, 0, 0, 0, 1), ("buoy-cedar", -1.2, -3, 0.2, 0, 1), ("vault", 9, 8, 0, 0, 1)], [dict(target=(0, 0, 2.8), distance=17, height=1.2, lens=50), dict(target=(-1.2, -3, 0.5), distance=5, height=1.0, lens=60), dict(target=(9, 8, 2.2), distance=12, height=1.0, yaw=24, lens=50)])
+preview("vault", "cove", ["vault"], [("vault", -4.5, 0, 1.2, 0, 1), ("vault-door", -6.0, -1.62, 1.2, 0, 1), ("vault", 4.5, 0, 1.2, 0, 1), ("vault-door", 3.0, -1.62, 1.2, -125, 1)], [dict(target=(0, 0, 2.6), distance=19, height=1.0, yaw=14, lens=50), dict(target=(4.5, 0, 2.6), distance=10, height=0.4, lens=45)])
 preview("reef", "cove", ["coral"], [(f"coral-{c}", -2.4 + 1.6 * i, 0, 0, 0, 1) for i, c in enumerate(("pink", "gold", "plum", "rust"))], [dict(target=(0, 0, 0.35), distance=8, height=3, lens=55)])
 preview("wild", "wild", ["cedars", "stack", "cliff"], [("cedar-tree-1", -6, -3, 0, 0, 1), ("cedar-tree-2", 0, -3, 0, 0, 1), ("sea-stack", 6.5, -2, 0, 0, 1), ("cliff-segment", 0, 8, 0, 0, 1)], [dict(target=(0, 0, 3.0), distance=26, height=3, lens=45), dict(target=(-3, -3, 3.0), distance=13, height=1.0, lens=45)])
 preview("camp", "camp", ["chair", "towel", "surfboards", "driftwood", "pier", "lifeguard", "hut"], [("beach-hut", -5, 3, 0, 15, 1), ("lifeguard-chair", 0.2, 2, 0, -12, 1), ("surfboard-rack", 4, 1.6, 0, 0, 1), ("beach-chair", -1.8, -2, 0, 35, 1), ("towel", 0.6, -2.4, 0, 20, 1), ("driftwood", 3.4, -2, 0, 10, 1), ("pier", 8, 2, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=17, height=3, lens=40), dict(target=(-4.6, 2, 1.7), distance=9, height=1.0, lens=45), dict(target=(1.0, -1, 0.9), distance=8, height=1.8, lens=45)])

@@ -558,3 +558,88 @@ test("riding hard up a beach gets the full sand count, and Free Ride never puts 
     }
 });
 
+
+/** Ride a whole session, with or without a go at the last lap's surprise. */
+const play = (world, { mode = "tour", seed = 3, dare = true, rivals } = {}) => {
+    const race = new Race(world, { mode, seed, rivals, player: new Driver({ ...PILOT, dare }, seed) }), told = [];
+    while (!race.done && race.time < 200) {
+        race.step(null);
+        for (const e of race.drain()) if (e.type === "finale" && e.racer === race.player) told.push({ ...e, lap: race.player.lap, s: race.player.s });
+    }
+    return { race, told, results: race.results() };
+};
+const SURPRISES = WORLDS.filter(world => world.finale);
+
+for (const world of SURPRISES) test("the last lap of " + world.course.name + " has a surprise that is announced, optional and pays once", () => {
+    const rides = [1, 2, 3, 4, 5, 6].map(seed => play(world, { seed })), won = rides.filter(ride => ride.results.finale.paid), [{ race, told, results }] = won;
+    assert.ok(won.length >= 2, "a rider who goes for it can get it: " + won.length + " of 6");
+    const stages = told.map(e => e.stage), at = stage => told.find(e => e.stage === stage);
+    assert.deepEqual(stages, ["soon", "open", "near", "paid"]);
+    assert.equal(at("soon").lap, race.laps - 2, "a lap ahead");
+    assert.ok(at("open").lap === race.laps - 1 && at("open").s < 3, "as the last lap starts");
+    assert.ok(at("paid").lap === race.laps - 1);
+    assert.equal(results.finale.paid, 10000);
+    assert.deepEqual(play(world, { seed: 1 }).results, rides[0].results, "the same ride twice");
+    // Without it he still finishes in good time, and hardly ever stumbles into it.
+    const shy = [3, 4, 5, 6, 7].map(seed => play(world, { seed, dare: false }).results);
+    for (const { finished, time } of shy) assert.ok(finished && time < 105, "without it: " + time);
+    assert.ok(shy.filter(r => r.finale.paid).length <= 1);
+    const save = fresh();
+    settle(save, finish({ finale: { name: "x", paid: 10000 } }));
+    const plain = fresh();
+    settle(plain, finish({ finale: { name: "x", paid: 0 } }));
+    assert.equal(save.points - plain.points, 150);
+});
+
+test("the surprise is open from the start for practice, and Free Ride pays nothing", () => {
+    for (const world of SURPRISES) {
+        for (const mode of ["free", "stunt"]) assert.equal(new Race(world, { mode }).finale.k, 1);
+        for (const mode of ["tour", "attack"]) assert.equal(new Race(world, { mode }).finale.k, 0);
+        const race = new Race(world, { mode: "free" }), { player } = race;
+        race.time = 0;
+        for (let i = 0; i < 3; i++) race.finale.pay(player);
+        assert.equal(player.score, 0);
+        assert.equal(race.drain().filter(e => e.stage === "paid").length, 3, "but it cheers every time");
+        const stunt = new Race(world, { mode: "stunt" });
+        for (let i = 0; i < 3; i++) stunt.finale.pay(stunt.player);
+        assert.equal(stunt.player.score, 10000);
+        stunt.finale.rest();
+        assert.equal(stunt.finale.k, 0);
+    }
+});
+
+/** Put him `along` and `across` from a spot, moving the way `turn` degrees off its heading points. */
+const place = (racer, spot, along, across, { turn = 0, speed = 18, y = 0, flying = false, vy = 0 } = {}) => {
+    const { x, z } = spot.at(along, across), yaw = spot.yaw + turn * Math.PI / 180;
+    Object.assign(racer.craft, { x, z, yaw, y, vy, flying, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed });
+};
+
+test("the vault is solid until it opens, and whoever hits it is back on the line soon", () => {
+    const world = WORLDS.find(w => w.course.finale?.kind === "vault"), { spot, ramp, deep, half, wide } = world.finale;
+    for (const open of [false, true]) for (const turn of [0, 25, 180, 90, -90]) for (const across of [-6, -4.5, -3, 0, 1.5, 3, 4.5, 6]) for (const y of [0, 2.5, 6]) {
+        const race = new Race(world, { mode: "tour" }), { player } = race, c = player.craft;
+        race.time = 0;
+        player.s = 140;
+        race.finale.open = open;
+        race.finale.since = open ? 9 : 0;
+        const from = turn === 180 ? 14 : turn === 90 || turn === -90 ? 0 : -11;
+        place(player, spot, from, Math.abs(turn) === 90 ? -Math.sign(turn) * -14 : across, { turn, y, flying: y > 0, vy: 2 });
+        let since = 0;
+        for (let i = 0; i < 420; i++) {
+            race.step({ ...REST, throttle: 1 });
+            const u = spot.along(c.x, c.z), v = spot.across(c.x, c.z);
+            if (!open && c.down <= 0) assert.ok(Math.abs(u) > deep - 0.6 || Math.abs(v) > half || turn === 180, ["went in", turn, across, y].join(" "));
+            const inWall = c.down <= 0 && c.y < 6 && Math.abs(u) < deep - 0.5 && Math.abs(v) > half + 0.4 && Math.abs(v) < wide - 0.4;
+            since = inWall ? since + 1 : 0;
+            assert.ok(since < 12, ["stuck in the wall", open, turn, across, y].join(" "));
+        }
+        assert.ok(!race.drain().some(e => e.stage === "paid"), "only from the ramp: " + [open, turn, across, y].join(" "));
+    }
+    const race = new Race(world, { mode: "tour" });
+    assert.ok(ramp.sunk > ramp.high, "the ramp waits under water");
+    assert.ok(world.surface(ramp.x, ramp.z, 0) < 0.8);
+    race.finale.open = true;
+    for (let i = 0; i < 300; i++) race.step(REST);
+    assert.equal(ramp.sunk, 0);
+    race.finale.rest();
+});
