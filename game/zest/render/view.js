@@ -48,6 +48,9 @@ const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quat
 /** Whitecaps belong on crests, so the shader needs to know how big this sea runs. */
 export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((sum, s) => sum + (s.height ?? 0) / 2, 0) * 1.55);
 
+/** Lets the page catch its breath between two pieces of work. */
+const breath = () => new Promise(done => setTimeout(done));
+
 export class View {
     constructor(canvas, options = {}) {
         this.stage = new Stage(canvas, options.quality ?? "high", options);
@@ -186,12 +189,15 @@ export class View {
         this.setSea(world.sea);
         this.relight();
         this.land = new Land(ground, this.soil);
+        await breath();
         const { placed, put } = dress(world, { density: this.quality.density, instead: look.ground.instead });
         this.crowds(world, put, fans);
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
         const start = world.route.at(0);
         placed.push({ name: "start-banner", matrix: new THREE.Matrix4().makeRotationY(start.yaw + Math.PI).setPosition(start.x, 0, start.z) });
         this.placed = placed;
+        await breath();
+        this.whole = stocked;
         this.scenery = new Scenery(props, placed, { reach: this.quality.reach });
         place.add(this.land.mesh, this.scenery.group);
         this.root(placed);
@@ -202,10 +208,25 @@ export class View {
         for (const { swarm } of this.buoys) place.add(swarm.group);
         place.add(this.marker, this.markers.group);
         this.stocked = false;
+        await breath();
         if (stocked) await this.stock();
         this.fresh = true;
         this.wake.clear();
         this.spray.clear();
+    }
+
+    /** Draw what was just built a few things at a time, while nobody is looking: readied all at once they would freeze the page. */
+    async unveil() {
+        const { world } = this, was = [], fresh = [];
+        await breath();
+        // Also what is out of sight, or comes up later in the race.
+        this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
+        while (fresh.length && this.world === world) {
+            for (const o of fresh.splice(0, 8)) o.visible = true;
+            this.stage.render();
+            await breath();
+        }
+        for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
 
     /** Froth round whatever of this stands in the sea, and stone from the arches down to the bed. things: [{ name, matrix }] */
@@ -300,10 +321,13 @@ export class View {
         await props.load("pickups");
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
-        this.scenery.group.removeFromParent();
-        this.scenery.dispose();
-        this.scenery = new Scenery(props, this.placed, { reach: this.quality.reach });
-        place.add(this.scenery.group);
+        // Some of what stands on a course comes with the pickups.
+        if (!this.whole) {
+            this.scenery.group.removeFromParent();
+            this.scenery.dispose();
+            this.scenery = new Scenery(props, this.placed, { reach: this.quality.reach });
+            place.add(this.scenery.group);
+        }
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);

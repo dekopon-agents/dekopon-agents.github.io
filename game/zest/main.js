@@ -43,16 +43,24 @@ export class Game {
     /** One at a time, or two would build into one scene: he can leave his friends while their next course is loading. */
     enter(id, how) { return this.entering = Promise.resolve(this.entering).catch(() => {}).then(() => this.arrive(id, how)); }
 
-    async arrive(id, how = {}) {
-        const world = await this.worlds.get(course(id));
+    async arrive(id, how) {
+        // What is only half built is neither moved nor drawn.
+        this.building = true;
+        try { return await this.build(id, how); } finally { this.building = false; }
+    }
+
+    async build(id, how = {}) {
+        const world = await this.worlds.get(course(id)), moved = this.view.world !== world;
         this.view.indoors(false);
         this.view.dark = this.dark;
-        if (this.view.world !== world) await this.view.enter(world, how);
+        if (moved) await this.view.enter(world, how);
         // The results had a sunset of their own.
         else if (this.view.party) this.view.relight();
         await this.view.nightfall();
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
+        // The first course has everything else to wait for as well.
+        if (moved && this.race && !this.manual) await this.view.unveil();
         return world;
     }
 
@@ -325,7 +333,7 @@ export class Game {
         document.addEventListener("visibilitychange", () => { drawn = null; });
         this.stage.renderer.setAnimationLoop(now => {
             const due = beat.due(now);
-            if (this.manual || this.state === "loading" || !this.state) { last = now; drawn = null; judge.rest(); return; }
+            if (this.manual || this.building || this.state === "loading" || !this.state) { last = now; drawn = null; judge.rest(); return; }
             if (!due) return;
             const gap = now - last, { still } = this;
             last = now;
