@@ -2,7 +2,8 @@ import { LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver, RIVALS } from "./ai.js";
 import { Finale } from "./finale.js";
-import { DRY, GRACE, OFF, WARN, sandClock } from "./guide.js";
+import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
+import { FAR } from "./signs.js";
 
 export const COUNTDOWN = 3;
 export const DOWN = 1.25;
@@ -13,7 +14,6 @@ const FEET = [[0, 0], [1.0, 0], [-0.95, 0], [0, 0.6], [0, -0.6]];
 /** Seconds inside something solid before he is put back. */
 const WEDGED = 0.7;
 const CHAIN = 9;
-const FAR = 46;
 const FILL = { buoy: 0.09, trick: 0.20, landing: 0.05, "zest-segment": 0.07 };
 const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 
@@ -44,7 +44,7 @@ export class Race {
     add(who, driver) {
         this.racers.push({
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
-            shield: false, bucket: false, lost: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
+            shield: false, bucket: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
             leap: null, bonus: 0, cut: false
         });
@@ -422,6 +422,7 @@ export class Race {
             racer.next = (racer.next + 1) % buoys.length;
         }
         if (this.mode !== "stunt") this.sectors(racer, from);
+        if (racer === this.player) racer.wrong = wrongClock(racer.wrong, c, route.at(racer.s).yaw, STEP);
         // Lost: too far from the line for too long.
         const lost = near.distance > (world.course.bounds ?? FAR);
         racer.lost = lost ? racer.lost + STEP : 0;
