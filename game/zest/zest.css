@@ -109,7 +109,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 /* Riding */
 .hud { padding: max(1rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); color: #fffaf1; font-family: "Zest Display", system-ui, sans-serif; font-weight: 400; transition: opacity .2s; }
 .hud.away, [data-screen="pause"] .hud, [data-screen="settings"] .hud { opacity: 0; }
-.hud-left, .hud-middle, .hud-right, .hud-place, .hud-lap, .hud-time, .hud-score, .hud-chain, .hud-speed, .hud-big { paint-order: stroke fill; -webkit-text-stroke: .34em rgb(12 78 92 / .92); text-stroke: .34em rgb(12 78 92 / .92); }
+.hud-left, .hud-middle, .hud-right, .hud-place, .hud-lap, .hud-time, .hud-score, .hud-chain, .hud-speed, .hud-big, .hud-guide { paint-order: stroke fill; -webkit-text-stroke: .34em rgb(12 78 92 / .92); text-stroke: .34em rgb(12 78 92 / .92); }
 .hud-left { position: absolute; left: 1.4rem; top: .8rem; }
 .hud-place { line-height: .95; }
 .hud-place b { font-size: clamp(4rem, 13vmin, 7.2rem); font-weight: 400; color: var(--gold); }
@@ -117,7 +117,13 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud:not([data-mode="tour"]) .hud-place { display: none; }
 .hud-lap { font-size: clamp(1.2rem, 3.2vmin, 1.8rem); }
 .hud-lap:empty { display: none; }
-.hud-middle { position: absolute; left: 0; right: 0; top: .9rem; text-align: center; }
+.hud-middle { position: absolute; left: 0; right: 0; top: .6rem; text-align: center; }
+.hud-compass { position: relative; width: clamp(9rem, 30vmin, 14rem); height: 1.7rem; margin: 0 auto .1rem; overflow: hidden; background: rgb(12 78 92 / .72); border: .16rem solid #fff3e0; border-radius: 999px; -webkit-text-stroke: 0; }
+.hud-compass::after { content: ""; position: absolute; left: 50%; top: 0; translate: -50%; border: .3rem solid transparent; border-top-color: var(--gold); }
+.hud-compass b, .hud-compass i { position: absolute; top: 50%; translate: -50% -50%; font-weight: 400; font-style: normal; line-height: 1; }
+.hud-compass b { font-size: 1.05rem; }
+.hud-compass b:first-child { color: #ff9b85; }
+.hud-compass i { width: .26rem; height: .26rem; border-radius: 50%; background: #fff3e0; opacity: .7; }
 .hud-time { font-size: clamp(1.7rem, 5vmin, 2.9rem); font-variant-numeric: tabular-nums; }
 .hud-time.hurry { color: #ff9b85; animation: pulse 1s infinite; }
 .hud-chain { font-size: clamp(1.2rem, 3.4vmin, 1.9rem); color: #ffd76b; }
@@ -131,7 +137,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-edge { stroke: rgb(12 78 92 / .9); stroke-width: 15; }
 .map-line { stroke: #fff3e0; stroke-width: 8; }
 .map-start { stroke: var(--coral); stroke-width: 6; }
-.hud-map circle { stroke: #fffaf1; stroke-width: 3; }
+.hud-map circle, .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: 1.4rem; bottom: 1.1rem; width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
@@ -139,7 +145,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .flesh { fill: #ffe9c4; } .wedge { fill: #ecd3a4; transition: fill .15s; } .wedge.on { fill: var(--orange); } .max .wedge.on { fill: #ff6a1f; }
 .hud-gauge.boosting svg, .max { animation: hum .12s infinite alternate; }
 .hud-speed { margin-top: -.1rem; font-size: clamp(1rem, 2.8vmin, 1.5rem); font-variant-numeric: tabular-nums; }
-.hud-pops { position: absolute; left: 50%; top: 15%; translate: -50%; display: grid; justify-items: center; gap: .3rem; text-align: center; }
+.hud-pops { display: grid; justify-items: center; gap: .3rem; }
 .pop { animation: pop 1.7s ease-out both; paint-order: stroke fill; -webkit-text-stroke: .3em rgb(12 78 92 / .92); }
 .pop b { display: block; font-weight: 400; font-size: clamp(1.5rem, 5vmin, 2.7rem); line-height: 1.05; }
 .pop span { font-size: clamp(1rem, 3vmin, 1.6rem); }
@@ -150,9 +156,14 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-tip { position: absolute; left: 50%; bottom: 17%; translate: -50%; width: max-content; max-width: 80vw; }
 .hud-tip > div { padding: .5rem 1.4rem; font: 600 1.15em "Zest", system-ui, sans-serif; color: var(--ink); background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; text-align: center; }
 .hud-tip .red { color: #cf2f1d; } .hud-tip .yellow { color: #9a6a00; }
-.hud-lost { position: absolute; left: 50%; top: 12%; translate: -50%; display: grid; justify-items: center; opacity: 0; transition: opacity .2s; }
-.hud-lost.on { opacity: 1; }
-.hud-lost svg { width: 6rem; fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
+/* One column under the clock, so the way back, the sand count and the pops never sit on each other. */
+.hud-guide { position: absolute; left: 0; right: 0; top: max(6.2rem, 13%); display: grid; justify-items: center; gap: .4rem; text-align: center; pointer-events: none; }
+.hud-lost { display: none; justify-items: center; font-size: clamp(1.15rem, 3.4vmin, 1.8rem); }
+.hud-lost.on { display: grid; }
+.hud-lost svg { width: clamp(2.8rem, 10vmin, 5rem); fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
+
+.hud-sand b { font-weight: 400; font-size: clamp(1.6rem, 5.4vmin, 3rem); color: #ffe6b8; }
+.hud-sand p { max-width: min(30rem, 88vw); margin: 0; padding: .5rem 1.2rem; font: 600 1.1em "Zest", system-ui, sans-serif; color: var(--ink); background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); -webkit-text-stroke: 0; }
 
 .touch { display: none; }
 .touching .touch { display: block; }
@@ -248,6 +259,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .logo { width: 11rem; }
   .tagline { display: none; }
   .touching .hud-tip { bottom: auto; top: 5.2rem; }
+  /* Too short to stack: the arrow goes beside its distance, clear of him. */
+  .hud-guide { top: 4.8rem; }
+  .hud-lost.on { grid-auto-flow: column; align-items: center; gap: .5rem; }
   .rail { width: 6.4rem; grid-template-columns: 1fr 1fr; padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
   .rail img, .rail svg { max-height: 2rem; }
   .bench { overflow-x: auto; }
@@ -260,6 +274,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @media (orientation: portrait) {
   .touching .hud-gauge { right: auto; left: 1.2rem; translate: none; bottom: 8.8rem; width: 7.6rem; }
   .touching .hud-tip { bottom: 16.5rem; }
+  /* Below the map, which sits under the lap on a phone. */
+  .touching .hud-guide { top: max(15.5rem, 29%); }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .results .facts { grid-template-columns: 1fr; }

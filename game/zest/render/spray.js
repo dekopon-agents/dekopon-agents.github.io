@@ -1,21 +1,28 @@
 import * as THREE from "three/webgpu";
 import { abs, atan, attribute, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, length, mix, positionGeometry, pow, saturate, sin, smoothstep, sqrt, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
+import { mark } from "./props.js";
+
+// What the pool keeps for each piece, one after another in a single array.
+const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, SIZE = 6, LIFE = 7, SPAN = 8, GROW = 9, DRAG = 10, KIND = 11, SPIN = 12, TURN = 13, FALL = 14, FLOOR = 15, CX = 16, CZ = 17, EACH = 18;
 
 /** A pool of camera-facing quads moved on the CPU. */
 class Pool {
-    constructor(count, material, build) {
+    /** afloat: the shader wants to know how high the sea is under each piece. */
+    constructor(count, material, build, { afloat = false } = {}) {
         this.count = count;
+        this.afloat = afloat;
         this.next = 0;
-        this.data = Array.from({ length: count }, () => ({ life: 0 }));
+        this.live = 0;
+        this.data = new Float64Array(count * EACH);
         const geometry = new THREE.InstancedBufferGeometry();
         geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
         geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
         geometry.setIndex([0, 1, 2, 0, 2, 3]);
-        this.buffers = Object.fromEntries(["place", "extra", "push"].map(name => {
-            const buffer = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        this.buffers = ["place", "extra", "push"].map(name => {
+            const buffer = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
             geometry.setAttribute(name, buffer);
-            return [name, buffer];
-        }));
+            return buffer;
+        });
         build(material, attribute("place", "vec4"), attribute("extra", "vec4"), attribute("push", "vec4"));
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.frustumCulled = false;
@@ -24,39 +31,50 @@ class Pool {
         geometry.instanceCount = 0;
     }
 
-    add(p) {
-        const d = this.data[this.next];
+    add({ x, y, z, vx, vy, vz, size, life, grow = 0, drag = 0, kind = 0, spin = 0, turn = 0, fall = 1, floor = false, cx = 0, cz = 0 }) {
+        const { data } = this, d = this.next * EACH;
         this.next = (this.next + 1) % this.count;
-        Object.assign(d, { grow: 0, drag: 0, kind: 0, spin: 0, turn: 0, fall: 1, floor: false, cx: 0, cz: 0 }, p);
-        d.span = d.life;
+        data[d + X] = x; data[d + Y] = y; data[d + Z] = z;
+        data[d + VX] = vx; data[d + VY] = vy; data[d + VZ] = vz;
+        data[d + SIZE] = size; data[d + LIFE] = data[d + SPAN] = life; data[d + GROW] = grow; data[d + DRAG] = drag;
+        data[d + KIND] = kind; data[d + SPIN] = spin; data[d + TURN] = turn; data[d + FALL] = fall; data[d + FLOOR] = floor ? 1 : 0;
+        data[d + CX] = cx; data[d + CZ] = cz;
+        this.live++;
     }
 
-    update(dt, height) {
+    /** Nothing above top can have touched the sea. */
+    update(dt, height, top = Infinity) {
+        // live counts anything added since, so an empty pool costs nothing.
+        if (!this.live) return;
+        const { data, buffers: [place, extra, push] } = this, at = place.array, more = extra.array, by = push.array;
         let live = 0;
-        for (const d of this.data) {
-            if (d.life <= 0) continue;
-            d.life -= dt;
-            const slow = Math.exp(-d.drag * dt);
-            d.vx *= slow; d.vz *= slow; d.cx *= slow; d.cz *= slow;
-            d.vy = d.vy * slow - 9.81 * dt * d.fall;
-            d.spin += d.turn * dt;
-            d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-            d.size += d.grow * dt;
-            if (d.floor && d.vy < 0 && d.y < height(d.x, d.z) - 0.05) d.life = 0;
-            if (d.life <= 0) continue;
-            const f = d.life / d.span;
-            const { place, extra, push } = this.buffers;
-            place.setXYZW(live, d.x, d.y, d.z, d.size);
-            extra.setXYZW(live, f, d.kind, d.spin, d.kind % 2 ? -1 : 1);
-            push.setXYZW(live, d.vx - d.cx, d.vy, d.vz - d.cz, height(d.x, d.z));
+        for (let d = 0; d < data.length; d += EACH) {
+            if (data[d + LIFE] <= 0) continue;
+            const life = data[d + LIFE] -= dt, slow = Math.exp(-data[d + DRAG] * dt);
+            const vx = data[d + VX] *= slow, vz = data[d + VZ] *= slow, cx = data[d + CX] *= slow, cz = data[d + CZ] *= slow;
+            const vy = data[d + VY] = data[d + VY] * slow - 9.81 * dt * data[d + FALL];
+            const spin = data[d + SPIN] += data[d + TURN] * dt;
+            const x = data[d + X] += vx * dt, y = data[d + Y] += vy * dt, z = data[d + Z] += vz * dt;
+            const size = data[d + SIZE] += data[d + GROW] * dt;
+            if (life <= 0) continue;
+            if (data[d + FLOOR] && vy < 0 && y < top && y < height(x, z) - 0.05) { data[d + LIFE] = 0; continue; }
+            const kind = data[d + KIND], i = live * 4;
+            at[i] = x; at[i + 1] = y; at[i + 2] = z; at[i + 3] = size;
+            more[i] = life / data[d + SPAN]; more[i + 1] = kind; more[i + 2] = spin; more[i + 3] = kind % 2 ? -1 : 1;
+            by[i] = vx - cx; by[i + 1] = vy; by[i + 2] = vz - cz; by[i + 3] = this.afloat ? height(x, z) : 0;
             live++;
         }
+        this.live = live;
         this.mesh.geometry.instanceCount = live;
         this.mesh.visible = live > 0;
-        for (const buffer of Object.values(this.buffers)) buffer.needsUpdate = true;
+        if (live) for (const buffer of this.buffers) mark(buffer, 0, live * 4);
     }
 
-    clear() { for (const d of this.data) d.life = 0; }
+    clear() {
+        for (let d = LIFE; d < this.data.length; d += EACH) this.data[d] = 0;
+        this.live = this.mesh.geometry.instanceCount = 0;
+        this.mesh.visible = false;
+    }
 }
 
 const billboard = (place, corner) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place.xyz, 1)).add(vec4(corner, 0, 0)));
@@ -134,7 +152,7 @@ export class Spray {
             material.colorNode = mix(vec3(0.52, 0.79, 0.92), vec3(1.08, 1.07, 1.05), smoothstep(0.50, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
             // Thin parts vanish first, so splashes break up instead of fading.
             material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.55), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above));
-        });
+        }, { afloat: true });
         const drop = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
         this.drops = new Pool(Math.round(1600 * scale), drop, (material, place, extra, push) => {
             const c = positionGeometry.xy;
@@ -188,12 +206,12 @@ export class Spray {
         this.painted.add({ x, y: y + size * 0.55, z, vx, vy: 1.2, vz, size, grow: size * 1.3, life: 0.5 + Math.random() * 0.3, drag: 1.2, fall: 0.5, kind: pick(CROWN) });
     }
 
-    update(dt, height) {
-        this.painted.update(dt, height);
-        this.drops.update(dt, height);
+    update(dt, height, top) {
+        this.painted.update(dt, height, top);
+        this.drops.update(dt, height, top);
     }
 
     add(scene) { scene.add(this.painted.mesh, this.drops.mesh); }
 
-    clear() { for (const pool of [this.painted, this.drops]) for (const d of pool.data) d.life = 0; }
+    clear() { this.painted.clear(); this.drops.clear(); }
 }

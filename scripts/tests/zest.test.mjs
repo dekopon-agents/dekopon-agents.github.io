@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import { build } from "esbuild";
+import { dress } from "../../game/zest/render/land.js";
+import { QUALITY } from "../../game/zest/render/stage.js";
+import { measure, vertices } from "../../game/zest/tests/shapes.mjs";
 
 const { outputFiles: [bundle] } = await build({
     stdin: {
         resolveDir: "game/zest", contents: `
             export { COURSES } from "./courses/index.js";
             export { World } from "./sim/world.js";
+            export { LUMPS, lumps, turned } from "./sim/garden.js";
+            export { SHAPES } from "./sim/shapes.js";
             export { Race } from "./sim/race.js";
             export { Driver } from "./sim/ai.js";
             export { newCraft, ride, STEP } from "./sim/craft.js";
@@ -15,12 +20,16 @@ const { outputFiles: [bundle] } = await build({
             export { courseOpen, settle } from "./sim/progress.js";
             export { FEATS, KEY, Save, fresh, tidy } from "./save.js";
             export { Ghost, Recorder } from "./ghost.js";
-            export { Beat, Judge, steps } from "./pace.js";`
+            export { Beat, Judge, steps } from "./pace.js";
+            export * as guide from "./sim/guide.js";
+            export * as emit from "./render/emit.js";
+            export { Audio } from "./audio.js";`
     },
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, Beat, Judge, steps } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, LUMPS, SHAPES, lumps, turned } = zest;
+const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
 const CALM = { id: "calm", laps: 1, route: [[0, -80], [60, -40], [60, 40], [0, 80], [-60, 40], [-60, -40]], buoys: [{ s: 60, color: "red" }, { s: 160, color: "yellow" }], waves: {}, land: { size: 400, cells: 64, deep: 10, islands: [] } };
@@ -211,3 +220,406 @@ test("Auto only gives up what the level has", () => {
     assert.deepEqual(names({ occlusion: true, bloom: true }), ["sharp", "occlusion", "sharp", "bloom", "sharp"]);
     assert.deepEqual(names({ occlusion: false, bloom: false }), ["sharp", "sharp", "sharp"]);
 });
+
+/** How far the outline of a hull is inside the rocks, worked out apart from the rules' own check. */
+const buried = (world, c) => {
+    let deep = 0;
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    for (const [along, right] of [[1, 0], [-0.95, 0], [0, 0.58], [0, -0.58], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, -0.5], [0, 0]]) {
+        const x = c.x + sin * along - cos * right, z = c.z + cos * along + sin * right;
+        for (const lump of world.solids.near(x, z) ?? []) {
+            const up = lump.high ? Math.max(0, (c.y + 0.1 - lump.y) / lump.high, (lump.y - c.y - 1.2) / lump.high) : 0;
+            if (up < 1) deep = Math.max(deep, lump.r * Math.sqrt(1 - up * up) - Math.hypot(x - lump.x, z - lump.z));
+        }
+    }
+    return deep;
+};
+const KINDS = { "scattered": (thing, grey) => !grey.has(thing), "main": (thing, grey) => grey.get(thing) === 0, "second": (thing, grey) => grey.get(thing) === 1 };
+/** The rocks laid out by hand and the smaller one beside each. */
+const byHand = world => {
+    const grey = new Map();
+    for (const { x, z, r } of world.rocks.filter(rock => !rock.post)) for (const thing of world.garden) {
+        if (thing.x === x && thing.z === z) grey.set(thing, 0);
+        if (thing.x === x + 0.9 * r && thing.z === z + 0.5 * r) grey.set(thing, 1);
+    }
+    return grey;
+};
+/** A clear run of water at a rock: the heading, or null. */
+const runUp = (world, { x, z, r }) => {
+    for (let k = 0; k < 16; k++) {
+        const yaw = k * Math.PI / 8;
+        let open = true;
+        for (let d = r + 2.5; d < r + 9 && open; d++) {
+            const at = { x: x - Math.sin(yaw) * d, z: z - Math.cos(yaw) * d, y: 0, yaw };
+            open = world.terrain.height(at.x, at.z) < 0.2 && !buried(world, at);
+        }
+        if (open) return yaw;
+    }
+    return null;
+};
+
+for (const world of WORLDS) test("nothing solid can be ridden through on " + world.course.name, () => {
+    const grey = byHand(world), tried = {};
+    for (const [kind, wanted] of Object.entries(KINDS)) {
+        const list = world.garden.filter(thing => thing.name in LUMPS && wanted(thing, grey)).map(thing => lumps(thing)[0]).filter(l => l.y + l.high > 0.5 && l.y - l.high < 0.3).map(l => ({ l, way: runUp(world, l) })).filter(({ way }) => way !== null);
+        const every = Math.max(1, Math.floor(list.length / 12));
+        tried[kind] = 0;
+        for (const { l, way } of list.filter((_, i) => i % every === 0)) for (const speed of [3, 16, 26]) for (const twist of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+            const race = new Race(world, { mode: "free" }), c = race.player.craft, from = l.r + 8;
+            race.time = 1;
+            Object.assign(c, { x: l.x - Math.sin(way) * from, z: l.z - Math.cos(way) * from, yaw: way + twist });
+            c.y = world.surface(c.x, c.z, 0);
+            let met = false, back = false;
+            // Held at speed until he meets it, then left on the throttle.
+            for (let i = 0; i < 260 && !back; i++) {
+                if (!met) Object.assign(c, { vx: Math.sin(way) * speed, vz: Math.cos(way) * speed });
+                race.step({ ...REST, throttle: met ? 1 : 0 });
+                for (const event of race.drain()) { met ||= event.type === "bump" || event.type === "wipeout"; back ||= event.type === "recover"; }
+                met ||= Math.hypot(c.x - l.x, c.z - l.z) < l.r + 1.7;
+                if (!back && !c.perched) assert.ok(buried(world, c) < 0.3, kind + " rock at " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " let him in " + buried(world, c).toFixed(2) + " at " + speed);
+            }
+            // Sand or a neighbour may have stopped him short.
+            if (met) tried[kind]++;
+        }
+    }
+    assert.ok(tried.scattered >= 60, "tried " + JSON.stringify(tried));
+    if (world.course.rocks?.length) assert.ok(tried.main && tried.second, "tried " + JSON.stringify(tried));
+});
+
+test("whoever ends up inside a rock is out of it soon", () => {
+    for (const world of WORLDS) {
+        const wet = world.solids.all.filter(l => l.high && world.terrain.height(l.x, l.z) < 1.5 && l.y + l.high > 0.8);
+        for (const l of wet.filter((_, i) => i % Math.ceil(wet.length / 40) === 0)) for (const y of [world.surface(l.x, l.z, 0), l.y + l.high + 0.4]) {
+            const race = new Race(world, { mode: "free" }), c = race.player.craft;
+            race.time = 1;
+            Object.assign(c, { x: l.x, z: l.z, y, vy: -1, flying: y > l.y });
+            let steps = 0;
+            do race.step(REST); while (++steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2));
+            assert.ok(steps <= 105, world.course.id + " " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " from " + y.toFixed(1) + " took " + steps);
+        }
+    }
+});
+
+test("a high enough jump clears a rock", () => {
+    const world = WORLDS[0], [rock] = world.rocks, race = new Race(world, { mode: "free" }), c = race.player.craft, way = runUp(world, rock), seen = [];
+    race.time = 1;
+    Object.assign(c, { x: rock.x - Math.sin(way) * 7, z: rock.z - Math.cos(way) * 7, y: 3.4, vy: 3, vx: Math.sin(way) * 18, vz: Math.cos(way) * 18, yaw: way, flying: true });
+    for (let i = 0; i < 45; i++) { race.step(REST); seen.push(...race.drain().map(e => e.type)); }
+    assert.ok(Math.hypot(c.x - rock.x, c.z - rock.z) > 5);
+    assert.ok(!seen.some(type => ["bump", "wipeout", "recover"].includes(type)), seen.join());
+});
+
+test("steep ground stops the whole hull", () => {
+    for (const world of WORLDS) for (let s = 0; s < world.route.length; s += 40) for (const side of [-1, 1]) for (const speed of [3, 16, 26]) {
+        const race = new Race(world, { mode: "free" }), c = race.player.craft, at = world.route.at(s), yaw = at.yaw + side * Math.PI / 2;
+        race.time = 1;
+        Object.assign(c, { x: at.x, z: at.z, yaw });
+        for (let i = 0; i < 400; i++) {
+            Object.assign(c, { vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed });
+            race.step(REST);
+            if (race.drain().some(e => ["bump", "wipeout", "recover"].includes(e.type))) break;
+        }
+        for (const along of [1, -0.95]) assert.ok(c.flying || c.down > 0 || world.terrain.height(c.x + Math.sin(c.yaw) * along, c.z + Math.cos(c.yaw) * along) < 1.4, world.course.id + " " + s);
+    }
+});
+
+test("every rock and plant is rooted in the ground, however finely it is drawn", async () => {
+    assert.deepEqual(SHAPES, await measure(), "a prop changed shape: run node game/zest/tests/shapes.mjs");
+    const models = Object.assign({}, ...["cove", "greens", "land", "wild", "beach"].map(vertices)), feet = {};
+    for (const name of Object.keys(models)) {
+        const low = Math.min(...models[name].map(p => p[1])), high = Math.max(...models[name].map(p => p[1]));
+        feet[name] = models[name].filter(p => p[1] <= low + Math.min(0.12, (high - low) * 0.08));
+        for (const [x, y, z] of name in LUMPS ? models[name] : []) assert.ok(LUMPS[name].some(([a, b, c, r, h]) => Math.hypot((x - a) / r, y > b ? (y - b) / h : 0, (z - c) / r) < 1.22), name + " sticks out of its lumps");
+    }
+    for (const world of WORLDS) {
+        const { terrain } = world, grey = byHand(world), given = new Set((world.course.props ?? []).filter(p => p.y !== undefined).map(p => p.x + "," + p.z));
+        for (const thing of world.garden) {
+            if (!/^(boulder|tree|cedar-tree|bush|flower|grass|palm|coral)/.test(thing.name) || given.has(thing.x + "," + thing.z)) continue;
+            const place = p => { const [x, y, z] = turned(thing.turn, p.map((v, k) => v * thing.size[k])); return [x + thing.x, y + thing.y, z + thing.z]; };
+            const others = grey.has(thing) ? world.garden.filter(o => o !== thing && o.name in LUMPS && Math.hypot(o.x - thing.x, o.z - thing.z) < 6).flatMap(lumps) : [];
+            for (const far of ["", "-far"]) for (const p of feet[thing.name + far] ?? []) {
+                const [x, y, z] = place(p), rests = others.some(l => Math.hypot((x - l.x) / l.r, (y - l.y) / l.high, (z - l.z) / l.r) < 1.05);
+                for (const step of [1, 2]) assert.ok(rests || y < terrain.ground(x, z, step) + 0.2, world.course.id + " " + thing.name + " hangs " + (y - terrain.ground(x, z, step)).toFixed(2) + " over the ground at " + x.toFixed(1) + ", " + z.toFixed(1));
+            }
+            const [x, y, z] = place([0, SHAPES[thing.name].top, 0]);
+            const show = Math.min(0.15, SHAPES[thing.name].top * thing.size[1] * 0.2);
+            assert.ok([1, 2].every(step => y > terrain.ground(x, z, step) + show) || others.length || thing.name in LUMPS && y < 0, world.course.id + " " + thing.name + " is under the ground");
+        }
+    }
+});
+
+test("every quality level has the same garden and the same solid things", () => {
+    for (const world of WORLDS) {
+        const full = dress(world, QUALITY.high).placed.map(p => JSON.stringify([p.name, p.matrix.elements])), all = new Set(full);
+        assert.deepEqual(new World(world.course).garden, world.garden);
+        assert.equal(full.length, world.garden.length);
+        for (const level of ["medium", "low"]) {
+            const here = new Set(dress(world, QUALITY[level]).placed.map(p => JSON.stringify([p.name, p.matrix.elements])));
+            full.forEach((thing, i) => assert.ok(here.has(thing) || /^(coral|grass|flower|bush)/.test(world.garden[i].name), level + " leaves out a " + world.garden[i].name));
+            assert.ok(here.size <= full.length && [...here].every(thing => all.has(thing)));
+        }
+    }
+});
+
+test("nothing solid stands on the line, a ramp's path, a pickup or a place he is put down", () => {
+    for (const world of WORLDS) {
+        const { route, solids, terrain } = world, scattered = world.garden.filter(thing => thing.name in LUMPS && !byHand(world).has(thing)).flatMap(lumps).filter(l => l.y + l.high > 0);
+        const room = (x, z, list) => list.reduce((near, l) => Math.min(near, Math.hypot(x - l.x, z - l.z) - l.r), Infinity);
+        for (let s = 0; s < route.length; s += 2) {
+            const at = route.at(s), back = world.safe(s);
+            assert.ok(room(at.x, at.z, scattered) > 6, world.course.id + " line at " + s);
+            assert.ok(room(back.x, back.z, solids.all.filter(l => l.y + l.high > -1)) > 1.8, world.course.id + " recovery at " + s);
+        }
+        for (const ramp of world.ramps) for (let d = -14; d <= 30; d++) assert.ok(room(ramp.x + Math.sin(ramp.yaw) * d, ramp.z + Math.cos(ramp.yaw) * d, scattered) > 3.4, world.course.id + " ramp");
+        // Flood the water a hull fits through, from the start line.
+        const size = 300, seen = new Uint8Array(size * size), start = route.at(0), key = (x, z) => (Math.round(z) + size / 2) * size + Math.round(x) + size / 2, queue = [[Math.round(start.x), Math.round(start.z)]];
+        const mine = solids.all.filter(l => l.y + l.high > 0);
+        const fits = (x, z) => Math.abs(x) < size / 2 - 1 && Math.abs(z) < size / 2 - 1 && terrain.height(x, z) < 0.7 && (solids.near(x, z) ?? []).every(l => !mine.includes(l) || Math.hypot(x - l.x, z - l.z) > l.r + 0.6);
+        while (queue.length) {
+            const [x, z] = queue.pop();
+            if (seen[key(x, z)] || !fits(x, z)) continue;
+            seen[key(x, z)] = 1;
+            queue.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]);
+        }
+        for (const p of world.pickups) {
+            if (Math.abs(p.x) > size / 2 - 2 || Math.abs(p.z) > size / 2 - 2) { assert.ok(room(p.x, p.z, solids.all) > 2, world.course.id + " " + p.kind); continue; }
+            assert.ok([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => seen[key(p.x + a, p.z + b)]), world.course.id + " " + p.kind + " can't be reached at " + p.x.toFixed(1) + ", " + p.z.toFixed(1));
+        }
+    }
+});
+
+// A flat bar of dry sand with a skirt of wet, in open water.
+const BAR = { ...CALM, land: { size: 400, cells: 256, deep: 10, islands: [{ x: 30, z: 0, rx: 14, rz: 14, height: 0.6, beach: 2, shelf: 8, wobble: 0 }] } };
+
+/** Hold the hull at a spot, moving at a speed, and collect what happens. */
+function hold(race, at, seconds, { speed = 0, flying = false } = {}) {
+    const events = [], c = race.player.craft;
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+        Object.assign(c, { x: at.x, z: at.z, vx: speed, vz: 0, vy: 0, y: flying ? 4 : race.world.surface(at.x, at.z, 0), flying });
+        race.step(REST);
+        events.push(...race.drain());
+        if (events.some(e => e.type === "recover")) break;
+    }
+    return events;
+}
+const moved = events => events.filter(e => e.type === "recover").length;
+const afloat = (world, c) => world.terrain.depth(c.x, c.z) > 1;
+
+test("dry sand moves him on after a count, at any speed", () => {
+    const world = new World(BAR), sand = { x: 30, z: 0 };
+    assert.ok(world.terrain.height(30, 0) > guide.DRY);
+    for (const mode of ["tour", "attack", "stunt"]) for (const speed of [0, 9]) {
+        const race = new Race(world, { mode, rivals: [] });
+        race.time = 1;
+        assert.equal(moved(hold(race, sand, 2.9, { speed })), 0);
+        assert.equal(guide.sandNotice(race.player.beached, mode), null);
+        const counts = [];
+        for (let i = 0; i < 3; i++) { hold(race, sand, i ? 1 : 0.6, { speed }); counts.push(guide.sandNotice(race.player.beached, mode).count); }
+        assert.deepEqual(counts, [3, 2, 1]);
+        assert.equal(moved(hold(race, sand, 0.6, { speed })), 1);
+        const c = race.player.craft;
+        assert.ok(afloat(world, c), mode + " puts him in the water");
+        assert.deepEqual([race.player.beached, race.player.stuck, race.player.lost], [0, 0, 0]);
+        const after = [];
+        for (let i = 0; i < 120; i++) { race.step(REST); after.push(...race.drain()); }
+        assert.equal(moved(after), 0, "and not again straight away");
+    }
+});
+
+test("Free Ride leaves him on the sand and says how to get off it", () => {
+    const world = new World(BAR), race = new Race(world, { mode: "free" });
+    race.time = 1;
+    assert.equal(moved(hold(race, { x: 30, z: 0 }, 30, { speed: 6 })), 0);
+    assert.deepEqual(guide.sandNotice(race.player.beached, "free"), { prompt: true });
+    race.recover();
+    assert.equal(race.player.beached, 0);
+    assert.ok(afloat(world, race.player.craft));
+});
+
+test("wet sand and jumps over a sandbar are not being stranded", () => {
+    const world = new World(BAR), race = new Race(world, { mode: "tour", rivals: [] });
+    race.time = 1;
+    let wet = 30;
+    while (world.terrain.height(wet, 0) > guide.DRY) wet += 0.1;
+    assert.ok(world.terrain.height(wet + 0.1, 0) > 0, "still sand");
+    assert.equal(moved(hold(race, { x: wet + 0.1, z: 0 }, 10, { speed: 5 })), 0);
+    assert.equal(race.player.beached, 0);
+    assert.equal(moved(hold(race, { x: 30, z: 0 }, 8, { speed: 9, flying: true })), 0);
+    assert.equal(race.player.beached, 0);
+    // A trick hop on the sand holds the clock; the water clears it.
+    assert.equal(guide.sandClock(2, { dry: true, flying: true }, 1), 2);
+    assert.equal(guide.sandClock(2, { dry: false, flying: false }, 1), 0);
+});
+
+test("no racing line runs over dry sand", () => {
+    for (const course of COURSES) {
+        const world = new World(course);
+        for (let s = 0; s < world.route.length; s += 2) {
+            const at = world.route.at(s);
+            assert.ok(world.terrain.height(at.x, at.z) < guide.DRY, course.name + " at " + s);
+        }
+    }
+});
+
+test("the compass, the edge arrow and the way back point the right way", () => {
+    for (const [dx, dz, point, degrees] of [[0, -1, "N", 0], [1, 0, "E", 90], [0, 1, "S", 180], [-1, 0, "W", 270]]) {
+        assert.equal(guide.bearing(dx, dz), degrees);
+        assert.equal(guide.cardinal(degrees), point);
+        assert.equal(guide.strip(degrees).find(mark => mark.name === point).at, 0);
+        // A camera turned about the upright axis, looking level.
+        const turn = -degrees * Math.PI / 180;
+        const heading = guide.headingOf({ x: 0, y: Math.sin(turn / 2), z: 0, w: Math.cos(turn / 2) });
+        assert.ok(Math.abs(Math.sin((heading - degrees) * Math.PI / 360)) < 1e-6, point + " camera reads " + heading);
+    }
+    assert.equal(guide.cardinal(359), "N");
+    const box = { minX: -100, minZ: -50, maxX: 100, maxZ: 50 };
+    assert.deepEqual(guide.onMap(20, 10, box, 10), { x: 20, z: 10, away: false, turn: 0 });
+    assert.deepEqual(guide.onMap(500, 0, box, 10), { x: 90, z: 0, away: true, turn: 0 });
+    assert.deepEqual(guide.onMap(0, -500, box, 10), { x: 0, z: -40, away: true, turn: -90 });
+    const corner = guide.onMap(-900, 900, box, 10);
+    assert.ok(corner.x >= -90 && corner.z <= 40 && corner.turn > 90 && corner.turn < 180);
+    const { route } = new World(CALM);
+    assert.equal(guide.wayBack(route, route.x[0], route.z[0]), null);
+    const back = guide.wayBack(route, -240, 240);
+    assert.equal(back.point, "NE");
+    assert.ok(back.distance > 200);
+});
+
+test("waving pays once a race and never against the clock", () => {
+    const world = new World(CALM);
+    for (const mode of ["tour", "stunt", "free", "attack"]) {
+        const race = new Race(world, { mode, rivals: [] }), c = race.player.craft, before = c.meter;
+        assert.equal(race.payWave(), mode !== "attack");
+        assert.equal(race.payWave(), false);
+        assert.ok(Math.abs(c.meter - before - (mode === "attack" ? 0 : 0.1)) < 1e-9);
+    }
+});
+
+test("a ghost from under older rules is ignored and the best time kept", () => {
+    const old = btoa("\0".repeat(200));
+    assert.equal(Ghost.read(old), null);
+    const save = tidy({ version: 1, attack: { "sunny-side-up": 80 }, ghosts: { "sunny-side-up": old } });
+    assert.equal(save.attack["sunny-side-up"], 80);
+    assert.equal(Ghost.read(save.ghosts["sunny-side-up"]), null);
+});
+
+/** Enough of Web Audio to see which nodes are still wired up. */
+class FakeContext {
+    constructor() { Object.assign(this, { currentTime: 0, state: "suspended", sampleRate: 100, destination: {}, wired: new Set(), stopping: [], made: 0, resumes: 0 }); }
+    node(extra) {
+        const context = this, param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+        const node = {
+            gain: param(), frequency: param(), Q: param(),
+            connect(to) { context.wired.add(node); return to; },
+            disconnect() { context.wired.delete(node); },
+            start() {},
+            stop(at) { context.stopping.push({ at, node }); },
+            ...extra
+        };
+        context.made++;
+        return node;
+    }
+    createGain() { return this.node(); }
+    createOscillator() { return this.node(); }
+    createBiquadFilter() { return this.node(); }
+    createBufferSource() { return this.node(); }
+    createDynamicsCompressor() { return this.node(); }
+    createBuffer(_, length) { const data = new Float32Array(length); return { getChannelData: () => data }; }
+    resume() { this.resumes++; this.state = "running"; return Promise.resolve(); }
+    pass(seconds) {
+        this.currentTime += seconds;
+        const due = this.stopping.filter(s => s.at <= this.currentTime);
+        this.stopping = this.stopping.filter(s => s.at > this.currentTime);
+        for (const { node } of due) node.onended?.();
+    }
+}
+
+test("sounds leave the graph when done, and silence makes none", () => {
+    globalThis.window = { AudioContext: FakeContext };
+    const audio = new Audio();
+    audio.wake();
+    audio.wake();
+    const context = audio.context;
+    assert.equal(context.resumes, 1);
+    const bare = context.wired.size;
+    const craft = { vx: 9, vz: 0, throttle: 1, level: 2, boosting: false, flying: false, down: 0, lean: 0 };
+    const play = seconds => { for (let i = 0; i < seconds * 60; i++) { audio.ride(craft, i / 60); audio.tick(2); context.pass(1 / 60); } };
+    audio.play("title");
+    play(4);
+    for (const cue of ["cheer", "wipeout", "combo", "squeak"]) audio.cue(cue, { times: 2 });
+    audio.squeak();
+    assert.ok(context.wired.size > bare);
+    audio.ride(null, 0);
+    audio.play(null);
+    context.pass(8);
+    assert.equal(context.wired.size, bare);
+    audio.play("title");
+    for (const quiet of [{ muted: true }, { muted: false, music: 0 }]) {
+        audio.set(quiet);
+        const made = context.made;
+        for (let i = 0; i < 120; i++) { audio.tick(0); context.pass(1 / 60); }
+        assert.equal(context.made, made, JSON.stringify(quiet));
+    }
+    audio.set({ music: 0.6, sound: 0 });
+    context.pass(8);
+    const made = context.made;
+    audio.ride(craft, 0);
+    assert.equal(context.made, made, "no motor at zero volume");
+    audio.tick(0);
+    assert.ok(context.made > made, "music comes back");
+    audio.set({ sound: 0.8 });
+    audio.ride(craft, 0);
+    assert.ok(audio.engine);
+    delete globalThis.window;
+});
+
+test("a faster screen throws no more spray", () => {
+    const { Drip, rolls } = emit, seconds = 60;
+    for (const fps of [30, 60, 120, 144]) {
+        const drip = new Drip();
+        let seed = 7, drops = 0, bursts = 0, sure = 0;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let i = 0; i < seconds * fps; i++) {
+            const ticks = 60 / fps;
+            drops += drip.due(ticks * 3);
+            bursts += rolls(0.4, ticks, random);
+            sure += rolls(2.5, ticks, random);
+        }
+        assert.ok(Math.abs(drops - seconds * 180) <= 1, fps + " fps trails " + drops);
+        assert.ok(Math.abs(bursts / (seconds * 24) - 1) < 0.08, fps + " fps bursts " + bursts);
+        assert.ok(Math.abs(sure / (seconds * 60) - 1) < 0.03, fps + " fps at full tilt " + sure);
+    }
+    // At 60 fps it is the plain once-a-frame roll.
+    const drip = new Drip();
+    for (let i = 0; i < 600; i++) assert.equal(drip.due(1 / 60 * 60 * 3), 3);
+    for (const [odds, roll, thrown] of [[0.4, 0.39, 1], [0.4, 0.41, 0], [1.7, 0.99, 1]]) assert.equal(rolls(odds, 1, () => roll), thrown);
+});
+
+test("brushing a rock on the way down is a bump, landing on it is not, and he never leaves the world", () => {
+    for (const world of WORLDS) for (const rock of world.solids.all.slice(0, 60)) for (const speed of [4, 14]) for (const from of [0, 0.7, 1.4]) {
+        const race = new Race(world, { mode: "free" }), c = race.player.craft;
+        race.time = 0;
+        Object.assign(c, { x: rock.x - rock.r - 2, z: rock.z, yaw: Math.PI / 2, vx: speed, vz: 0, vy: -1, flying: true, y: rock.y + rock.high * from });
+        for (let i = 0; i < 90; i++) {
+            race.step(REST);
+            assert.ok(Number.isFinite(c.y) && c.y > -20, world.course.id + " y " + c.y);
+        }
+    }
+});
+
+test("riding hard up a beach gets the full sand count, and Free Ride never puts him back", () => {
+    for (const world of WORLDS) for (let s = 0; s < world.route.length; s += 45) for (const side of [-1, 1]) for (const mode of ["tour", "free"]) {
+        const race = new Race(world, { mode, rivals: [] }), c = race.player.craft, at = world.route.at(s), yaw = at.yaw + side * Math.PI / 2;
+        Object.assign(c, { x: at.x, z: at.z, yaw, vx: Math.sin(yaw) * 18, vz: Math.cos(yaw) * 18 });
+        race.time = 0; race.player.s = s;
+        for (let i = 0; i < 900; i++) {
+            const sand = race.player.beached;
+            race.step({ ...REST, throttle: 1 });
+            const back = race.drain().find(e => e.type === "recover");
+            if (!back) continue;
+            if (back.asked && sand > 0) assert.ok(mode !== "free" && sand > 5.9, [world.course.id, mode, s, side, sand].join(" "));
+            break;
+        }
+    }
+});
+

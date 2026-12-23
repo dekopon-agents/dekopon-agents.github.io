@@ -24,10 +24,11 @@ export const svg = markup => {
     return holder.content.firstChild;
 };
 
+export const tenths = seconds => Math.floor(Math.max(0, seconds) * 10 + 1e-6);
 export const clock = seconds => {
     if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "–:––.–";
-    const tenths = Math.floor(Math.max(0, seconds) * 10 + 1e-6);
-    return Math.floor(tenths / 600) + ":" + String(Math.floor(tenths / 10) % 60).padStart(2, "0") + "." + tenths % 10;
+    const n = tenths(seconds);
+    return Math.floor(n / 600) + ":" + String(Math.floor(n / 10) % 60).padStart(2, "0") + "." + n % 10;
 };
 
 export const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];

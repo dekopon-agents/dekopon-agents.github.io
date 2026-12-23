@@ -1,3 +1,4 @@
+import { Solids, garden } from "./garden.js";
 import { Route } from "./route.js";
 import { Terrain } from "./terrain.js";
 import { Sea } from "./waves.js";
@@ -45,6 +46,8 @@ export class World {
         }
         this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
         this.fans = course.fans ?? [];
+        this.garden = garden(this);
+        this.solids = new Solids(this);
     }
 
     /** Height of whatever a hull would sit on: water, wet sand or a ramp. */

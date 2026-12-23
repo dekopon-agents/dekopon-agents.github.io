@@ -225,7 +225,8 @@ export class App {
         const { race } = this.game, { data } = this.save;
         const results = race.results();
         const news = settle(data, results, [...this.feats]);
-        if (news.records.includes("attack")) data.ghosts[results.course] = this.recorder.write();
+        // Ghosts from older rules are gone, so any finish replaces a missing one.
+        if (results.mode === "attack" && results.time && !(Ghost.read(data.ghosts[results.course])?.length < results.time)) data.ghosts[results.course] = this.recorder.write();
         this.save.commit();
         this.hud.end();
         this.audio.play("party");

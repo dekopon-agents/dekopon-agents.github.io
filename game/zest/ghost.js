@@ -3,6 +3,8 @@ const FIELDS = ["x", "y", "z", "yaw", "pitch", "roll", "lean", "flip", "twist", 
 const SCALE = [40, 80, 40, 5000, 5000, 5000, 5000, 5000, 5000, 5000];
 const EVERY = 6;
 const LONGEST = 2000;
+/** Raised whenever the rules change: a run recorded under older ones would mislead. */
+const RULES = "2:";
 
 export class Recorder {
     constructor() {
@@ -20,7 +22,7 @@ export class Recorder {
         const words = new Int16Array(this.rows.flat()), bytes = new Uint8Array(words.buffer);
         let text = "";
         for (let i = 0; i < bytes.length; i += 4096) text += String.fromCharCode(...bytes.subarray(i, i + 4096));
-        return btoa(text);
+        return RULES + btoa(text);
     }
 }
 
@@ -33,9 +35,9 @@ export class Ghost {
 
     /** Null when there is nothing usable. */
     static read(text) {
-        if (!text) return null;
+        if (!text?.startsWith(RULES)) return null;
         try {
-            const raw = atob(text), bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+            const raw = atob(text.slice(RULES.length)), bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
             if (bytes.length < 40 || bytes.length % 2) return null;
             return new Ghost(new Int16Array(bytes.buffer));
         } catch { return null; }
