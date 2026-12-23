@@ -6,8 +6,8 @@ const ride = (id, seconds, extra = "") => new Function("game", "return (async ()
     "for (let t = 0; t < " + seconds + "; t += 1 / 60) game.update(1 / 60);" + extra + "})()");
 
 // The HUD after he has been put somewhere: `where` sets x, z and yaw from the world.
-const put = (mode, seconds, where) => new Function("game", "return (async () => {" +
-    "game.app.save.data.seen.buoys = true; game.app.panel.replaceChildren(); await game.app.race('sunny-side-up', '" + mode + "'); game.autopilot = null;" +
+const put = (mode, seconds, where, id = "sunny-side-up") => new Function("game", "return (async () => {" +
+    "game.app.save.data.seen.buoys = true; game.app.panel.replaceChildren(); await game.app.race('" + id + "', '" + mode + "'); game.autopilot = null;" +
     "for (let t = 0; t < 4; t += 1 / 60) game.update(1 / 60);" +
     "const c = game.race.player.craft, world = game.race.world; Object.assign(c, (" + where + ")(world), { vx: 0, vz: 0, vy: 0, flying: false }); c.y = world.surface(c.x, c.z, game.race.clock);" +
     "game.view.chase.reset(c); game.view.racers[0].jump(c); document.querySelector('.hud-tip').replaceChildren();" +
@@ -16,6 +16,17 @@ const put = (mode, seconds, where) => new Function("game", "return (async () => 
 const offshore = () => ({ x: 230, z: -40, yaw: -0.6 });
 // The first dry sand out from the start line, looking along the beach.
 const ashore = world => { for (let d = 0; d < 80; d += 0.5) for (const side of [1, -1]) { const at = world.route.at(40, side * d); if (world.terrain.height(at.x, at.z) > 0.55) return { x: at.x, z: at.z, yaw: at.yaw }; } };
+
+// The last lap's surprise, ridden by the autopilot. `near` is found by the rules alone, `then` on screen, and `more` seconds follow.
+const surprise = (id, near, then = "true", more = 0, extra = "") => ({ width: 1440, height: 810, app: true, setup: new Function("game", "return (async () => {" +
+    "game.app.save.data.seen = { buoys: true, tricks: true, boost: true }; game.app.panel.replaceChildren(); await game.app.race('" + id + "', window.tweak.mode ?? 'tour');" +
+    "const { race, view } = game, { finale, player } = race, { site } = finale, c = player.craft, u = () => site.spot.along(c.x, c.z);" +
+    "const pilot = game.autopilot = window.pilot(race, { dare: true }, window.tweak.seed ?? 1);" +
+    "for (let i = 0; i < 12000 && !(" + near + "); i++) race.step(pilot.steer(player, race.world, race.clock, finale)); race.drain();" +
+    "document.body.classList.add('calm'); game.app.hud.mark.classList.toggle('on', finale.open);" +
+    "race.racers.forEach((racer, i) => view.racers[i].jump(racer.craft)); view.chase.reset(c); view.wake.clear(); view.spray.clear();" +
+    "for (let i = 0; i < 600 && (i < 12 || !(" + then + ")); i++) game.update(1 / 60);" +
+    "for (let t = 0; t < " + more + "; t += 1 / 60) game.update(1 / 60);" + extra + "})()") });
 
 const { presets: PRESETS, base: BASE } = JSON.parse(readFileSync(new URL("../data/customizer.json", import.meta.url)));
 
@@ -56,12 +67,30 @@ export const SHOTS = {
     "hud-free-sand": { width: 1440, height: 810, app: true, setup: put("free", 4.5, ashore) },
     results: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 130 && !game.race.done; t += 1 / 60) game.update(1 / 60); for (let t = 0; t < 5; t += 1 / 60) { game.update(1 / 60); if (!(Math.round(t * 60) % 60)) await new Promise(r => setTimeout(r, 30)); } } },
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["party-" + id, { width: 1160, height: 870, setup: ride(id, 1, "await game.view.painted('dusk'); game.party({ place: 1 }); for (let i = 0; i < 80; i++) game.update(1 / 60);") }])),
+    "finale-cedar-cove-before": surprise("cedar-cove", "race.time > 2 && player.s > 60", "player.s > 70 && Math.abs(Math.sin(Math.atan2(site.spot.x - c.x, site.spot.z - c.z) - c.yaw)) < 0.2", 0.45),
+    "finale-cedar-cove-open": surprise("cedar-cove", "player.lap === 1 && u() > -58", "u() > -33"),
+    "finale-cedar-cove-leap": surprise("cedar-cove", "player.lap === 1 && u() > -34", "player.leap && u() > -6"),
+    "finale-cedar-cove-paid": surprise("cedar-cove", "player.lap === 1 && u() > -34", "player.bonus", 0.25),
+    "finale-sunny-side-up-before": surprise("sunny-side-up", "race.time > 2 && player.s > 330 && player.s < 400", "player.gap > -30 && player.gap < -14"),
+    "finale-sunny-side-up-open": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.gap > -30 && player.gap < -14"),
+    "finale-sunny-side-up-top": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.leap"),
+    "finale-sunny-side-up-paid": surprise("sunny-side-up", "player.lap === 1 && player.s > 330", "player.bonus", 0.25),
+    "finale-sandbox-shoals-before": surprise("sandbox-shoals", "race.time > 2 && player.s > 430", "player.s > 446"),
+    "finale-sandbox-shoals-open": surprise("sandbox-shoals", "player.lap === 1 && player.s > 432 && player.s < 600", "player.s > 446"),
+    "finale-sandbox-shoals-across": surprise("sandbox-shoals", "player.lap === 1 && player.s > 440", "player.cut && player.leap && player.s > 490"),
+    "finale-sandbox-shoals-paid": surprise("sandbox-shoals", "player.lap === 1 && player.s > 560", "player.bonus", 0.25),
+    "finale-sunset-zest-before": surprise("sunset-zest", "race.time > 2 && player.s > 520", "player.s > 540"),
+    "finale-sunset-zest-open": surprise("sunset-zest", "player.lap === 1 && player.s > 440 && player.s < 600", "u() > -26"),
+    "finale-sunset-zest-leap": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.leap && player.craft.air > 1.3"),
+    "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.bonus", 1.9),
+    // What is hidden far out to sea, from where he first gets the news.
+    ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["secret-" + id, { width: 1440, height: 810, app: true, setup: put("free", 0.1, "world => { document.body.classList.add('calm'); document.querySelector('.hud-big').replaceChildren(); const { x, z } = world.course.secret, { from = [-36, 14], up = 0 } = window.tweak; return { x: x + from[0], z: z + from[1], yaw: Math.atan2(-from[0], -from[1]) }; }", id) }])),
     settings: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("title"); game.app.go("settings"); for (let i = 0; i < 10; i++) game.update(1 / 60); } },
     wardrobe: { width: 1672, height: 941, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.go("wardrobe"); await game.dressUp({ ...game.outfit, face: "none", eyewear: "sunglasses", torso: "peel-jacket" }); for (let i = 0; i < 30; i++) game.update(1 / 60); } }
 };
 
 // The same screens on a phone, both ways up.
-for (const name of ["title", "courses", "hud", "hud-off", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe"]) {
+for (const name of ["title", "courses", "hud", "hud-off", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe", ...Object.keys(SHOTS).filter(name => name.startsWith("finale-"))]) {
     SHOTS[name + "-tall"] = { ...SHOTS[name], width: 390, height: 844, phone: true };
     SHOTS[name + "-wide"] = { ...SHOTS[name], width: 844, height: 390, phone: true };
 }

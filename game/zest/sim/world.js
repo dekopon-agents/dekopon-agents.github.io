@@ -1,3 +1,4 @@
+import { setPiece } from "./finale.js";
 import { Solids, garden } from "./garden.js";
 import { Route } from "./route.js";
 import { Terrain } from "./terrain.js";
@@ -11,13 +12,15 @@ export const RAMP = { long: 8, wide: 5, high: 1.9 };
 /** Red is passed on its right, yellow on its left. */
 export const SIDE = { red: 1, yellow: -1 };
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
 /** Everything on a course that the rules can touch, built from its JSON. */
 export class World {
     constructor(course) {
         this.course = course;
         this.route = new Route(course.route);
         this.terrain = new Terrain(course.land);
-        this.sea = new Sea(course.waves, (x, z) => this.terrain.depth(x, z));
+        this.sea = new Sea(course.waves, (x, z) => this.depth(x, z));
         const { route } = this;
         this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
             .sort((a, b) => a.s - b.s);
@@ -26,6 +29,8 @@ export class World {
             const at = route.at(s, offset);
             return { ...at, yaw: at.yaw + turn * Math.PI / 180, s, offset, ramp: true };
         });
+        this.finale = setPiece(this);
+        for (const ramp of this.ramps) for (const key in RAMP) ramp[key] ??= RAMP[key];
         // A pair of flags at each quarter of the lap, pulled in where the channel is narrow.
         this.adrift = (course.adrift ?? []).map(({ name, s, offset }) => ({ name, ...route.at(s, offset) }));
         for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
@@ -35,7 +40,8 @@ export class World {
         }
         this.rocks = (course.rocks ?? []).map(r => ({ r: 2, ...r }));
         this.arches = (course.arches ?? []).map(({ s, offset = 0 }) => ({ s, ...route.at(s, offset) }));
-        for (const arch of this.arches) for (const side of [-1, 1])
+        const standing = (course.props ?? []).filter(p => p.name === "cedar-arch").map(p => ({ ...p, yaw: (p.yaw ?? 0) * Math.PI / 180 }));
+        for (const arch of [...this.arches, ...standing]) for (const side of [-1, 1])
             this.rocks.push({ x: arch.x - Math.cos(arch.yaw) * side * ARCH.half, z: arch.z + Math.sin(arch.yaw) * side * ARCH.half, r: 0.9, post: true });
         for (const { x, z, r } of course.props ?? []) if (r) this.rocks.push({ x, z, r, post: true });
         this.zones = course.zones ?? [];
@@ -50,23 +56,29 @@ export class World {
         this.solids = new Solids(this);
     }
 
+    /** Water over the bed at the tide there is now. */
+    depth(x, z) { return this.sea.level - this.terrain.height(x, z); }
+
+    /** Sand the tide has just left is packed hard: 0 for sand that drags on a hull, 1 for sand that hardly does. */
+    packed(x, z) { return this.sea.level > -0.05 ? 0 : clamp(-this.sea.level * 2.5, 0, 1) * clamp((0.3 - this.terrain.height(x, z)) / 0.3, 0, 1); }
+
     /** Height of whatever a hull would sit on: water, wet sand or a ramp. */
     surface(x, z, t) {
         let h = Math.max(this.sea.height(x, z, t), this.terrain.height(x, z) + 0.04);
         for (const ramp of this.ramps) h = Math.max(h, this.onRamp(ramp, x, z, t));
-        return h;
+        return this.finale?.floor ? Math.max(h, this.finale.floor(x, z)) : h;
     }
 
     /** Ramps are heavy: they ride the swell under their middle and stay level. */
-    lift(ramp, t) { return this.sea.height(ramp.x, ramp.z, t); }
+    lift(ramp, t) { return this.sea.height(ramp.x, ramp.z, t) - (ramp.sunk ?? 0); }
 
     onRamp(ramp, x, z, t) {
         const dx = x - ramp.x, dz = z - ramp.z;
-        if (Math.abs(dx) > 9 || Math.abs(dz) > 9) return -Infinity;
+        if (Math.abs(dx) > ramp.long + 1 || Math.abs(dz) > ramp.long + 1) return -Infinity;
         const sin = Math.sin(ramp.yaw), cos = Math.cos(ramp.yaw);
         const along = dx * sin + dz * cos, across = -dx * cos + dz * sin;
-        if (Math.abs(across) > RAMP.wide / 2 || Math.abs(along) > RAMP.long / 2) return -Infinity;
-        return this.lift(ramp, t) + (along / RAMP.long + 0.5) * (RAMP.high + 0.25) - 0.25;
+        if (Math.abs(across) > ramp.wide / 2 || Math.abs(along) > ramp.long / 2) return -Infinity;
+        return this.lift(ramp, t) + (along / ramp.long + 0.5) * (ramp.high + 0.25) - 0.25;
     }
 
     /** A clear spot on the line to put someone back, a little before s. */

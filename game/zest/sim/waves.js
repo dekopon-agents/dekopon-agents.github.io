@@ -52,6 +52,8 @@ export class Sea {
     /** depthAt(x, z) is how much water stands over the bed; waves die in the shallows. */
     constructor(waves, depthAt = () => 30) {
         this.waves = pack(waves);
+        /** How far the tide has moved the whole sea, in metres. */
+        this.level = 0;
         this.depthAt = depthAt;
     }
 
@@ -82,7 +84,7 @@ export class Sea {
             const u = roller.gap / crest;
             h += height * roller.strength * (u < 0 ? Math.exp(-u * u * 0.22) : (1 + u * u * ROLLER_FACE) ** -1.3);
         }
-        return h * smooth(0.15, this.waves.shoal, this.depthAt(x, z));
+        return h * smooth(0.15, this.waves.shoal, this.depthAt(x, z)) + this.level;
     }
 
     /** Height, slope along x and z, and how fast the surface is rising. */

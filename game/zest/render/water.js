@@ -20,6 +20,7 @@ export class SeaNodes {
         // size: height, width, crest length, distance between crests. front and window describe the crest nearest the eye.
         this.roller = { place: uniform(new THREE.Vector4()), size: uniform(new THREE.Vector4(0, 60, 5, 182)), run: uniform(182), curl: uniform(1), front: uniform(0), window: uniform(0) };
         this.shoal = uniform(3.2);
+        this.level = uniform(0);
         this.bed = { map: null, box: uniform(new THREE.Vector4(0, 0, 1, 1)), range: uniform(new THREE.Vector2(-30, 0)), on: uniform(0) };
         this.surface = Fn(([p]) => {
             const t = this.time;
@@ -44,7 +45,7 @@ export class SeaNodes {
             const hump = u.lessThan(0).select(exp(u.mul(u).mul(-0.22)), pow(face, -1.3)).mul(strength);
             const lean = hump.mul(size.x).mul(u).mul(u.lessThan(0).select(-0.44, face.reciprocal().mul(-2.6 * ROLLER_FACE))).div(size.z);
             total.addAssign(vec3(hump.mul(size.x), lean.mul(place.z), lean.mul(place.w)));
-            return vec4(total.mul(smoothstep(0.15, this.shoal, this.depth(p))), hump);
+            return vec4(total.mul(smoothstep(0.15, this.shoal, this.depth(p))).add(vec3(this.level, 0, 0)), hump);
         });
     }
 
@@ -54,7 +55,7 @@ export class SeaNodes {
         const { box, range, map } = this.bed;
         const at = p.sub(box.xy).div(box.zw);
         const inside = at.x.greaterThan(0).and(at.x.lessThan(1)).and(at.y.greaterThan(0)).and(at.y.lessThan(1));
-        return inside.select(texture(map, at).level(0).r.mul(range.y.sub(range.x)).add(range.x).negate(), 30);
+        return inside.select(texture(map, at).level(0).r.mul(range.y.sub(range.x)).add(range.x).negate().add(this.level), 30);
     }
 
     load(waves) {
@@ -77,8 +78,11 @@ export class SeaNodes {
 
     update(sea, t, eye) {
         this.time.value = t;
+        this.level.value = sea.level;
         const r = this.waves;
         if (!r) return;
+        this.roller.size.value.x = r.height;
+        this.roller.size.value.z = r.crest;
         const along = (eye.x - r.x) * r.dx + (eye.z - r.z) * r.dz;
         const inside = Math.max(-r.run / 2 + 24, Math.min(r.run / 2 - 24, along));
         const at = sea.rollerAt(r.x + r.dx * inside, r.z + r.dz * inside, t);
@@ -176,7 +180,7 @@ export class Water {
 
             // Faces turned to the eye show deep water; faces turned away pick up light.
             const wall = sea.w.toVar();
-            const height = sea.x.sub(wall.mul(nodes.roller.size.x)).div(this.tall).toVar();
+            const height = sea.x.sub(nodes.level).sub(wall.mul(nodes.roller.size.x)).div(this.tall).toVar();
             const steepness = min(length(sea.yz), 1.2);
             const eye = normalize(view.xz);
             const turned = dot(slope, eye).negate();

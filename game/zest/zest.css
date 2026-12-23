@@ -147,6 +147,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-edge { stroke: rgb(12 78 92 / .9); stroke-width: 15; }
 .map-line { stroke: #fff3e0; stroke-width: 8; }
 .map-start { stroke: var(--coral); stroke-width: 6; }
+.map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes star { to { transform: scale(1.35); } }
 .hud-map circle, .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: 1.4rem; bottom: 1.1rem; width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
@@ -162,7 +164,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .pop.good b { color: #d9f58a; } .pop.trick b { color: #ffd76b; } .pop.bad b { color: #ffb3a2; } .pop.gold b { color: #ffd23f; }
 .hud-big { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-size: clamp(3.2rem, 15vmin, 9rem); line-height: 1; }
 .hud-big div { animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; }
-.hud-big .count { font-size: 1.5em; color: var(--gold); } .hud-big .go { color: #c8f06a; font-size: 1.4em; } .hud-big .splash { font-size: .66em; color: #ffe6b8; } .hud-big .finish { color: var(--gold); animation-duration: 2.4s; } .hud-big .lap { font-size: .7em; animation-duration: 1.3s; }
+.hud-big .count { font-size: 1.5em; color: var(--gold); } .hud-big .go { color: #c8f06a; font-size: 1.4em; } .hud-big .splash { font-size: .66em; color: #ffe6b8; } .hud-big .finish { color: var(--gold); animation-duration: 2.4s; } .hud-big .lap { font-size: .7em; animation-duration: 1.3s; } .hud-big .paid { font-size: .62em; color: var(--gold); animation-duration: 2.2s; } .hud-big small { display: block; margin-top: .15em; font-size: .62em; color: #fffaf1; }
 .hud-tip { position: absolute; left: 50%; bottom: 17%; translate: -50%; width: max-content; max-width: 80vw; }
 .hud-tip > div { padding: .5rem 1.4rem; font: 600 1.15em "Zest", system-ui, sans-serif; color: var(--ink); background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; text-align: center; }
 .hud-tip .red { color: #cf2f1d; } .hud-tip .yellow { color: #9a6a00; }
@@ -257,7 +259,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @keyframes slam { 0% { transform: scale(2.2); opacity: 0; } 25%, 78% { transform: none; opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }
 .calm *, .calm *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 .calm .bubble { animation-delay: 0s; }
-.calm .pop, .calm .hud-big div { animation: none !important; }
+.calm .pop, .calm .hud-big div, .calm .map-star { animation: none !important; }
 
 @media (max-width: 760px), (max-height: 520px) {
   .title { left: 50%; translate: -50%; justify-content: end; padding-bottom: 1.2rem; }
