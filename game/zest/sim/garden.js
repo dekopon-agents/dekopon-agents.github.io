@@ -83,7 +83,7 @@ export const lumps = ({ name, x, y, z, turn, size: [w, h] }) => LUMPS[name].map(
 function open(world) {
     const { route, course, ramps, buoys, floats, pickups, arches } = world, spots = [];
     for (let s = 0; s < route.length; s += 2) spots.push({ ...route.at(s), r: 6.5 });
-    for (const ramp of ramps) for (let d = -16; d <= 32; d += 4) spots.push({ x: ramp.x + Math.sin(ramp.yaw) * d, z: ramp.z + Math.cos(ramp.yaw) * d, r: 4 });
+    for (const ramp of ramps) for (let d = -16; d <= (ramp.finale ? 60 : 32); d += 4) spots.push({ x: ramp.x + Math.sin(ramp.yaw) * d, z: ramp.z + Math.cos(ramp.yaw) * d, r: 4 });
     for (const p of [...buoys, ...arches]) spots.push({ x: p.x, z: p.z, r: 5.5 });
     for (const p of pickups) if (!p.lift) spots.push({ x: p.x, z: p.z, r: 4 });
     for (const p of floats) spots.push({ x: p.x, z: p.z, r: 3 });

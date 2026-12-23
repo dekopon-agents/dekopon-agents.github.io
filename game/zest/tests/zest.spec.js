@@ -142,6 +142,9 @@ test("the sea the craft rides is the sea on screen", async ({ page }) => {
                     };
                     const sea = new Sea(waves), nodes = new SeaNodes();
                     nodes.load(sea.waves);
+                    // The last lap moves both while the race is on.
+                    sea.level = -0.5;
+                    Object.assign(sea.waves.roller, { height: 4, crest: 6 });
                     const t = 9.3, span = 60, size = 24;
                     nodes.update(sea, t, { x: 0, z: 0 });
                     const material = new THREE.MeshBasicNodeMaterial();

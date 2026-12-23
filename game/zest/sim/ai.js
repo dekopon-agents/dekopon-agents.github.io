@@ -23,7 +23,7 @@ export class Driver {
     }
 
     /** Next input for this racer. */
-    steer(racer, world, t) {
+    steer(racer, world, t, finale = null) {
         const { taste } = this, { craft: c } = racer, { route } = world;
         const input = this.input ??= {};
         const speed = speedOf(c);
@@ -38,10 +38,11 @@ export class Driver {
             if (until > -2 && until < ahead) reach = Math.max(6.5, until + 1.5);
         }
         for (const arch of world.arches) if (route.ahead(racer.s, arch.s) > -2 && route.ahead(racer.s, arch.s) < ahead + 8) offset = Math.max(-1.2, Math.min(1.2, offset));
-        const aim = racer.duck ?? route.at(racer.s + reach, offset, this.at ??= {});
+        const dare = taste.dare && !racer.duck ? finale?.line(racer, reach) : null;
+        const aim = racer.duck ?? dare ?? route.at(racer.s + reach, offset, this.at ??= {});
         let want = wrap(Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw);
         // Shy away from rocks and other hulls in the way.
-        for (const list of [world.rocks, racer.near ?? []]) for (const o of list) {
+        for (const list of [world.rocks, racer.near ?? [], dare ? [] : world.finale?.shun ?? []]) for (const o of list) {
             const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
             const room = (o.r ?? 1.2) + 2.4;
             if (d > 16 || d < 0.1) continue;
@@ -55,7 +56,7 @@ export class Driver {
         // Ease off when the bend ahead is tighter than the hull turns at this pace.
         const near = route.at(racer.s + 5, 0, this.bend ??= {}).yaw, far = route.at(racer.s + 5 + speed * 0.7, 0, this.bend).yaw;
         const bend = Math.abs(wrap(far - near)) / 0.7;
-        if (bend > 1.3 && speed > 13) { input.throttle = 0.25; input.brake = Math.max(input.brake, Math.min(0.6, bend - 1.3)); }
+        if (bend > 1.3 && speed > 13 && !dare) { input.throttle = 0.25; input.brake = Math.max(input.brake, Math.min(0.6, bend - 1.3)); }
         input.hop = false;
         if (c.meter > taste.boost && Math.abs(want) < 0.22 && bend < 0.7 && !c.flying) this.boosting = true;
         if (c.meter < 0.06 || Math.abs(want) > 0.5 || bend > 1.1) this.boosting = false;
@@ -63,7 +64,7 @@ export class Driver {
         if (c.flying) {
             if (c.air < STEPS_IN && this.wants === undefined) {
                 const able = taste.tricks.filter(name => TRICKS[name].length + 0.42 < 2 * c.vy / HANDLING.gravity);
-                this.wants = able.length && this.random() < 0.8 ? able[Math.floor(this.random() * able.length)] : null;
+                this.wants = able.length && !dare && this.random() < 0.8 ? able[Math.floor(this.random() * able.length)] : null;
             }
             if (this.wants && c.air > 0.12 && !c.trick) {
                 if (this.wants === "leaf-spin") { input.steer = 1; input.hop = true; }
@@ -73,7 +74,7 @@ export class Driver {
             }
         } else {
             this.wants = undefined;
-            if (taste.hops && speed > 12 && !c.hopRest) {
+            if (taste.hops && !dare && speed > 12 && !c.hopRest) {
                 // Hop just before the top of a crest, where it pays most.
                 const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
                 const here = world.surface(c.x, c.z, t), next = world.surface(c.x + sin * 2.4, c.z + cos * 2.4, t), later = world.surface(c.x + sin * 5, c.z + cos * 5, t);

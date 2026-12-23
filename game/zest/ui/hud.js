@@ -14,6 +14,13 @@ function gauge() {
     return svg('<svg viewBox="0 0 200 116" aria-hidden="true"><path class="rind" d="M6 100 A94 94 0 0 1 194 100 Q194 110 184 110 L16 110 Q6 110 6 100Z"/><path class="track" d="M17 100 A83 83 0 0 1 183 100"/><path class="meter" pathLength="100" d="M17 100 A83 83 0 0 1 183 100"/><path class="flesh" d="M28 100 A72 72 0 0 1 172 100 Z"/>' + [0, 1, 2, 3, 4].map(wedge).join("") + "</svg>");
 }
 
+/** Where the last lap's surprise is on the map: hollow until it opens. */
+function star(finale) {
+    if (!finale) return "";
+    const { x, z } = finale.site.spot, points = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, r = i % 2 ? 6 : 14; return (x + Math.sin(a) * r).toFixed(1) + " " + (z - Math.cos(a) * r).toFixed(1); });
+    return '<path class="map-star' + (finale.open ? " on" : "") + '" d="M' + points.join("L") + 'Z"/>';
+}
+
 export class Hud {
     constructor(app) {
         this.app = app;
@@ -99,8 +106,9 @@ export class Hud {
         }
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.racers.map(r => '<circle r="' + (r.who === "deke" ? 9 : 7) + '" fill="' + COLORS[r.who] + '"/>').reverse().join("") + '<path class="map-away" fill="' + COLORS.deke + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + star(race.finale) + race.racers.map(r => '<circle r="' + (r.who === "deke" ? 9 : 7) + '" fill="' + COLORS[r.who] + '"/>').reverse().join("") + '<path class="map-away" fill="' + COLORS.deke + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
+        this.mark = this.map.querySelector(".map-star");
         this.dots = [...this.map.querySelectorAll("circle")].reverse();
         this.drawn = this.dots.map(() => ({}));
     }
@@ -164,7 +172,7 @@ export class Hud {
     /** The way back to the course, and what the sand is about to do. */
     guide(race, p, c, heading) {
         const playing = !race.done && p.finish === null;
-        const back = playing ? wayBack(race.world.route, c.x, c.z, p.s) : null;
+        const back = playing && !p.cut ? wayBack(race.world.route, c.x, c.z, p.s) : null;
         if (this.last.lost !== Boolean(back)) { this.last.lost = Boolean(back); this.lost.classList.toggle("on", Boolean(back)); }
         if (back) {
             this.text("way", this.way, "Course " + Math.round(back.distance / 10) * 10 + " m " + back.point);
@@ -220,6 +228,22 @@ export class Hud {
         this.tipTimer = setTimeout(() => tip.remove(), 4200);
     }
 
+    /** The last lap's surprise: told a lap ahead, as it opens, on the way in, and when it pays. */
+    finale({ stage, name, paid, ...say }, race) {
+        if (stage === "soon" || stage === "near") { this.hint(say[stage]); this.say.textContent = say[stage]; }
+        if (stage === "open") {
+            this.pop(...say.open, "gold");
+            this.say.textContent = say.open.join(". ");
+            this.mark.classList.add("on");
+        }
+        if (stage === "paid") {
+            this.pops.replaceChildren();
+            this.shout([name + "!", h("small", paid ? "+" + points(paid) : "Pays in a race")], "paid", 2200);
+            this.say.textContent = name + "! " + (paid ? points(paid) + " points" : "");
+            if (race.mode !== "free") this.mark.classList.remove("on");
+        }
+    }
+
     event(e, race) {
         const mine = e.racer === race.player;
         if (e.type === "count") this.shout(e.left, "count");
@@ -236,6 +260,8 @@ export class Hud {
         if (e.type === "extend") this.pop("+" + e.bonus + " seconds", null, "good");
         if (e.type === "gate" && race.mode === "attack" && !e.clean) this.pop("No bonus", "Missed a buoy", "bad");
         if (e.type === "wipeout") this.shout(e.sandy ? "Fresh sandbox" : "Splash!", "splash", 1200);
+        if (e.type === "finale") this.finale(e, race);
+        if (e.type === "secret") { this.pop(e.name, e.say, "gold"); this.say.textContent = e.name + ". " + e.say; }
         if (e.type === "finish") this.shout(race.mode === "tour" ? PLACE_WORD[e.place] + "!" : "Finished!", "finish", 2400);
         if (e.type === "zone") this.hint("No-wake zone. Policy is policy.");
         if (e.type === "duck") this.pop("Quack!", e.rival[0].toUpperCase() + e.rival.slice(1) + " looked", "good");

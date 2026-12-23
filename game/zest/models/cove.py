@@ -121,25 +121,44 @@ def buoy_cedar(atlas):
 
 
 def vault(atlas):
-    """The broker's vault, sprouting. The door faces -y."""
+    """The broker's vault, sprouting: a tunnel with the door on its own hinge. The way in faces -y.
+
+    vault-door has its origin on the hinge, at x -1.50 y -1.62 of the vault. The opening is an arch 2.6 wide from a sill at 0.45 to 3.35."""
     steel = paint("metal:vault", "#8f959c", over(cloud(1.6, 0.42, 0.66, amount=0.5), "#a9afb4"), over(cloud(5, 0.54, 0.70, (1, 1, 0.4), amount=0.35), "#6f757e"), over(edge(0.515, 0.57, 0.7), "#d3d8da"), over(edge(0.488, 0.44, 0.9), "#3f444c"), over(rising(0.6, 0.0, amount=0.4), "#5f646c"), rough=0.42, metal=0.25)
-    arch_of = lambda grow: (lambda q: np.where(q[..., 1] > 2.05, np.hypot(q[..., 0], q[..., 1] - 2.05) - 1.75 - grow, np.maximum(np.abs(q[..., 0]) - 1.75, -q[..., 1]) - grow))
-    shell_of = plate(arch_of(0.0), 1.45, 0.10)
-    lip = both(plate(arch_of(0.10), 0.16, 0.05, middle=-1.42), lambda p: -arch_of(-0.22)(np.stack([p[..., 0], p[..., 2]], -1)), k=0.04)
-    door = plate(arch_of(-0.30), 0.10, 0.05, middle=-1.48)
-    ring = union(torus((0, -1.60, 1.95), 0.80, 0.085, rot=(90, 0, 0)), cylinder((0, -1.55, 1.95), 0.80, 0.05, 0.03, rot=(90, 0, 0)))
-    bolts = [sphere((math.cos(a) * 1.32, -1.60, 2.02 + math.sin(a) * 1.32), 0.075) for a in np.radians((20, 60, 120, 160))] + [sphere((x, -1.60, 0.55), 0.075) for x in (-1.32, 1.32)]
-    hinges = [cylinder((1.52, -1.66, z), 0.10, 0.26, 0.03) for z in (0.95, 2.35)]
-    solid(atlas, "vault", union(shell_of, lip, door, *bolts, *hinges, k=0.02), ((-1.95, -1.80, -0.05), (1.95, 1.55, 4.0)), 0.028, steel, 1100, weight=0.6)
-    solid(atlas, "vault", ring, ((-0.95, -1.72, 1.0), (0.95, -1.45, 2.9)), 0.018, steel, 300, weight=0.8)
     bright = paint("metal:wheel", "#d5dade", over(edge(0.515, 0.57, 0.5), "#ffffff"), over(edge(0.488, 0.44, 0.8), "#6b7078"), rough=0.25, metal=0.25)
-    spokes = [cone((0, -1.80, 1.95), (math.cos(a) * 0.50, -1.80, 1.95 + math.sin(a) * 0.50), 0.055, 0.050) for a in np.arange(5) * 2 * math.pi / 5 + math.pi / 2]
-    knobs = [sphere((math.cos(a) * 0.52, -1.80, 1.95 + math.sin(a) * 0.52), 0.095) for a in np.arange(5) * 2 * math.pi / 5 + math.pi / 2]
-    wheel = union(cylinder((0, -1.78, 1.95), 0.17, 0.12, 0.04, rot=(90, 0, 0)), *spokes, *knobs, k=0.05)
-    solid(atlas, "vault", wheel, ((-0.70, -1.95, 1.2), (0.70, -1.60, 2.65)), 0.014, bright, 420, weight=0.9)
+    gold = paint("metal:hoard", "#ffbe2e", over(cloud(3, 0.42, 0.68, amount=0.5), "#ffd866"), over(edge(0.515, 0.57, 0.7), "#fff0a8"), over(edge(0.488, 0.44, 0.95), "#a4600a"), rough=0.28, metal=0.2)
+    arch_of = lambda grow: (lambda q: np.where(q[..., 1] > 2.05, np.hypot(q[..., 0], q[..., 1] - 2.05) - 1.75 - grow, np.maximum(np.abs(q[..., 0]) - 1.75, -q[..., 1]) - grow))
+    through = plate(arch_of(-0.33), 3.0, 0.0)
+    lips = [both(plate(arch_of(0.10), 0.16, 0.05, middle=side * 1.42), lambda p: -arch_of(-0.22)(np.stack([p[..., 0], p[..., 2]], -1)), k=0.04) for side in (-1, 1)]
+    bolts = [sphere((math.cos(a) * 1.69, side * 1.60, 2.05 + math.sin(a) * 1.69), 0.075) for side in (-1, 1) for a in np.radians((15, 50, 90, 130, 165))] + [sphere((x, side * 1.60, z), 0.075) for side in (-1, 1) for x in (-1.69, 1.69) for z in (0.55, 1.4)]
+    solid(atlas, "vault", cut(union(plate(arch_of(0.0), 1.45, 0.10), *lips, *bolts, k=0.02), through, k=0.02), ((-1.95, -1.80, -0.05), (1.95, 1.80, 4.0)), 0.028, steel, 1500, weight=0.6)
+    # Deposit boxes all the way through, so what shines when the door opens is worth having.
+    lining = cut(plate(arch_of(-0.25), 1.36, 0.02), plate(arch_of(-0.47), 3.0, 0.0), k=0.01)
+
+    def boxes(p):
+        round_ = np.where(p[..., 2] > 2.05, np.arctan2(p[..., 2] - 2.05, np.abs(p[..., 0])) * 1.27 + 2.05, p[..., 2])
+        lines = [np.exp(-(((v / pitch) % 1.0 - 0.5) * pitch / 0.016) ** 2) for v, pitch in ((round_, 0.30), (p[..., 1] + 0.17, 0.34))]
+        return lining(p) + 0.03 * np.maximum(*lines)
+    solid(atlas, "vault", boxes, ((-1.60, -1.44, 0.20), (1.60, 1.44, 3.65)), 0.022, gold, 900, weight=0.7)
+    block = rough_stone(box((0, 0, -0.62), (2.30, 1.98, 0.62), 0.16), 31, 0.06, 0.055, 4, 0.8)
+    solid(atlas, "vault", block, ((-2.5, -2.2, -1.35), (2.5, 2.2, 0.1)), 0.036, granite(), 460, weight=0.35)
     sprout = tube([(0, 0, 3.70), (0.02, 0, 4.05), (0, 0, 4.28)], [0.10, 0.075, 0.07], k=0.03)
     solid(atlas, "vault", sprout, ((-0.2, -0.2, 3.6), (0.2, 0.2, 4.4)), 0.015, paint("leaf:sprout", "#74ad24", rough=0.5), 60, weight=0.6)
+    door = plate(arch_of(-0.33), 0.12, 0.05, middle=-1.60)
+    ring = union(torus((0, -1.74, 1.95), 0.80, 0.085, rot=(90, 0, 0)), cylinder((0, -1.69, 1.95), 0.80, 0.05, 0.03, rot=(90, 0, 0)))
+    hinges = [cylinder((-1.50, -1.62, z), 0.12, 0.28, 0.03) for z in (0.95, 2.35)]
+    studs = [sphere((math.cos(a) * 1.18, -1.73, 2.02 + math.sin(a) * 1.18), 0.07) for a in np.radians((20, 60, 120, 160))] + [sphere((x, -1.73, 0.62), 0.07) for x in (-1.18, 1.18)]
+    solid(atlas, "vault-door", union(door, *hinges, *studs, k=0.02), ((-1.68, -1.86, 0.25), (1.50, -1.42, 3.55)), 0.022, steel, 420, weight=0.8)
+    solid(atlas, "vault-door", ring, ((-0.95, -1.86, 1.0), (0.95, -1.58, 2.9)), 0.018, steel, 300, weight=0.8)
+    spokes = [cone((0, -1.94, 1.95), (math.cos(a) * 0.50, -1.94, 1.95 + math.sin(a) * 0.50), 0.055, 0.050) for a in np.arange(5) * 2 * math.pi / 5 + math.pi / 2]
+    knobs = [sphere((math.cos(a) * 0.52, -1.94, 1.95 + math.sin(a) * 0.52), 0.095) for a in np.arange(5) * 2 * math.pi / 5 + math.pi / 2]
+    wheel = union(cylinder((0, -1.90, 1.95), 0.17, 0.14, 0.04, rot=(90, 0, 0)), *spokes, *knobs, k=0.05)
+    solid(atlas, "vault-door", wheel, ((-0.70, -2.09, 1.2), (0.70, -1.70, 2.65)), 0.014, bright, 420, weight=0.9)
+    # Locking bars on the inside.
+    bars = [cone((0, -1.42, 1.95), (math.cos(a) * 1.15, -1.42, 1.95 + math.sin(a) * 1.15), 0.07, 0.07) for a in np.radians((0, 60, 120, 180, 240, 300))]
+    solid(atlas, "vault-door", union(cylinder((0, -1.46, 1.95), 0.34, 0.09, 0.03, rot=(90, 0, 0)), *bars, k=0.03), ((-1.3, -1.60, 0.7), (1.3, -1.28, 3.2)), 0.018, bright, 260, weight=0.6)
     atlas.after("vault", lambda: atlas.prop("vault", "vault", *[("cove-leaf", arch(1.0, a, 42, 4, 1.55, 0, 0, (0, 0, 4.22))) for a in (4, 176)]))
+    atlas.after("vault-door", lambda: atlas.prop("vault-door", ("vault-door", at(x=1.50, y=1.62))))
 
 
 def coral(atlas):
