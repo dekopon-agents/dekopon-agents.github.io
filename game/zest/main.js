@@ -59,6 +59,7 @@ export class Game {
         // The party afterwards is at sunset.
         void view.painted("dusk").catch(() => {});
         view.party = false;
+        view.finale?.clear?.();
         view.chase.reset(this.race.player.craft);
         view.place3d(this.race.player.craft);
         this.state = "race";
@@ -78,6 +79,7 @@ export class Game {
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
         view.racers[0].jump(c);
         view.party = false;
+        view.finale?.clear?.();
         view.place3d(c);
         this.home = { x: spot.x, z: spot.z, yaw: c.yaw };
         this.state = "title";

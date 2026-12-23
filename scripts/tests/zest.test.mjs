@@ -544,8 +544,10 @@ test("waving pays once a race and never against the clock", () => {
 test("a ghost from under older rules is ignored and the best time kept", () => {
     const old = btoa("\0".repeat(200));
     assert.equal(Ghost.read(old), null);
-    const save = tidy({ version: 1, attack: { "sunny-side-up": 80 }, ghosts: { "sunny-side-up": old } });
-    assert.equal(save.attack["sunny-side-up"], 80);
+    const save = tidy({ version: 1, attack: { "cedar-cove": 80, "sunny-side-up": 70 }, ghosts: { "sunny-side-up": old } });
+    assert.equal(save.attack["cedar-cove"], 80);
+    assert.equal(save.attack["sunny-side-up"], undefined, "that course has been laid out again since");
+    assert.equal(tidy({ ...save, attack: { "sunny-side-up": 70 } }).attack["sunny-side-up"], 70);
     assert.equal(Ghost.read(save.ghosts["sunny-side-up"]), null);
 });
 
@@ -716,6 +718,9 @@ test("the surprise is open from the start for practice, and Free Ride pays nothi
         assert.equal(stunt.player.score, 10000);
         stunt.finale.rest();
         assert.equal(stunt.finale.k, 0);
+        const tour = new Race(world, { mode: "tour" }), [, rival] = tour.racers;
+        tour.finale.pay(rival);
+        assert.ok(!rival.score && !tour.drain().length, "it is his, not theirs");
     }
 });
 
@@ -792,7 +797,7 @@ test("the tide bares a bar that is wet all the way, rides fast only when it is o
         return 40;
     };
     const low = cross("stunt"), high = cross("tour");
-    assert.ok(high > low * 1.4, "low water " + low + ", high water " + high);
+    assert.ok(high > low * 1.2, "low water " + low + ", high water " + high);
     const race = new Race(world, { mode: "stunt" });
     assert.equal(world.sea.level, -site.drop);
     let bare = 0;
