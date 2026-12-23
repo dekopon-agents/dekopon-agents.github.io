@@ -6,6 +6,7 @@ import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
 import { ACTIONS, Input } from "../input.js";
 import { COURSES } from "../courses/index.js";
+import { KEY } from "../save.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
 
@@ -38,6 +39,8 @@ export class App {
             if (document.hidden && this.screen === "race") this.pause();
         });
         still.addEventListener("change", () => this.applySettings());
+        // Another tab saved: take its medals before writing anything, or they are lost.
+        addEventListener("storage", e => { if (e.key === KEY) this.reload(); });
         addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
         this.applySettings();
     }
@@ -60,6 +63,13 @@ export class App {
         this.view.calm = calm;
         this.view.chase.steady = calm;
         document.body.classList.toggle("calm", calm);
+    }
+
+    reload() {
+        this.save.read();
+        this.applySettings();
+        this.input.remap(this.save.data.settings.keys);
+        if (this.screen === "settings") this.go("settings", { from: this.from });
     }
 
     escape(e) {
@@ -106,6 +116,7 @@ export class App {
     async open() {
         const { data } = this.save;
         await this.game.beach();
+        if (this.save.newer) this.toast(menus.unsaved(this.save));
         if (data.seen.opening) return this.go("title");
         data.seen.opening = true;
         this.save.commit();
@@ -235,7 +246,7 @@ export class App {
         const news = settle(data, results, [...this.feats]);
         // Ghosts from older rules are gone, so any finish replaces a missing one.
         if (results.mode === "attack" && results.time && !(Ghost.read(data.ghosts[results.course])?.length < results.time)) data.ghosts[results.course] = this.recorder.write();
-        this.save.commit();
+        if (!this.save.commit()) this.toast(menus.unsaved(this.save));
         this.hud.end();
         this.audio.play("party");
         this.audio.cue("cheer");

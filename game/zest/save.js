@@ -51,12 +51,19 @@ export class Save {
     constructor(storage = safely(() => window.localStorage)) {
         this.storage = storage;
         this.kept = true;
+        this.read();
+    }
+
+    /** Take up what is stored: at the start, and when another tab has written. A newer game's save is never written over. */
+    read() {
         let raw = null;
-        try { raw = JSON.parse(storage.getItem(KEY)); } catch { /* unreadable: start fresh */ }
-        this.data = tidy(raw);
+        try { raw = JSON.parse(this.storage.getItem(KEY)); } catch { /* unreadable: start fresh */ }
+        this.newer = raw?.version > VERSION;
+        if (!this.newer || !this.data) this.data = tidy(raw);
     }
 
     commit() {
+        if (this.newer) return this.kept = false;
         try {
             this.storage.setItem(KEY, JSON.stringify(this.data));
             this.kept = true;
@@ -72,7 +79,7 @@ export class Save {
     import(text) {
         let raw;
         try { raw = JSON.parse(text); } catch { return false; }
-        if (!raw || raw.version === undefined) return false;
+        if (!(raw?.version >= 1 && raw.version <= VERSION)) return false;
         this.data = tidy(raw);
         this.commit();
         return true;
@@ -80,6 +87,7 @@ export class Save {
 
     erase() {
         this.data = fresh();
+        this.newer = false;
         this.commit();
     }
 }

@@ -17,6 +17,8 @@ export const MODES = {
 const url = name => "/assets/zest/art/" + name + ".webp";
 const back = (app, to, label = "Back") => h("button.back", { type: "button", onclick: () => { app.audio.cue("back"); to(); } }, label);
 
+export const unsaved = save => save.newer ? "Your save is from a newer game. Reload: nothing is saved here." : "This browser isn’t letting the game save. Progress lasts until you close the tab.";
+
 export function title(app) {
     const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
     return h("section.title", { "aria-label": "Title" },
@@ -85,13 +87,15 @@ export function results(app, { results: r, news }) {
             h("button.wide", { type: "button", onclick: () => { app.audio.cue("back"); app.go("title"); } }, "Beach")));
 }
 
-export function settings(app, { from }) {
+export function settings(app, { from, said }) {
     const { save } = app, s = save.data.settings;
+    // Every control here is bound to the save it was drawn from, so a new save means drawing them again.
+    const redraw = said => app.go("settings", { from, said });
     const change = (key, value) => { s[key] = value; save.commit(); app.applySettings(); };
     const slider = (label, key) => h("label.row", h("span", label), h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(s[key]), oninput: e => change(key, Number(e.target.value)), onchange: () => app.audio.cue("buoy", { streak: 1 }) }));
     const choice = (label, key, options, after) => h("label.row", h("span", label), h("select", { onchange: e => { change(key, JSON.parse(e.target.value)); after?.(); } }, options.map(([value, text]) => h("option", { value: JSON.stringify(value), selected: s[key] === value }, text))));
     const mute = h("input", { type: "checkbox", checked: save.muted, onchange: e => { save.muted = e.target.checked; app.applySettings(); } });
-    const note = h("p.note", { role: "status" }, save.kept ? "" : "This browser isn’t letting the game save. Progress lasts until you close the tab.");
+    const note = h("p.note", { role: "status" }, said ?? (save.kept && !save.newer ? "" : unsaved(save)));
     const keyRow = action => {
         const button = h("button.key", { type: "button" }, app.key(action));
         button.onclick = () => {
@@ -121,9 +125,10 @@ export function settings(app, { from }) {
     const file = h("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: async e => {
         const [picked] = e.target.files;
         if (!picked) return;
-        note.textContent = save.import(await picked.text()) ? "Save loaded." : "That file isn’t a Zest Coast save.";
+        const loaded = save.import(await picked.text());
         app.applySettings();
         app.input.remap(save.data.settings.keys);
+        redraw(!loaded ? "That file isn’t a Zest Coast save." : save.kept ? "Save loaded." : "Save loaded. " + unsaved(save));
         await app.redress();
     } });
     let sure = false;
@@ -132,7 +137,7 @@ export function settings(app, { from }) {
         choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; delete s.slow; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
         choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),
         h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
-        h("details", h("summary", "Your save"),
+        h("details", { open: Boolean(said) }, h("summary", "Your save"),
             h("div.pair", h("button", { type: "button", onclick: () => {
                 const link = h("a", { href: URL.createObjectURL(new Blob([save.export()], { type: "application/json" })), download: "zest-coast-save.json" });
                 link.click();
@@ -142,10 +147,9 @@ export function settings(app, { from }) {
                 if (!sure) { sure = true; e.target.textContent = "Really erase?"; return; }
                 save.erase();
                 app.applySettings();
+                app.input.remap({});
+                redraw(save.kept ? "Fresh sandbox." : "Fresh sandbox. " + unsaved(save));
                 await app.redress();
-                note.textContent = "Fresh sandbox.";
-                e.target.textContent = "Erase";
-                sure = false;
             } }, "Erase"))),
         from === "title" && h("button.quiet", { type: "button", onclick: () => { app.audio.cue("press"); app.go("opening"); } }, "Watch the story again"),
         note);
