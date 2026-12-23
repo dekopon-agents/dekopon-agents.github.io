@@ -5,7 +5,8 @@ has one atlas and one material per kind. A node called <name>-far is the same pr
 the distance. Metres; fronts face -y here, +z in glTF.
 
 file      nodes                                              origin
-course    buoy-red, buoy-yellow, buoy-nowake                 waterline
+course    buoy-red, buoy-yellow, buoy-nowake, edge-pin,
+          turn-left, turn-right, turn-back                   waterline
           start-banner, checkpoint-left, checkpoint-right    waterline, middle of the gate or float
 beach     palm-1, palm-2, umbrella-coral, umbrella-teal      ground
           rope-fence, rope-fence-end                         ground at the first post; next post at x = 2
@@ -104,7 +105,8 @@ def preview(what, group, only, layout, camera, **settings):
     PREVIEWS[what] = alone
 
 
-preview("buoys", "course", ["buoys"], [("buoy-red", -0.8, 0, 0, 0, 1), ("buoy-yellow", 0.8, 0, 0, 0, 1)], [dict(target=(0, 0, 0.55), distance=9, height=0.8, lens=100)])
+preview("buoys", "course", ["buoys", "banner", "signs"], [("buoy-red", -4.6, 0, 0, 0, 1), ("buoy-yellow", -2.9, 0, 0, 0, 1), ("edge-pin", -1.6, 0, 0, 0, 1), ("turn-left", 1.0, 0, 0, 0, 1), ("turn-back", 4.2, 0, 0, 0, 1), ("turn-right", 1.0, 5, 0, 0, 1)],
+        [dict(target=(0, 0, 2.0), distance=15, height=1.0, lens=45), dict(target=(-3.4, 0, 2.0), distance=9, height=0.8, lens=60), dict(target=(1.0, 0, 2.0), distance=14, height=1.0, yaw=165, lens=50)])
 preview("palm", "beach", ["palm"], [("palm-1", -2.4, 0, 0, 0, 1), ("palm-2", 2.6, 0, 0, 0, 1)], [dict(target=(0, 0, 3.0), distance=13, height=-1.2, lens=50), dict(target=(-0.6, 0, 4.2), distance=7, height=-1.2, lens=50)])
 preview("umbrella", "beach", ["umbrella"], [("umbrella-coral", -1.5, 0, 0, 0, 1), ("umbrella-teal", 1.5, 0, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=9, height=0.2, lens=60)])
 preview("fence", "beach", ["fence", "bunting"], [*[("rope-fence", -4 + 2 * i, -1.0, 0, 0, 1) for i in range(4)], ("rope-fence-end", 4, -1.0, 0, 0, 1), ("bunting-pole", -2.5, 1, 0, 0, 1), ("bunting-pole", 2.5, 1, 0, 0, 1), ("bunting", -2.5, 1, 3.0, 0, 1)],
