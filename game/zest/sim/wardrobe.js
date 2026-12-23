@@ -22,6 +22,22 @@ export function lock(option, save) {
     return save.bought.includes(option.slot + ":" + option.id) ? null : { kind, price: Number(value) };
 }
 
+/** Something he has on to see and has not paid for: one at a time, with colours of its own. Never part of a save. */
+export const tryOn = (item, outfit) => ({ slot: item.slot, id: item.id, tints: { ...outfit.tints[item.slot] } });
+/** How he looks: what he wears, and whatever he is only trying. */
+export const shown = (outfit, trial) => trial ? { ...outfit, [trial.slot]: trial.id, tints: { ...outfit.tints, [trial.slot]: trial.tints } } : outfit;
+
+/** The one way points leave the jar. Returns what he wears now, or null if he can't pay. */
+export function buy(trial, outfit, save) {
+    const shut = lock(option(trial.slot, trial.id), save);
+    if (shut) {
+        if (shut.kind !== "points" || save.points < shut.price) return null;
+        save.points -= shut.price;
+        save.bought.push(trial.slot + ":" + trial.id);
+    }
+    return cleanOutfit(shown(outfit, trial), save);
+}
+
 const allowed = (option, outfit) => !option.requiresAny || option.requiresAny.some(need => {
     const [slot, id] = need.split(":");
     return outfit[slot] === id;

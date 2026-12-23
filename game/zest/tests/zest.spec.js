@@ -120,6 +120,111 @@ test("the wardrobe dresses him and remembers, with storage blocked too", async (
     expect(await page.evaluate(() => [window.game.app.save.data.outfit.eyewear, window.game.outfit.eyewear])).toEqual(["sunglasses", "sunglasses"]);
 });
 
+test("nothing is bought until the button that names the price", async ({ page }) => {
+    // A gamepad the test works by hand, counting how often the menus have looked at it.
+    await open(page, {
+        before: () => {
+            window.pad = { connected: true, axes: [0, 0], down: -1, looks: 0 };
+            navigator.getGamepads = () => { window.pad.looks++; return [{ ...window.pad, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.pad.down })) }]; };
+        }
+    });
+    await page.click("#start");
+    await ready(page);
+    const enter = () => page.evaluate(async () => {
+        const { app } = window.game;
+        app.save.data.points = 420;
+        app.save.data.seen.opening = true;
+        app.save.commit();
+        await app.go("wardrobe");
+    });
+    const stored = () => page.evaluate(() => { const { points, bought, outfit } = window.game.app.save.data; return [points, bought, outfit.head, outfit.feet]; });
+    const untouched = [420, [], "none", "water-shoes"];
+    const hat = page.getByRole("button", { name: /Cowboy Hat/ });
+    const buy = page.getByRole("button", { name: "Buy for 250" });
+    const card = page.locator(".tryon");
+    const onHim = () => page.evaluate(() => window.game.model.deke.worn.has("head"));
+
+    await enter();
+    await hat.click();
+    await expect(card).toContainText("Just trying it on");
+    await expect(card).toContainText("Cowboy Hat costs 250. You have 420.");
+    await expect(buy).toBeVisible();
+    await expect.poll(onHim).toBe(true);
+    expect(await stored()).toEqual(untouched);
+    // A second tap, or the button for it, takes it off again.
+    await hat.click();
+    await expect(card).toBeEmpty();
+    await expect.poll(onHim).toBe(false);
+    await hat.click();
+    await page.getByRole("button", { name: "Put it back" }).click();
+    await expect(card).toBeEmpty();
+    // A colour picked for it goes back with it.
+    await hat.click();
+    await page.getByRole("button", { name: "Colour #06b6c6" }).click();
+    await page.getByRole("button", { name: "Put it back" }).click();
+    expect(await page.evaluate(() => window.game.app.closet.draft.tints.head)).toBeUndefined();
+
+    // One at a time, and no button for what he can't pay.
+    await hat.click();
+    await page.getByRole("tab", { name: "Feet" }).click();
+    await page.getByRole("button", { name: /Robot Boxes/ }).click();
+    await expect(card).toContainText("180 short");
+    await expect(page.getByRole("button", { name: /^Buy/ })).toHaveCount(0);
+    expect(await page.evaluate(() => window.game.app.closet.trial.id)).toBe("robot-boxes");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(() => screen(page)).toBe("title");
+    expect(await stored()).toEqual(untouched);
+
+    // Wearing, dice and presets all leave it behind. Only an upright phone has presets to press during a try-on.
+    const wide = page.viewportSize();
+    for (const [name, then, size = wide] of [["Wear it", "title"], ["Shuffle an outfit", "wardrobe"], ["Beach Legend", "wardrobe", { width: 390, height: 844 }]]) {
+        await page.setViewportSize(size);
+        await enter();
+        await hat.click();
+        await page.getByRole("button", { name }).click();
+        await expect(card).toBeEmpty();
+        await expect.poll(() => screen(page), { timeout: 60000 }).toBe(then);
+        expect(await page.evaluate(() => window.game.app.closet.draft.head)).not.toBe("cowboy-hat");
+    }
+    expect((await stored()).slice(0, 3)).toEqual(untouched.slice(0, 3));
+    await page.setViewportSize(wide);
+
+    // A reload in the middle of trying forgets it.
+    await enter();
+    await page.getByRole("button", { name: "Classic Deke" }).click();
+    await hat.click();
+    await page.reload();
+    await page.click("#start");
+    await ready(page);
+    expect((await stored()).slice(0, 3)).toEqual(untouched.slice(0, 3));
+
+    // By gamepad: south tries it on, and the d-pad finds its way to the price.
+    await enter();
+    // The menus ignore a press that lands before they have seen the screen, so one look with nothing held comes first.
+    const press = async button => {
+        for (const down of [-1, button, -1]) {
+            const looks = await page.evaluate(down => { window.pad.down = down; return window.pad.looks; }, down);
+            await page.waitForFunction(looks => window.pad.looks > looks + 1, looks);
+        }
+    };
+    await hat.focus();
+    await press(0);
+    await expect(buy).toBeVisible();
+    await expect(hat).toBeFocused();
+    // South again is a change of mind, never a purchase.
+    await press(0);
+    await expect(card).toBeEmpty();
+    await press(0);
+    const focused = selector => page.evaluate(selector => Boolean(document.activeElement.closest(selector)), selector);
+    for (let i = 0; i < 20 && !await focused(".tryon, .keep"); i++) await press(13);
+    for (let i = 0; i < 4 && !await focused(".buy"); i++) await press(14);
+    await expect(buy).toBeFocused();
+    await press(0);
+    await expect(card).toBeEmpty();
+    await expect(hat).toBeFocused();
+    expect((await stored()).slice(0, 2)).toEqual([170, ["head:cowboy-hat"]]);
+});
+
 test.describe("on a phone that prefers less motion", () => {
     test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     test("touch steers and throttles", async ({ page }) => {

@@ -250,6 +250,21 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .presets button:hover { border-color: #22b8d8; }
 .presets img { width: 100%; height: 100%; object-fit: contain; }
 .keep { position: absolute; right: var(--gap); bottom: var(--gap); width: clamp(8rem, 14vw, 14rem); height: var(--bench); display: flex; flex-direction: column-reverse; gap: .4rem; }
+/* Only trying it on: the price and the way out sit on the bench, where no shelf tap can reach. */
+.tryon { order: 1; margin-left: auto; flex: none; box-sizing: border-box; height: 100%; max-width: 25rem; display: grid; grid-template-columns: auto auto; justify-content: start; align-content: center; align-items: center; gap: .4rem .6rem; padding: .4rem .8rem; background: #fff; border: .2rem dashed var(--coral); border-radius: 1.2rem; }
+.tryon:empty { display: none; }
+.tryon p { grid-column: 1 / -1; margin: 0; line-height: 1.2; font-size: .9em; }
+.tryon b { display: block; font: 400 1.25em/1.1 "Zest Display", system-ui, sans-serif; color: var(--coral); }
+.tryon button, .tryon strong { padding: .35rem 1rem; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+.tryon .buy { background: var(--coral); border: .2rem solid #b43f2a; color: #fffaf1; }
+.tryon strong { background: var(--paper); border: .2rem solid var(--line); color: var(--soft); }
+.tryon .put-back { background: var(--cream); border: .2rem solid var(--line); }
+/* The presets make room. Their row scrolls, and a pad would steer onto the ones scrolled out of sight under the card. */
+.on-trial .presets { display: none; }
+.on-trial .bench { overflow-x: auto; }
+.option.trial { border: .2rem dashed var(--coral); background: #fff; box-shadow: 0 0 0 .14rem var(--coral); }
+.option.shut.trial img { opacity: 1; filter: none; }
+.option.trial .lock { top: .4rem; }
 .wear { flex: 1; min-height: 0; padding: .4rem; background: var(--coral); border: .35rem solid var(--cream); border-radius: 1.6rem; box-shadow: var(--shade); }
 .wear svg { display: block; width: 100%; height: 100%; }
 .wear:hover { background: #f77358; }
@@ -360,6 +375,10 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .roles { flex: none; }
   .presets { flex: none; }
   .dice { height: 100%; }
+  /* Too short to stack: what it costs sits beside the buttons. */
+  .tryon { display: flex; max-width: none; align-items: center; gap: .5rem; padding: .2rem .7rem; }
+  .tryon p { flex: none; width: 11.5rem; font-size: .84em; }
+  .on-trial .swatches { display: none; }
   .results { justify-self: end; align-self: center; margin: 0 .8rem 0 0; max-height: calc(100dvh - 1rem); width: min(24rem, 52vw); }
 }
 @media (max-height: 520px) {
@@ -369,6 +388,10 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .crew .wide.hot { font-size: 1.1rem; }
   .crew-list:has(li:nth-child(5)) { grid-template-columns: 1fr 1fr; }
   .crew-list li { padding-inline: .4rem; gap: .35rem; }
+}
+/* On the shortest phones the dice step aside too, or the way out is off the bench. */
+@media (max-height: 520px) and (max-width: 800px) and (orientation: landscape) {
+  .on-trial .dice { display: none; }
 }
 @media (orientation: portrait) {
   .ui > .crew { width: min(16rem, 62vw); max-height: 46dvh; }
@@ -387,6 +410,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @media (max-width: 26rem) and (orientation: portrait) {
   .touch-pad { width: min(11.5rem, 100vw - 13.6rem); }
   .touch .touch-wave { right: .8rem; bottom: 11.6rem; }
+}
+@media (max-width: 23rem) and (orientation: portrait) {
+  .wardrobe .tryon p { font-size: .72em; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .course { flex-direction: row; }
@@ -412,5 +438,13 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .roles { grid-row: 1 / -1; flex-direction: column; }
   .roles button { flex: 1; justify-content: center; }
   .presets { grid-row: 1 / -1; }
+  /* It fills the bench, all but a peek of the dice beside it. */
+  .on-trial .bench { padding: .25rem .4rem; }
+  .on-trial .presets { display: flex; }
+  .on-trial .swatches { display: grid; }
+  .tryon { order: 0; margin: 0; grid-row: 1 / -1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; width: calc(100vw - 9.8rem); max-width: none; gap: .25rem .3rem; padding: .2rem; border-radius: .9rem; text-align: center; }
+  .tryon:empty { display: none; }
+  .tryon p { flex: 1 0 100%; width: auto; font-size: .78em; line-height: 1.15; }
+  .tryon button, .tryon strong { padding: .25rem .4rem; font-size: .82em; }
   .turn { left: auto; right: 1rem; bottom: calc(var(--bench) + 36dvh + 1rem); width: 3.4rem; }
 }

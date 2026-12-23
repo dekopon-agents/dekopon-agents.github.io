@@ -112,6 +112,7 @@ export class Game {
     async garage(outfit) {
         const { view } = this;
         this.state = "loading";
+        this.wanted++;
         await view.indoors(true);
         this.model ??= new RacerView(view, "deke");
         await this.model.wear(outfit);
