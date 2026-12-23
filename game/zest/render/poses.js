@@ -141,9 +141,9 @@ export async function keyArt(game, tweak = {}) {
         }
         // Water flung round him by the spin, thinning along its tail.
         if (p.ring && i > 35) for (let k = 0; k < 9; k++) {
-            const turn = (i - 36 + k / 9) / 14 * Math.PI * 1.6 + 1.3, wide = p.ring * (1 + Math.sin(turn * 0.5) * 0.12);
-            out.set(Math.cos(turn) * wide + 0.2, Math.sin(turn) * wide * 0.80, -0.5).add(racer.root.position);
-            spray.trail(out.x, out.y + 0.75, out.z, 0, 0.6, 0);
+            const at = f => { const turn = f / 14 * Math.PI * 1.6 + 1.3, wide = p.ring * (1 + Math.sin(turn * 0.5) * 0.12); return [Math.cos(turn) * wide, Math.sin(turn) * wide * 0.80, 0]; };
+            const { x, y, z } = racer.root.position, now = at(i - 36 + k / 9), last = at(i - 36 + (k - 1) / 9);
+            spray.trail([x + 0.2, y + 0.75, z - 0.5], now, now.map((v, n) => v - last[n]), [0, 0.6, 0]);
         }
         view.update(1 / 60, {});
     }
@@ -151,7 +151,7 @@ export async function keyArt(game, tweak = {}) {
 
 /** Storyboard panel four: thrown off the big wave in daylight, waving on the way up. */
 export const leap = (game, tweak = {}) => keyArt(game, {
-    sky: { ...DAY, toward: -38, up: 44 }, sea: WATERS.bright, froth: 0, ring: 1.12, coat: 0.5,
+    sky: { ...DAY, toward: -38, up: 44 }, sea: { ...WATERS.bright, clear: 0.8 }, froth: 0, ring: 1.12, coat: 0.5,
     place: [0.22, 1.30, 0.2], turn: [-0.42, -0.72, -0.36], ride: { crouch: 0, lean: -0.3, look: 0.25, nod: 0.02, emote: "wave", ease: 1 },
     roller: { x: 5.7, z: -6.5, toward: 262, height: 3.2, width: 30, crest: 2.2 }, near: [-1.55, 0.02, -0.2, 0.34], eye: [0, 0.8, 4.6], tilt: 0.14, fov: 45, ...tweak
 });

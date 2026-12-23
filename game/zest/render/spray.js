@@ -4,7 +4,7 @@ import { mark } from "./props.js";
 import { Sheets } from "./sheet.js";
 
 // What the pool keeps for each piece, one after another in a single array.
-const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, SIZE = 6, LIFE = 7, SPAN = 8, GROW = 9, DRAG = 10, KIND = 11, SPIN = 12, TURN = 13, FALL = 14, FLOOR = 15, CX = 16, CZ = 17, EACH = 18;
+const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, SIZE = 6, LIFE = 7, SPAN = 8, GROW = 9, DRAG = 10, KIND = 11, SPIN = 12, TURN = 13, FALL = 14, FLOOR = 15, CX = 16, CZ = 17, CY = 18, EACH = 19;
 
 /** A pool of camera-facing quads moved on the CPU. */
 class Pool {
@@ -32,14 +32,14 @@ class Pool {
         geometry.instanceCount = 0;
     }
 
-    add({ x, y, z, vx, vy, vz, size, life, grow = 0, drag = 0, kind = 0, spin = 0, turn = 0, fall = 1, floor = false, cx = 0, cz = 0 }) {
+    add({ x, y, z, vx, vy, vz, size, life, grow = 0, drag = 0, kind = 0, spin = 0, turn = 0, fall = 1, floor = false, cx = 0, cy = 0, cz = 0 }) {
         const { data } = this, d = this.next * EACH;
         this.next = (this.next + 1) % this.count;
         data[d + X] = x; data[d + Y] = y; data[d + Z] = z;
         data[d + VX] = vx; data[d + VY] = vy; data[d + VZ] = vz;
         data[d + SIZE] = size; data[d + LIFE] = data[d + SPAN] = life; data[d + GROW] = grow; data[d + DRAG] = drag;
         data[d + KIND] = kind; data[d + SPIN] = spin; data[d + TURN] = turn; data[d + FALL] = fall; data[d + FLOOR] = floor ? 1 : 0;
-        data[d + CX] = cx; data[d + CZ] = cz;
+        data[d + CX] = cx; data[d + CY] = cy; data[d + CZ] = cz;
         this.live++;
     }
 
@@ -62,7 +62,7 @@ class Pool {
             const kind = data[d + KIND], i = live * 4;
             at[i] = x; at[i + 1] = y; at[i + 2] = z; at[i + 3] = size;
             more[i] = life / data[d + SPAN]; more[i + 1] = kind; more[i + 2] = spin; more[i + 3] = kind % 2 ? -1 : 1;
-            by[i] = vx - cx; by[i + 1] = vy; by[i + 2] = vz - cz; by[i + 3] = this.afloat ? height(x, z) : 0;
+            by[i] = vx - cx; by[i + 1] = vy - data[d + CY]; by[i + 2] = vz - cz; by[i + 3] = this.afloat ? height(x, z) : 0;
             live++;
         }
         this.live = live;
@@ -86,6 +86,9 @@ const turned = (c, a) => vec2(c.x.mul(cos(a)).sub(c.y.mul(sin(a))), c.x.mul(sin(
 // Cells of the painted sheet.
 const CROWN = [0, 1], FAN = [2, 3], CLUMP = [4, 5], SCATTER = [6];
 const pick = list => list[Math.floor(Math.random() * list.length)];
+
+/** How far out the streaks of a spin run, as shares of its reach. */
+const LANES = [-0.05, 0, 0, 0.02, 0.09, 0.17];
 
 /** Glints for pickups and paper for parties. */
 export class Sparks {
@@ -163,8 +166,9 @@ export class Spray {
             const pull = cameraViewMatrix.mul(vec4(push.xyz, 0)).xy.mul(0.02);
             const along = length(pull).add(0.0001);
             const dir = pull.div(along);
-            const stretch = along.mul(1.6).add(1);
-            const side = vec2(dir.y.negate(), dir.x);
+            // The kind draws a drop out into a streak. Without one it is wound backwards and never shows: splashes are tuned without their drops.
+            const stretch = along.mul(1.6).add(1).add(extra.y);
+            const side = vec2(dir.y.negate(), dir.x).mul(extra.y.greaterThan(0).select(-1, 1));
             material.vertexNode = billboard(place, side.mul(c.x).add(dir.mul(c.y).mul(stretch)).mul(place.w));
             const q = uv().sub(0.5).mul(2);
             const r = length(q);
@@ -198,11 +202,20 @@ export class Spray {
         }
     }
 
-    /** A ribbon of drops and torn foam that keeps up with whoever drew it. */
-    trail(x, y, z, vx, vy, vz) {
-        const r = () => Math.random() * 2 - 1;
-        this.painted.add({ x, y, z, vx: vx + r() * 0.3, vy: vy + r() * 0.3, vz: vz + r() * 0.3, cx: vx, cz: vz, size: 0.05 + Math.random() * 0.09, grow: 0.20, life: 0.40 + Math.random() * 0.2, drag: 0.1, fall: 0.8, kind: pick(Math.random() < 0.3 ? CLUMP : SCATTER), spin: Math.random() * 6.3 });
-        for (let i = 0; i < 9; i++) this.drops.add({ x: x + r() * 0.10, y: y + r() * 0.10, z: z + r() * 0.10, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
+    /** Thin streaks slung round a spin, with a few drops flying off them. arm is where from the centre, way how far that has moved since the last one, and the whole ring goes along with carry. */
+    trail([x, y, z], arm, way, [cx, cy, cz]) {
+        const r = () => Math.random() * 2 - 1, far = Math.hypot(...way);
+        if (far < 0.001) return;
+        const [wx, wy, wz] = way.map(v => v / far);
+        for (let i = 0; i < 2; i++) {
+            // A few lanes, or they would blur into a band.
+            const out = 1 + pick(LANES) + r() * 0.012, slip = 0.8 + Math.random() * 0.5, size = 0.004 + Math.random() ** 2 * 0.012, life = 0.35 + Math.random() * 0.35;
+            this.drops.add({ x: x + arm[0] * out, y: y + arm[1] * out, z: z + arm[2] * out, vx: cx + wx * slip, vy: cy + wy * slip, vz: cz + wz * slip, cx, cy, cz, size, grow: size / life * -0.7, life, drag: 0.1, fall: 0.12, kind: 12 + Math.random() * 14, floor: true });
+        }
+        for (let i = 0; i < 2; i++) {
+            const out = 1 + Math.random() * 0.22, fling = 0.6 + Math.random() * 1.6;
+            this.drops.add({ x: x + arm[0] * out, y: y + arm[1] * out, z: z + arm[2] * out, vx: cx + wx * fling + arm[0] * 0.7 + r() * 0.4, vy: cy + wy * fling + arm[1] * 0.7 + r() * 0.4, vz: cz + wz * fling + arm[2] * 0.7 + r() * 0.4, cx, cy, cz, kind: 0.5, size: 0.005 + Math.random() ** 3 * 0.020, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
+        }
     }
 
     /** Drops torn off a sheet: the push is that of its tip, (cx, cz) the speed they share with the hull. */
