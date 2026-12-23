@@ -120,6 +120,8 @@ export class Water {
         const t = nodes.time;
         const material = this.material = new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false });
         material.depthWrite = true;
+        // It carries what is under it already, so the GPU can skip shading the bed twice.
+        if (quality.refraction) material.blending = THREE.NoBlending;
 
         const flat = positionGeometry.xz.add(this.center);
         const surface = nodes.surface(flat);
@@ -260,7 +262,8 @@ export class Water {
             // The last film of water thins out over the sand, creeping in and out.
             const creep = sin(t.mul(0.9).add(p.x.add(p.y).mul(0.06))).mul(0.025).add(0.045).add(wide.r.mul(0.07));
             const film = smoothstep(0.0, 0.07, bedDepth.sub(creep));
-            return vec4(mix(color, sky.color(normalize(vec3(view.x.negate(), 0.012, view.z.negate()))), haze), film);
+            const hazy = mix(color, sky.color(normalize(vec3(view.x.negate(), 0.012, view.z.negate()))), haze);
+            return quality.refraction ? vec4(mix(quality.refraction.color.sample(screenUV).rgb, hazy, film), 1) : vec4(hazy, film);
         })();
 
         this.mesh = new THREE.Mesh(rings(...quality.rings), material);
