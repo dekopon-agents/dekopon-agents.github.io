@@ -235,7 +235,35 @@ class Tide {
     }
 }
 
-const KINDS = { vault: Vault, wave: Wave, tide: Tide };
+/** Sunset Zest: the biggest ramp there is, past the crowd, with a rocket or two under whoever leaves it. */
+class Jump {
+    constructor(world, { s, offset, turn, long, wide, high, kick, air }) {
+        this.takes = 5;
+        this.ramp = ramp(world, { s, offset, turn, long, wide, high });
+        this.from = this.spot = new Spot(this.ramp.x, this.ramp.z, this.ramp.yaw);
+        this.s = s;
+        this.kick = kick;
+        this.air = air;
+        this.posts = [-0.3, 0, 0.3].map(f => ({ ...this.spot.at(long * f), r: wide * 0.45 }));
+    }
+
+    get shun() { return this.ramp.sunk < this.ramp.high ? this.posts : NONE; }
+
+    set(world, k) { this.ramp.sunk = this.ramp.deep * (1 - k); }
+
+    launched(c) {
+        if (!left(this.ramp, this.from, c) || c.vx * this.spot.sin + c.vz * this.spot.cos < 9) return false;
+        c.vy = Math.max(c.vy, this.kick);
+        return true;
+    }
+
+    landed(racer, { air }) { return air > this.air; }
+
+    line(racer, reach) { return runUp(this, racer, reach, this.ramp.long / 2); }
+}
+
+const NONE = [];
+const KINDS = { vault: Vault, wave: Wave, tide: Tide, jump: Jump };
 
 /** What a course has in store, where it stands. */
 export function setPiece(world) {

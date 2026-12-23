@@ -699,3 +699,12 @@ test("the tide bares a bar that is wet all the way, rides fast only when it is o
     race.finale.rest();
     assert.equal(world.sea.level, 0);
 });
+
+test("the mega ramp gives the longest jump there is", () => {
+    const longest = (world, dare) => Math.max(...[1, 2, 3, 5, 6].map(seed => play(world, { seed, dare }).race.player.longest));
+    const world = WORLDS.find(w => w.course.finale?.kind === "jump"), mega = longest(world, true);
+    for (const other of WORLDS.filter(w => w !== world)) assert.ok(longest(other, true) < mega, other.course.name);
+    const race = new Race(world, { mode: "tour" });
+    assert.ok(world.finale.ramp.sunk > world.finale.ramp.high && !world.finale.shun.length, "under water until then");
+    race.finale.rest();
+});
