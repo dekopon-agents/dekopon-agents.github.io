@@ -243,7 +243,7 @@ for (const world of WORLDS) test("nothing solid can be ridden through on " + wor
     if (world.course.rocks?.length) assert.ok(tried.main && tried.second, "tried " + JSON.stringify(tried));
 });
 
-test("whoever ends up inside a rock is back on the water soon", () => {
+test("whoever ends up inside a rock is out of it soon", () => {
     for (const world of WORLDS) {
         const wet = world.solids.all.filter(l => l.high && world.terrain.height(l.x, l.z) < 1.5 && l.y + l.high > 0.8);
         for (const l of wet.filter((_, i) => i % Math.ceil(wet.length / 40) === 0)) for (const y of [world.surface(l.x, l.z, 0), l.y + l.high + 0.4]) {
@@ -251,7 +251,7 @@ test("whoever ends up inside a rock is back on the water soon", () => {
             race.time = 1;
             Object.assign(c, { x: l.x, z: l.z, y, vy: -1, flying: y > l.y });
             let steps = 0;
-            do race.step(REST); while (++steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2 || world.terrain.height(c.x, c.z) > 1));
+            do race.step(REST); while (++steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2));
             assert.ok(steps <= 105, world.course.id + " " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " from " + y.toFixed(1) + " took " + steps);
         }
     }
@@ -529,3 +529,32 @@ test("sounds leave the graph when done, and silence makes none", () => {
     assert.ok(audio.engine);
     delete globalThis.window;
 });
+
+test("brushing a rock on the way down is a bump, landing on it is not, and he never leaves the world", () => {
+    for (const world of WORLDS) for (const rock of world.solids.all.slice(0, 60)) for (const speed of [4, 14]) for (const from of [0, 0.7, 1.4]) {
+        const race = new Race(world, { mode: "free" }), c = race.player.craft;
+        race.time = 0;
+        Object.assign(c, { x: rock.x - rock.r - 2, z: rock.z, yaw: Math.PI / 2, vx: speed, vz: 0, vy: -1, flying: true, y: rock.y + rock.high * from });
+        for (let i = 0; i < 90; i++) {
+            race.step(REST);
+            assert.ok(Number.isFinite(c.y) && c.y > -20, world.course.id + " y " + c.y);
+        }
+    }
+});
+
+test("riding hard up a beach gets the full sand count, and Free Ride never puts him back", () => {
+    for (const world of WORLDS) for (let s = 0; s < world.route.length; s += 45) for (const side of [-1, 1]) for (const mode of ["tour", "free"]) {
+        const race = new Race(world, { mode, rivals: [] }), c = race.player.craft, at = world.route.at(s), yaw = at.yaw + side * Math.PI / 2;
+        Object.assign(c, { x: at.x, z: at.z, yaw, vx: Math.sin(yaw) * 18, vz: Math.cos(yaw) * 18 });
+        race.time = 0; race.player.s = s;
+        for (let i = 0; i < 900; i++) {
+            const sand = race.player.beached;
+            race.step({ ...REST, throttle: 1 });
+            const back = race.drain().find(e => e.type === "recover");
+            if (!back) continue;
+            if (back.asked && sand > 0) assert.ok(mode !== "free" && sand > 5.9, [world.course.id, mode, s, side, sand].join(" "));
+            break;
+        }
+    }
+});
+

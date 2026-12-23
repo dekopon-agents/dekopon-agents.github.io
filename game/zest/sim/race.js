@@ -1,7 +1,7 @@
 import { LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver, RIVALS } from "./ai.js";
-import { DRY, GRACE, WARN, sandClock } from "./guide.js";
+import { DRY, GRACE, OFF, WARN, sandClock } from "./guide.js";
 
 export const COUNTDOWN = 3;
 export const DOWN = 1.25;
@@ -9,7 +9,7 @@ const REACH = 2.0;
 const HULL = 1.05;
 /** Where the hull feels for ground: ahead and to the right of its middle. */
 const FEET = [[0, 0], [1.0, 0], [-0.95, 0], [0, 0.6], [0, -0.6]];
-/** Seconds inside something solid, or up on a hill, before he is put back. */
+/** Seconds inside something solid before he is put back. */
 const WEDGED = 0.7;
 const CHAIN = 9;
 const FAR = 46;
@@ -261,7 +261,7 @@ export class Race {
         const { world } = this, c = racer.craft;
         this.ground(racer);
         this.part(racer);
-        racer.wedged = !c.flying && (world.terrain.height(c.x, c.z) > 1 || world.solids.touch(c, found) && found.deep > 0.12) ? (racer.wedged ?? 0) + STEP : 0;
+        racer.wedged = !c.flying && world.solids.touch(c, found) && found.deep > 0.12 ? (racer.wedged ?? 0) + STEP : 0;
         if (racer.wedged > WEDGED) { racer.wedged = 0; this.recover(racer); }
         for (const buoy of world.buoys) {
             const dx = c.x - buoy.x, dz = c.z - buoy.z, d = Math.hypot(dx, dz);
@@ -303,8 +303,9 @@ export class Race {
     part(racer) {
         const { solids } = this.world, c = racer.craft;
         for (let i = 0; i < 6 && solids.touch(c, found); i++) {
-            const top = c.flying && c.vy < 0 ? solids.top(c.x, c.z) : Infinity;
-            if (c.y - c.vy * STEP * 1.5 >= top) return this.perch(racer, top);
+            // Only coming down through the top of a rock is landing on it; brushing its side on the way down is not.
+            const top = c.flying && c.vy < 0 ? solids.top(c.x, c.z) : -Infinity;
+            if (c.y <= top && c.y - c.vy * STEP * 1.5 >= top) return this.perch(racer, top);
             this.crash(racer, found.nx, found.nz, found.deep + 0.01, "rock");
         }
     }
@@ -384,7 +385,9 @@ export class Race {
 
     track(racer) {
         const { world } = this, { route, buoys } = world, c = racer.craft;
-        const near = route.nearest(c.x, c.z, racer.s, this.found ??= {});
+        let near = route.nearest(c.x, c.z, racer.s, this.found ??= {});
+        // In Free Ride he can come back to the line anywhere, and R should too.
+        if (this.mode === "free" && near.distance > OFF) near = route.nearest(c.x, c.z, undefined, near);
         const moved = route.ahead(racer.s, near.s);
         racer.travelled += moved;
         racer.offset = near.offset;
@@ -404,8 +407,10 @@ export class Race {
         const lost = near.distance > (world.course.bounds ?? FAR);
         racer.lost = lost ? racer.lost + STEP : 0;
         if (lost && racer.lost - STEP === 0) this.emit("lost", racer);
-        if (racer.lost > 3) this.recover(racer);
-        racer.stuck = c.down <= 0 && speedOf(c) < 1.6 && (racer.driver || racer.last.throttle > 0.5) && !c.flying ? racer.stuck + STEP : 0;
+        // On dry sand the player gets the sand count instead of either of these.
+        const sand = racer === this.player && racer.beached > 0;
+        if (racer.lost > 3 && !sand) this.recover(racer);
+        racer.stuck = c.down <= 0 && !sand && speedOf(c) < 1.6 && (racer.driver || racer.last.throttle > 0.5) && !c.flying ? racer.stuck + STEP : 0;
         if (racer.stuck > 1.6) this.recover(racer);
     }
 

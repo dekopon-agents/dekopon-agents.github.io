@@ -157,7 +157,7 @@ export class Audio {
 
     /** One-off cues by name. */
     cue(name, data = {}) {
-        if (!this.context) return;
+        if (!this.context || !this.heard) return;
         const play = {
             count: () => this.tone(67, 0.22, { type: "square", gain: 0.16 }),
             go: () => { this.tone(79, 0.55, { type: "square", gain: 0.18 }); this.tone(83, 0.55, { type: "triangle", gain: 0.2 }); },

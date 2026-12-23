@@ -190,7 +190,10 @@ export class Solids {
         this.all = [];
         for (const thing of world.garden) if (thing.name in LUMPS) this.all.push(...lumps(thing));
         // Posts are plain columns.
-        for (const { x, z, r, post } of world.rocks) if (post) this.all.push({ x, y: 4, z, r, high: 0, post });
+        for (const { x, z, r, post } of world.rocks) if (post) {
+            const thing = world.garden.find(t => t.x === x && t.z === z);
+            this.all.push({ x, y: thing ? thing.y + SHAPES[thing.name].top * thing.size[1] : 4, z, r, high: 0, post });
+        }
         this.patches = new Map();
         for (const lump of this.all) {
             const reach = lump.r + EDGE;
