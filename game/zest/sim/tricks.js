@@ -12,6 +12,13 @@ export const LABELS = { ...Object.fromEntries(Object.entries(TRICKS).map(([id, t
 
 const ease = f => f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) ** 2;
 
+/** Turn him as far as his trick has got. Returns how much of it is done. */
+export function turned(c) {
+    const { name, time, length, way } = c.trick, { turn } = TRICKS[name], f = Math.min(1, time / length);
+    if (turn) c[turn] = ease(f) * Math.PI * 2 * way;
+    return f;
+}
+
 /** Start or continue a trick. pressed is what went down this tick. */
 export function perform(c, input, pressed, emit) {
     if (c.down > 0) return;
@@ -40,11 +47,8 @@ export function perform(c, input, pressed, emit) {
     }
     if (!c.trick) return;
     c.trick.time += STEP;
-    const { turn } = TRICKS[c.trick.name];
-    const f = Math.min(1, c.trick.time / c.trick.length);
-    c[turn] = ease(f) * Math.PI * 2 * c.trick.way;
-    if (f >= 1) {
-        c[turn] = 0;
+    if (turned(c) >= 1) {
+        c[TRICKS[c.trick.name].turn] = 0;
         c.tricks.push(c.trick.name);
         emit("trick", { name: c.trick.name });
         c.trick = null;
