@@ -47,6 +47,8 @@ export class Game {
         const world = this.world(id);
         this.view.indoors(false);
         if (this.view.world !== world) await this.view.enter(world, how);
+        // The results had a sunset of their own.
+        else if (this.view.party) this.view.relight();
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         return world;

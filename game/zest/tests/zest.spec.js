@@ -64,6 +64,7 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
     await expect(page.locator("#sea")).toBeFocused();
+    const horizon = () => page.evaluate(() => window.game.view.sky.look.horizon), morning = await horizon();
     await page.keyboard.down("KeyW");
     await step(page, 5);
     expect(await page.evaluate(() => window.game.race.player.travelled)).toBeGreaterThan(5);
@@ -92,6 +93,11 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await step(page, 0.05);
     expect(await screen(page)).toBe("results");
     await expect(page.getByRole("button", { name: "Next course" })).toBeFocused();
+    // The party's sunset doesn't follow him back out on the same course.
+    expect(await horizon()).not.toBe(morning);
+    await page.evaluate(() => window.game.app.race("sunny-side-up", "tour"));
+    await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
+    expect(await horizon()).toBe(morning);
     await page.unroute("**/play/zest-coast/");
     await open(page);
     await page.click("#start");

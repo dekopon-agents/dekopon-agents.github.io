@@ -105,6 +105,12 @@ export class View {
         this.stage.haze(this.sky, look);
     }
 
+    /** The course's own sky and water. */
+    relight() {
+        const { course } = this.world;
+        this.setLook(course.sky, course.water, tall(course));
+    }
+
     /** Swap the sea under everything. */
     setSea(sea) {
         this.sea = sea;
@@ -125,7 +131,7 @@ export class View {
         this.bed.needsUpdate = true;
         this.nodes.bed.box.value.set(-terrain.size / 2, -terrain.size / 2, terrain.size, terrain.size);
         this.setSea(world.sea);
-        this.setLook(course.sky, course.water, tall(course));
+        this.relight();
         this.land = new Land({ terrain, maps: this.maps, time: this.nodes.time, level: this.nodes.level, look: course.ground ?? {}, step: this.quality.land });
         const { placed, put } = dress(world, { density: this.quality.density });
         this.crowds(world, put, fans);
@@ -275,7 +281,7 @@ export class View {
         }
         this.inside = on;
         for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
-        if (!on && this.world) this.setLook(this.world.course.sky, this.world.course.water, tall(this.world.course));
+        if (!on && this.world) this.relight();
     }
 
     set(look) {
