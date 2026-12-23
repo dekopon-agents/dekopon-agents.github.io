@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 import { build } from "esbuild";
 import { dress } from "../../game/zest/render/land.js";
+import { ripple, split } from "../../game/zest/render/ripple.js";
 import { QUALITY } from "../../game/zest/render/stage.js";
 import { measure, vertices } from "../../game/zest/tests/shapes.mjs";
 
@@ -584,6 +585,20 @@ test("a faster screen throws no more spray", () => {
     for (const fps of [30, 60, 120, 144]) {
         const drip = new Drip();
         let seed = 7, drops = 0, bursts = 0, sure = 0;
+test("ripples die away on every size of cell, however slow the frame", () => {
+    for (const { wake, span } of Object.values(QUALITY)) for (let ms = 5; ms <= 50; ms += 0.25) {
+        const texel = span / wake, count = split(ms / 1000, texel), { time, pull, even, calm, sink } = ripple(ms / 1000 / count, texel);
+        // mean is how the four cells around one compare with it: 1 for level water, -1 for a checkerboard. Every pattern lies in between.
+        for (let mean = -1; mean <= 1; mean += 0.05) for (const deep of [0.1, 0.5, 1]) {
+            const off = 1 - mean, push = -calm * pull * deep * off, keep = calm * (1 - even * off);
+            // One step takes (height, rise) to (sink * (height + time * rise'), rise') with rise' = push * height + keep * rise.
+            const trace = sink * (1 + time * push) + keep, area = sink * keep, root = trace * trace / 4 - area;
+            const most = root < 0 ? Math.sqrt(area) : Math.abs(trace / 2) + Math.sqrt(root);
+            assert.ok(most <= 1, wake + " cells, " + ms + " ms, " + mean.toFixed(2) + ": grows " + most.toFixed(2) + " times a step");
+        }
+    }
+});
+
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         for (let i = 0; i < seconds * fps; i++) {
             const ticks = 60 / fps;
