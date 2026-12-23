@@ -70,6 +70,14 @@ eleventyExcludeFromCollections: true
         offer(error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.");
       }
     };
+    // A gamepad presses Play too. The menus take over once the game is in.
+    let held = false;
+    const pads = setInterval(() => {
+      if (document.body.classList.contains("playing")) return clearInterval(pads);
+      const down = [...navigator.getGamepads?.() ?? []].some(pad => pad?.buttons.some(button => button.pressed));
+      if (held && !down && !play.disabled) play.click();
+      held = down;
+    }, 50);
     try {
       if (sessionStorage.getItem("zest.retry")) { sessionStorage.removeItem("zest.retry"); play.click(); }
     } catch { /* storage blocked */ }

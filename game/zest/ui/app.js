@@ -5,6 +5,7 @@ import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
 import { ACTIONS, Input } from "../input.js";
+import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
 import { settle } from "../sim/progress.js";
@@ -45,6 +46,7 @@ export class App {
         addEventListener("storage", e => { if (e.key === KEY) this.reread(); });
         addEventListener("keydown", e => { if (e.code === "Escape" && this.screen !== "race") this.escape(e); });
         this.applySettings();
+        padMenus(this);
     }
 
     key(action, most = 2) {
