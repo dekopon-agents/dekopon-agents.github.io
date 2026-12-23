@@ -34,7 +34,7 @@ The name of a look (`bright`, `gold`, `lagoon`, `dusk`), or an object with `like
 | `foam`, `white`, `spray` | Foam, spray in the light and spray in the shade |
 | `chop` | How broken the surface is, 0 to 1 |
 | `still` | How much calmer it looks than its waves are, 0 to 1 |
-| `mirror` | 1 reflects arches, trees, craft and backdrop, not only the sky. It costs the most of anything here: about a quarter of a millisecond on a fast laptop |
+| `mirror` | 1 reflects arches, trees, craft and backdrop, not only the sky. It costs the most of anything here: about a third of a millisecond a frame on a fast laptop |
 | `light` | How strongly the sun draws nets on the bed (0.95) |
 | `haze`, `melt` | How soon far water fades into the sky, and how much of it does |
 | `road` | Colour of the road under a low sun or moon |

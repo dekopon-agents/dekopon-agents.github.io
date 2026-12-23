@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { Fn, If, Loop, abs, dot, exp, normalize, pow, saturate, smoothstep, uniform, uniformArray, vec3 } from "three/tsl";
 
 /** How many lamps can light their surroundings at once. The nearest ones do. */
-export const LAMPS = 8;
+export const LAMPS = 6;
 
 /** 0 by day, 1 after dark. Everything that needs to know reads this one number, so dusk costs no new shaders. */
 export const dark = uniform(0);

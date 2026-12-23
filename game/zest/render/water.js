@@ -272,7 +272,7 @@ export class Water {
                 above.assign(mix(above, land.rgb, land.a.mul(sky.backdrop.on)));
                 if (reflected) { const thing = reflected(positionWorld, upward).toVar(); above.assign(mix(above, thing.rgb, thing.a)); }
             });
-            const mirror = mix(above.mul(mix(vec3(0.80, 0.95, 1.0), vec3(0.82, 0.93, 0.92), this.mirror)), mix(c.crest, c.off, far), this.mirror.oneMinus().mul(0.42));
+            const mirror = mix(above.mul(mix(vec3(0.80, 0.95, 1.0), vec3(0.64, 0.88, 0.83), this.mirror)), mix(c.crest, c.off, far), this.mirror.oneMinus().mul(0.42));
             const grazing = saturate(dot(calm, view)).oneMinus().toVar();
             const fresnel = mix(pow(grazing, 4).mul(0.62), pow(grazing, 2.2).mul(0.80).add(0.10), this.mirror).mul(glass.mul(0.95).oneMinus());
             const color = mix(under, mirror, saturate(fresnel)).toVar();
