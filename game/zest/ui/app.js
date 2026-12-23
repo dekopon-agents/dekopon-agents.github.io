@@ -12,6 +12,8 @@ import { Ghost, Recorder } from "../ghost.js";
 
 const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
 const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
+/** Milliseconds with nothing arriving before the player is offered a Retry. */
+const STALL = 20000;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Screens and the flow between them: title, courses, wardrobe, race, pause, results. */
@@ -76,7 +78,7 @@ export class App {
         if (this.screen === "pause") { e.preventDefault(); this.resume(); }
         else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
         else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
-        else if (["courses", "wardrobe"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
+        else if (["courses", "wardrobe", "failed"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
     }
 
     show(name, element) {
@@ -106,11 +108,34 @@ export class App {
         this.save.commit();
     }
 
-    /** Hide the seams while the scene is rebuilt. */
-    async behind(work) {
+    /** Hide the seams while the scene is rebuilt. A download that fails ends in a Retry, and so does one that stops. */
+    async behind(work, again) {
         this.veil.classList.add("on");
         await new Promise(done => setTimeout(done, document.body.classList.contains("calm") ? 0 : 180));
-        try { await work(); } finally { this.veil.classList.remove("on"); }
+        let timer;
+        const reload = h("p", "Still loading… ", h("button", { type: "button", onclick: () => location.reload() }, "Retry"));
+        const wait = () => {
+            clearTimeout(timer);
+            reload.remove();
+            timer = setTimeout(() => { this.toasts.replaceChildren(reload); reload.lastChild.focus(); }, STALL);
+        };
+        this.game.stage.loaded = wait;
+        wait();
+        try {
+            await work();
+            return true;
+        } catch (error) {
+            console.warn(error);
+            this.hud.end();
+            this.audio.ride(null, 0);
+            this.show("failed", menus.failed(this, again));
+            return false;
+        } finally {
+            clearTimeout(timer);
+            reload.remove();
+            this.game.stage.loaded = null;
+            this.veil.classList.remove("on");
+        }
     }
 
     async open() {
@@ -130,7 +155,7 @@ export class App {
         if (name === "opening") { this.show("opening", opening(this, () => this.go("title"))); return; }
         if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
         if (name === "wardrobe") {
-            await this.behind(() => this.game.garage(this.save.data.outfit));
+            if (!await this.behind(() => this.game.garage(this.save.data.outfit), () => this.go("wardrobe"))) return;
             this.audio.play("title");
             this.closet = new Wardrobe(this);
             this.show("wardrobe", this.closet.root);
@@ -139,7 +164,7 @@ export class App {
         if (name === "title") {
             this.hud.end();
             this.audio.pause(false);
-            if (this.game.state !== "title" || this.screen === "wardrobe") await this.behind(() => this.game.beach());
+            if ((this.game.state !== "title" || this.screen === "wardrobe") && !await this.behind(() => this.game.beach(), () => this.go("title"))) return;
             this.audio.play("title");
             this.show("title", menus.title(this));
         }
@@ -150,10 +175,11 @@ export class App {
         this.mode = mode;
         this.feats.clear();
         this.show("loading", null);
-        await this.behind(async () => {
+        const loaded = await this.behind(async () => {
             const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
             await this.game.start(id, { mode, ghost });
-        });
+        }, () => this.race(id, mode));
+        if (!loaded) return;
         this.recorder = mode === "attack" ? new Recorder() : null;
         this.over = 0;
         this.settled = false;
@@ -205,8 +231,9 @@ export class App {
         this.show("photo", h("div.photo", h("p", "Drag to orbit, scroll to zoom."), h("button.wide.hot", { type: "button", onclick: snap }, "Save photo"), h("button.wide", { type: "button", onclick: () => this.pause() }, "Done")));
     }
 
-    dressUp(outfit, craft) { return this.game.dressUp(outfit, craft); }
-    redress() { return this.game.redress(this.save.data.outfit); }
+    dressUp(outfit, craft) { return this.game.dressUp(outfit, craft).catch(() => this.missed()); }
+    redress() { return this.game.redress(this.save.data.outfit).catch(() => this.missed()); }
+    missed() { this.toast("Couldn’t download that. Try it again."); }
     emote(name) { this.game.emote(name); this.audio.cue("emote", { name }); }
     spinTo(yaw) { this.game.spinTo(yaw); }
     frame(slot) { this.game.frame(slot); }

@@ -46,6 +46,12 @@ export function courses(app, { mode }) {
     return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("p", MODES[mode].line), h("div.courses", COURSES.map(cell)));
 }
 
+export function failed(app, again) {
+    const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
+    return h("section.panel.narrow", { "aria-label": "Couldn’t load" }, h("h2", "Couldn’t load"), h("p", "Check your connection."),
+        go("Retry", again, ".hot"), go("Back to the beach", () => app.go("title")));
+}
+
 export function pause(app) {
     const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
     return h("section.panel.narrow", { "aria-label": "Paused" }, h("h2", "Paused"),

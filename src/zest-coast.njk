@@ -30,10 +30,31 @@ eleventyExcludeFromCollections: true
     const play = document.querySelector("#start");
     const label = play.firstElementChild;
     const canvas = document.querySelector("#sea");
+    const notice = document.querySelector("#notice");
+    let retry = false, timer;
+    // A browser remembers a module that failed to download, so only a fresh page can try again.
+    const offer = text => {
+      retry = true;
+      label.textContent = "Retry";
+      play.disabled = false;
+      notice.textContent = text;
+    };
     play.onclick = async () => {
+      if (retry) {
+        try { sessionStorage.setItem("zest.retry", "1"); } catch { /* they press Play again */ }
+        return location.reload();
+      }
       play.disabled = true;
       label.textContent = "Loading…";
-      const progress = part => play.style.setProperty("--loaded", part);
+      const progress = part => {
+        play.style.setProperty("--loaded", part);
+        play.disabled = !(retry = false);
+        label.textContent = "Loading…";
+        notice.textContent = "";
+        clearTimeout(timer);
+        if (part < 1) timer = setTimeout(() => offer("Still loading. Slow connection?"), 20000);
+      };
+      progress(0);
       try {
         const { start } = await import("/assets/zest/main.js");
         canvas.hidden = false;
@@ -44,11 +65,13 @@ eleventyExcludeFromCollections: true
         canvas.hidden = true;
         document.querySelector(".ui")?.remove();
         progress(0);
-        label.textContent = "Retry";
-        play.disabled = false;
-        document.querySelector("#notice").textContent = error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.";
+        clearTimeout(timer);
+        offer(error.message === "no-webgl" ? "This browser can’t run WebGL2, which the game needs." : "Couldn’t load the game. Check your connection.");
       }
     };
+    try {
+      if (sessionStorage.getItem("zest.retry")) { sessionStorage.removeItem("zest.retry"); play.click(); }
+    } catch { /* storage blocked */ }
   </script>
 </body>
 </html>
