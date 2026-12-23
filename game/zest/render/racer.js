@@ -36,15 +36,17 @@ export class RacerView {
         this.at = { ...this.was };
         this.emote = this.tails = this.sat = null;
         this.crouch = this.look = this.squash = this.thrown = 0;
+        // His own weight on his legs, and what he does about the water ahead.
+        this.lift = this.rising = this.brace = this.into = 0;
         this.sunk = 0.17;
         this.speed = { x: 0, y: 0, z: 0 };
         this.flung = new Drip();
-        this.root.visible = true;
-        this.deke?.reset();
         for (const edge of this.edges ?? []) edge.cut();
         // Port, starboard, and the two halves of the jet.
         this.edges = this.view.spray ? Array.from({ length: 4 }, () => new Edge(this.view.spray.sheets)) : [];
         this.above = this.slap = this.dive = 0;
+        this.root.visible = true;
+        this.deke?.reset();
         return this;
     }
 
@@ -121,12 +123,13 @@ export class RacerView {
         this.spin.rotation.set(at.flip, -at.twist, at.barrel, "YXZ");
         const speed = Math.hypot(c.vx, c.vz);
         const ax = (c.vx - this.speed.x) / Math.max(dt, 0.004), ay = (c.vy - this.speed.y) / Math.max(dt, 0.004), az = (c.vz - this.speed.z) / Math.max(dt, 0.004);
+        this.balance(dt, c, at, c.vy - this.speed.y);
         this.speed.x = c.vx; this.speed.y = c.vy; this.speed.z = c.vz;
         const sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
         const ahead = ax * sin + az * cos, side = ax * cos - az * sin;
 
         // He tucks for boost, stands off a launch and folds into a landing.
-        const tuck = c.trick ? 0.75 : c.flying ? 0.05 : 0.14 + (c.boosting ? 0.5 : 0) + c.landing * 1.3 + Math.min(0.25, speed / 90);
+        const tuck = c.trick ? 0.75 : c.flying ? 0.05 : 0.14 + (c.boosting ? 0.5 : 0) + c.landing * 0.9 + Math.min(0.25, speed / 90);
         this.crouch += (tuck - this.crouch) * Math.min(1, dt * (c.landing > 0.5 ? 26 : 9));
         this.look += ((racer.gaze ?? (c.steer ?? 0) * -0.42) - this.look) * Math.min(1, dt * 7);
         this.squash += (c.landing - this.squash) * Math.min(1, dt * 20);
@@ -142,7 +145,7 @@ export class RacerView {
         if (c.down > 0) this.fall(dt, c, t);
         else {
             if (this.thrown) { this.thrown = 0; this.sat = null; deke.root.position.set(0, 0, 0); deke.root.rotation.set(0, 0, 0); this.squash = 0.7; }
-            deke.ride({ crouch: this.crouch, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? -0.10 : 0, emote: e?.name, ease, time: t });
+            deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? this.brace * 0.22 - 0.10 : 0, emote: e?.name, ease, time: t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
         if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || first.sat && Math.hypot(at.x - first.sat.x, at.z - first.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
@@ -153,6 +156,25 @@ export class RacerView {
         const { x, z } = first.root.position;
         const away = Math.hypot(at.x - x, at.z - z);
         this.recede(away > 22 ? 2 : away > 9 ? 1 : 0);
+    }
+
+    /** His weight rides on his legs: he stands to meet a landing, folds with it, comes up a little late, and gives with the chop. jolt is how much the hull's fall or rise just changed. */
+    balance(dt, c, at, jolt) {
+        const { sea, time } = this.view, falling = -c.vy, above = this.wash?.above ?? 1, calm = !c.flying && c.down <= 0;
+        const soon = c.flying && !c.trick && falling > 1.5 ? Math.max(0, Math.min(1, (0.5 - Math.max(0, above) / falling) / 0.3)) : 0;
+        this.brace += (soon - this.brace) * Math.min(1, dt * 14);
+        if (dt > 0) this.rising -= clamp(jolt, 9) * 0.26;
+        const goal = c.flying ? 0.035 + this.brace * 0.055 : 0;
+        for (let left = dt; left > 0; left -= 0.012) {
+            const h = Math.min(left, 0.012);
+            this.rising += ((goal - this.lift) * 150 - this.rising * 11) * h;
+            this.lift += this.rising * h;
+        }
+        if (Math.abs(this.lift) > 0.13) { this.lift = clamp(this.lift, 0.13); this.rising *= 0.5; }
+        // He leans at a wave before it gets there.
+        const x = at.x + Math.sin(at.yaw) * 2.4, z = at.z + Math.cos(at.yaw) * 2.4;
+        const wave = calm ? clamp((sea.height(x, z, time) - sea.height(at.x, at.z, time)) / 2.4, 0.5) : 0;
+        this.into += (wave * 1.3 - this.into) * Math.min(1, dt * 7);
     }
 
     /** Contact shading goes first with distance, then the shadow: each is another draw of everything. */

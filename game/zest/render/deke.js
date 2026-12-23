@@ -181,14 +181,15 @@ export class Deke {
         this.aim(middle, last, bend.copy(start).addScaledVector(line, length));
     }
 
-    /** Sit on a craft. crouch 0..1 tucks, lean and pitch follow the craft, look turns the head. */
-    ride({ crouch = 0, lean = 0, pitch = 0, look = 0, nod = 0, emote = null, ease = 1, time = 0 } = {}) {
+    /** Sit on a craft. crouch 0..1 tucks, lean and pitch follow the craft, look turns the head. lift is how far he stands off the seat or is pressed into it, in metres, into how far he leans to meet a wave, roll what his body evens out. */
+    ride({ crouch = 0, lift = 0, into = 0, roll = 0, lean = 0, pitch = 0, look = 0, nod = 0, emote = null, ease = 1, time = 0 } = {}) {
         this.relax();
-        const drop = crouch * 0.09;
+        // Pressed down he folds over the bars and still looks where he is going; standing up he straightens.
+        const drop = crouch * 0.09 - lift, fold = Math.max(0, -lift) * 7 - Math.max(0, lift) * 1.6 + into;
         this.model.position.set(-lean * 0.10, FIT.hips.y - 0.42 - drop, FIT.hips.z - pitch * 0.12);
-        this.turn("hips", 0.16 + crouch * 0.30 + pitch * 0.25, 0, -lean * 0.16);
-        this.turn("chest", 0.04 + crouch * 0.12, look * 0.25, -lean * 0.14);
-        this.turn("head", -0.20 - crouch * 0.38 - pitch * 0.2 + nod, look * 0.75, lean * 0.12);
+        this.turn("hips", 0.16 + crouch * 0.30 + pitch * 0.25 + fold * 0.26, 0, -lean * 0.16 - roll * 0.45);
+        this.turn("chest", 0.04 + crouch * 0.12 + fold * 0.22, look * 0.25, -lean * 0.14);
+        this.turn("head", -0.20 - crouch * 0.38 - pitch * 0.2 - fold * 0.30 + nod, look * 0.75, lean * 0.12);
         const act = EMOTES[emote]?.(time, look) ?? NONE;
         for (const [side, s] of SIDES) {
             const foot = act["foot" + side], hand = act["hand" + side];
