@@ -17,7 +17,7 @@ const { outputFiles: [bundle] } = await build({
             export { Race } from "./sim/race.js";
             export { Driver } from "./sim/ai.js";
             export { newCraft, ride, STEP } from "./sim/craft.js";
-            export { SLOTS, PRESETS, option, lock, cleanOutfit, layers, shuffle } from "./sim/wardrobe.js";
+            export { SLOTS, PRESETS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy } from "./sim/wardrobe.js";
             export { courseOpen, settle } from "./sim/progress.js";
             export { FEATS, KEY, Save, fresh, tidy } from "./save.js";
             export { Ghost, Recorder } from "./ghost.js";
@@ -30,7 +30,7 @@ const { outputFiles: [bundle] } = await build({
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -192,6 +192,28 @@ test("everything in the wardrobe exists and can be opened", () => {
         assert.deepEqual(cleanOutfit(outfit, fresh()), outfit, "a shuffle only picks open pieces");
         assert.ok(layers(outfit).pieces.length > 0);
     }
+});
+
+test("trying something on costs nothing, and only paying for it keeps it", () => {
+    const save = fresh();
+    Object.assign(save, { points: 420 });
+    const worn = save.outfit, before = structuredClone(save);
+    const hat = tryOn(option("head", "cowboy-hat"), worn);
+    hat.tints.primary = "#06b6c6";
+    assert.equal(shown(worn, hat).head, "cowboy-hat");
+    assert.equal(shown(worn, hat).tints.head.primary, "#06b6c6");
+    assert.equal(shown(worn, null), worn);
+    assert.deepEqual(save, before, "neither the points nor what he wears has moved");
+    assert.equal(tidy({ ...save, outfit: shown(worn, hat) }).outfit.head, "none", "a save can't hold what isn't paid for");
+
+    assert.equal(buy(tryOn(option("feet", "robot-boxes"), worn), worn, save), null, "180 short");
+    assert.equal(buy(tryOn(option("back", "cedar-tree-backpack"), worn), worn, save), null, "points don't open what is won");
+    assert.deepEqual(save, before);
+
+    const bought = buy(hat, worn, save);
+    assert.deepEqual([bought.head, bought.tints.head.primary, save.points, save.bought], ["cowboy-hat", "#06b6c6", 170, ["head:cowboy-hat"]]);
+    assert.equal(buy(hat, worn, save).head, "cowboy-hat");
+    assert.equal(save.points, 170, "nothing is paid for twice");
 });
 
 test("bad saves and blocked storage never stop the game", () => {
