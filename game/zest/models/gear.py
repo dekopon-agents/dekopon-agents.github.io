@@ -1533,7 +1533,10 @@ def red_shovel():
     red = paint("gloss:shovel", "#e23b2a", "#ff5a42", scale=9, rough=0.32, coat=0.45, grain=lambda n: (n("ShaderNodeTexNoise", {"Vector": coords(n), "Scale": 60.0, "Detail": 2.0}).outputs[0], 0.0008))
     obj = sculpt("shovel", whole, ((-0.095, -0.03, -0.02), (0.095, 0.06, 0.40)), 0.0022, red)
     held([obj], 42, 22)
-    return [Piece(*fuse("shovel", [obj], 2600), ("handR",))]
+    high, low = fuse("shovel", [obj], 2600)
+    # Normals averaged over the rim tilt the flat pan, and the varnish shows what the bake can't undo as streaks.
+    modify(low, "WEIGHTED_NORMAL", weight=100)
+    return [Piece(high, low, ("handR",))]
 
 
 SWORD_AIM = (96, 40)
