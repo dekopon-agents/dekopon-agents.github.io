@@ -1,0 +1,154 @@
+import * as THREE from "three/webgpu";
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, length, mix, positionGeometry, pow, saturate, smoothstep, texture, varying, vec2, vec3, vec4 } from "three/tsl";
+import { mark } from "./props.js";
+
+/** Pieces up the sheet, and the most lengths of it drawn at once. */
+const ROWS = 7, MOST = 256;
+/** Seconds between the lines of water a hull throws off, and metres of sheet to one repeat of the picture. */
+const BEAT = 1 / 30, TILE = 1.8;
+/** Seconds after it is thrown that the picture lies on it undistorted. */
+const SPREAD = 0.28;
+/** How soon the air stops it, per second. The shader falls by the same gravity as the drops. */
+const DRAG = 1.3, GRAVITY = 9.81;
+
+/**
+ * Water thrown off an edge. It is a row of lines, each thrown from the waterline at its own moment: the foot of a line
+ * hardly leaves the water, its tip flies. Joined up they make a sheet that grows out of the hull, bends over and falls.
+ */
+export class Edge {
+    constructor(sheets) {
+        this.sheets = sheets;
+        this.lines = [];
+        this.last = null;
+        this.wait = 0;
+        this.beat = 1;
+        this.at = Math.random() * 9;
+    }
+
+    /** The line leaving the hull now. foot and tip are velocities, thick how whole the sheet is. */
+    put(dt, x, z, foot, tip, thick) {
+        const { lines, last } = this;
+        // As much of the picture as there will be water between this line's tip and the last one's in a moment.
+        if (last) this.at += Math.hypot(x + tip[0] * SPREAD - last.x - last.tip[0] * (SPREAD + dt), z + tip[2] * SPREAD - last.z - last.tip[2] * (SPREAD + dt)) / TILE;
+        this.wait -= dt;
+        const now = line(x, z, foot, tip, lines.length ? thick : 0, this.at, -dt);
+        this.last = now;
+        // The newest line stays on the hull until the next one is due.
+        if (this.wait > 0 && lines.length > 1) lines[lines.length - 1] = now;
+        else { lines.push(now); this.wait = BEAT * this.beat; }
+        this.sheets.keep(this);
+    }
+
+    /** The hull has left the water: what is in the air flies on. */
+    cut() {
+        if (!this.lines.length) return;
+        this.lines[this.lines.length - 1].thick = 0;
+        this.sheets.free(this.lines);
+        this.sheets.edges.delete(this);
+        this.lines = [];
+        this.last = null;
+        this.wait = 0;
+    }
+}
+
+/** A sheet lasts until its tip is back in the water. */
+const line = (x, z, foot, tip, thick, u, age = 0) => ({ x, z, foot, tip, thick, u, age, life: Math.max(0.12, tip[1] * 2 / GRAVITY * 1.02) });
+
+export class Sheets {
+    constructor({ map, nodes, wake, colors }) {
+        this.edges = new Set();
+        this.loose = [];
+        const geometry = new THREE.InstancedBufferGeometry(), positions = [], index = [];
+        for (let i = 0; i <= ROWS; i++) positions.push(0, i / ROWS, 0, 1, i / ROWS, 0);
+        for (let i = 0; i < ROWS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setIndex(index);
+        this.data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * 24), 24).setUsage(THREE.DynamicDrawUsage);
+        // Each piece carries the line at either end of it.
+        const ends = ["a", "b"].map((end, k) => ["spot", "foot", "tip"].map((name, i) => {
+            geometry.setAttribute(end + name, new THREE.InterleavedBufferAttribute(this.data, 4, (k * 3 + i) * 4));
+            return attribute(end + name, "vec4");
+        }));
+        geometry.instanceCount = 0;
+
+        const up = positionGeometry.y;
+        const [one, two] = ends.map(([spot, foot, tip]) => {
+            // spot: x, z, age, place in the picture. The spare ends of foot and tip hold how much of its life is gone and how thick it is.
+            const age = spot.z, speed = mix(foot.xyz, tip.xyz, up).toVar(), gone = exp(age.mul(-DRAG)).oneMinus().div(DRAG);
+            return { at: vec4(spot.xy.add(speed.xz.mul(gone)), speed.y.mul(gone).sub(age.mul(age).mul(GRAVITY / 2)), spot.w).toVar(), wear: vec2(foot.w, tip.w) };
+        });
+        const side = positionGeometry.x, at = mix(one.at, two.at, side).toVar(), flat = at.xy;
+        // Carried by the sea it came out of, so its foot is always in the water.
+        const sea = nodes.surface(flat).x.add(wake.lift(flat));
+        const place = vec3(flat.x, sea.add(at.z.max(-0.04)), flat.y).toVar();
+        const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+        material.forceSinglePass = true;
+        material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place, 1)));
+        const wear = varying(mix(one.wear, two.wear, side)), high = varying(at.z), away = varying(length(cameraPosition.sub(place)));
+        const paint = texture(map, varying(vec2(at.w, up.mul(0.97).add(0.015))));
+        // It opens into holes, strings and beads as it goes, and the tip goes first.
+        const level = wear.y.mul(pow(wear.x.mul(1.18).min(1), 1.5).oneMinus()).oneMinus();
+        // Seen close, the big holes have small ones in them.
+        const fine = texture(map, varying(vec2(at.w.mul(3.1).add(0.7), up.mul(2.3)))).g.sub(0.6);
+        const left = paint.r.add(fine.mul(wear.x.mul(0.5).add(0.14))).sub(level);
+        // White where it is thick and churned, glassy where it is stretched thin.
+        const broad = texture(map, varying(vec2(at.w.mul(0.37).add(0.4), up.mul(0.6).add(0.2)))).g;
+        const lit = smoothstep(0.32, 0.74, paint.g.mul(0.48).add(broad.mul(0.42)).add(fine.mul(0.35)).add(0.04)).mul(smoothstep(0.02, 0.30, left).mul(0.6).add(0.4)).toVar();
+        material.colorNode = mix(mix(mix(colors.crest, colors.off, 0.5), colors.foam, 0.42), colors.foam.mul(1.04), lit);
+        // Close to the eye its edges are soft, further off they are crisp.
+        material.opacityNode = smoothstep(0.0, mix(0.34, 0.17, smoothstep(1.8, 5.5, away)), left).mul(lit.mul(0.4).add(0.6)).mul(smoothstep(-0.02, 0.05, high)).mul(smoothstep(0.9, 2.2, away)).mul(smoothstep(1.0, 0.85, wear.x));
+        this.mesh = new THREE.Mesh(geometry, material);
+        this.mesh.frustumCulled = false;
+        this.mesh.renderOrder = 3;
+        this.mesh.visible = false;
+    }
+
+    keep(edge) { this.edges.add(edge); }
+
+    free(lines) { if (lines.length > 1) this.loose.push(lines); }
+
+    /** A whole sheet at once: rows of { x, z, foot, tip, thick }, side by side. */
+    burst(rows) {
+        let u = Math.random() * 9;
+        this.free(rows.map((row, i) => {
+            if (i) u += Math.max(0.1, Math.hypot(row.x - rows[i - 1].x, row.z - rows[i - 1].z) * 1.6) / TILE;
+            return line(row.x, row.z, row.foot, row.tip, row.thick, u);
+        }));
+    }
+
+    update(dt) {
+        const { data } = this, { array } = data;
+        let count = 0;
+        const draw = lines => {
+            for (const l of lines) l.age += dt;
+            // Oldest first, so only the front of the row is ever done.
+            while (lines.length > 1 && lines[0].age >= lines[0].life && lines[1].age >= lines[1].life) lines.shift();
+            for (let i = 1; i < lines.length && count < MOST; i++) {
+                const a = lines[i - 1], b = lines[i];
+                if (a.age >= a.life && b.age >= b.life) continue;
+                pack(array, count * 24, a);
+                pack(array, count * 24 + 12, b);
+                count++;
+            }
+        };
+        for (const edge of this.edges) draw(edge.lines);
+        for (const lines of this.loose) draw(lines);
+        this.loose = this.loose.filter(lines => lines.some(l => l.age < l.life));
+        this.mesh.geometry.instanceCount = count;
+        this.mesh.visible = count > 0;
+        if (count) mark(data, 0, count * 24);
+    }
+
+    clear() {
+        for (const edge of this.edges) { edge.lines = []; edge.last = null; }
+        this.edges.clear();
+        this.loose = [];
+        this.mesh.visible = false;
+    }
+}
+
+function pack(out, i, { x, z, foot, tip, thick, u, age, life }) {
+    out[i] = x; out[i + 1] = z; out[i + 2] = age; out[i + 3] = u;
+    out[i + 4] = foot[0]; out[i + 5] = foot[1]; out[i + 6] = foot[2]; out[i + 7] = Math.min(1, age / life);
+    out[i + 8] = tip[0]; out[i + 9] = tip[1]; out[i + 10] = tip[2]; out[i + 11] = thick;
+}

@@ -54,9 +54,9 @@ export class View {
         const { stage } = this;
         await stage.init();
         let done = 0;
-        const paint = (name, options) => stage.texture(name, options).then(map => { progress(++done / 12 * 0.5); return map; });
+        const paint = (name, options) => stage.texture(name, options).then(map => { progress(++done / 13 * 0.5); return map; });
         const color = { color: true }, flat = { color: true, repeat: false };
-        const names = { water: {}, wall: {}, foam: {}, caustics: {}, lip: color, spray: flat, sand: color, seabed: color, grass: color, rock: color, canopy: color };
+        const names = { water: {}, wall: {}, foam: {}, caustics: {}, lip: color, spray: flat, sheet: {}, sand: color, seabed: color, grass: color, rock: color, canopy: color };
         const maps = this.maps = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([name, options]) => [name, await paint(name, options)])));
         this.sheets = {};
         await this.painted("day");
@@ -74,7 +74,7 @@ export class View {
         this.wake = new Wake(stage.renderer, this.nodes, this.quality.wake, this.quality.span);
         this.water = new Water({ nodes: this.nodes, sky: this.sky, maps, wake: this.wake, quality: this.quality });
         this.breaker = new Breaker({ nodes: this.nodes, sky: this.sky, maps, colors: this.water.colors });
-        this.spray = new Spray({ sheet: maps.spray, scale: this.quality.spray });
+        this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
         this.place = new THREE.Group();
         scene.add(this.water.mesh, this.breaker.mesh, this.place);
         this.spray.add(scene);
@@ -161,7 +161,7 @@ export class View {
             this.sky.setShadow(20);
         }
         this.inside = on;
-        for (const o of [this.water.mesh, this.breaker.mesh, this.place, sky.clouds, this.spray.painted.mesh, this.spray.drops.mesh, ...this.racers.map(r => r.root)]) o.visible = !on;
+        for (const o of [this.water.mesh, this.breaker.mesh, this.place, sky.clouds, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
         if (!on && this.world) this.setLook(this.world.course.sky, this.world.course.water, tall(this.world.course));
     }
 
@@ -398,9 +398,13 @@ export class View {
             this.spray.burst(x + Math.sin(a) * r, y + 0.1, z + Math.cos(a) * r, Math.sin(a) * 2.4 * amount, 2.4 + Math.random() * 2.2 * amount, Math.cos(a) * 2.4 * amount, 0.9, 0.7);
         }
         if (amount > 0.7) for (let i = 0; i < 4; i++) this.spray.crown(x + (Math.random() - 0.5) * 1.2, y, z + (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.5 * amount);
-        // The blow knocks a hole in the water, but not in a ramp.
-        const wet = this.world.surface(x, z, this.time) < y + 0.3 ? amount : 0;
-        this.wake.stamp(x, z, 1.0 + 0.35 * amount, 0.35, { push: -1.6 * wet, air: 0.5 * wet });
+        this.knock(x, z, amount);
+    }
+
+    /** A blow knocks a hole in the water, as far as there is any over the sand, a ramp or a rock. */
+    knock(x, z, amount) {
+        amount *= Math.min(1, this.world.room(x, z, this.time) * 2);
+        if (amount) this.wake.stamp(x, z, 1.0 + 0.35 * amount, 0.35, { push: -1.6 * amount, air: 0.5 * amount });
     }
 
     /** One frame. ease is how far between simulation ticks we are; time is the simulation's clock. */

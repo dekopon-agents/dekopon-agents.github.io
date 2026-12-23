@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { CRAFT_SCALE, Deke } from "./deke.js";
 import { Drip, rolls } from "./emit.js";
 import { drape, fuse, own, tint } from "./materials.js";
+import { Edge } from "./sheet.js";
 import { FAR } from "./stage.js";
 import { DOWN } from "../sim/race.js";
 import { layers } from "../sim/wardrobe.js";
@@ -40,6 +41,10 @@ export class RacerView {
         this.flung = new Drip();
         this.root.visible = true;
         this.deke?.reset();
+        for (const edge of this.edges ?? []) edge.cut();
+        // Port, starboard, and the two halves of the jet.
+        this.edges = this.view.spray ? Array.from({ length: 4 }, () => new Edge(this.view.spray.sheets)) : [];
+        this.above = this.slap = this.dive = 0;
         return this;
     }
 
@@ -241,7 +246,7 @@ export class RacerView {
         if (c.down > 0 || above > 0.35 || !room) return;
         const e = 0.6, height = (along, right) => sea.height(at.x + sin * along - cos * right, at.z + cos * along + sin * right, time);
         const climb = (height(e, 0) - height(-e, 0)) / (2 * e), bank = (height(0, e) - height(0, -e)) / (2 * e), lean = at.roll + at.lean;
-        const power = Math.min(1, speed / 20), wet = 1 - c.shallow;
+        const power = Math.min(1, speed / 20);
         wake.hull(at.x, at.z, sin, cos, above + 0.02, Math.tan(clamp(at.pitch, 0.7)) - climb, -Math.tan(clamp(lean, 0.7)) - bank, 0.05 + power * 0.13);
         if (c.flying) return;
         if (c.plunge > 0.05) wash.sinking = Math.max(0, (sea.height(at.x, at.z, time + 0.03) - level) / 0.03 + (c.vx * sin + c.vz * cos) * climb - c.vy);
@@ -254,7 +259,7 @@ export class RacerView {
                 // Water pushed aside climbs the hull and rolls off as the arms of the wake, higher on the outside of a turn.
                 for (const s of [-1, 1]) {
                     // Never quite even, or the arms would be ruled across the sea.
-                    const t = time - dt * i / steps, outer = (1 + Math.max(0, -lean * s) * 2.2) * (1 + 0.45 * Math.sin(t * 23 + s) + 0.35 * Math.sin(t * 41 - s * 2));
+                    const t = time - dt * i / steps, outer = (1 + Math.max(0, -lean * s) * 2.2) * (1 - Math.min(0.85, Math.max(0, lean * s) * 2)) * (1 + 0.45 * Math.sin(t * 23 + s) + 0.35 * Math.sin(t * 41 - s * 2));
                     put(0.35, s * 0.56, 0.34, 0.05 * power, { push: (0.55 + power * 0.75) * outer * wet * n, lift: 0.022 * power * outer * wet * n });
                     put(-0.75, s * 0.61, 0.30, (0.04 + power * 0.10) * outer, { push: 0.35 * power * outer * wet * n });
                 }
@@ -275,7 +280,7 @@ export class RacerView {
 
     /** Spray in the air. */
     wet(dt, c, at, speed, sin, cos, racer) {
-        const { spray, calm } = this.view;
+        const { spray } = this.view;
         const ticks = dt * 60;
         if (c.flying && (c.flip || c.twist || c.barrel) && this.view.near(at.x, at.z) > 0.3) {
             // A spin throws a ring of water off the stern.
@@ -291,25 +296,83 @@ export class RacerView {
                 });
             }
         } else this.tails = null;
-        if (c.flying || c.down > 0) return;
-        const power = Math.min(1, speed / 20), dry = c.shallow;
-        const half = 0.36;
-        const px = (along, right) => at.x + sin * along - cos * right, pz = (along, right) => at.z + cos * along + sin * right;
-        if (speed < 4) return;
-        const near = this.view.near(at.x, at.z);
-        if (!near) return;
-        const odds = power * near * (calm ? 0.45 : 1) * (1 - dry * 0.7);
-        const turning = Math.abs(c.lean) * 1.6;
-        for (const s of [-1, 1]) {
-            const outer = Math.sign(c.lean) === -s ? 1 + turning * 1.6 : 1 - Math.min(0.6, turning * 0.5);
-            const push = 1.2 + power * 2.2 + (outer > 1 ? turning * 2.4 : 0);
-            for (let i = rolls(odds * 0.75 * outer, ticks); i > 0; i--) {
-                const along = 0.75 - Math.random() * 1.1;
-                spray.burst(px(along, half * s), at.y + 0.08, pz(along, half * s), -cos * s * push - sin * 1.5, 1.2 + power * 1.4 * outer, sin * s * push - cos * 1.5, 0.6 * outer, 0.55, c.vx * 0.82, c.vz * 0.82);
-            }
-        }
-        for (let i = rolls(odds * (0.35 + (c.boosting ? 0.9 : 0)), ticks); i > 0; i--) spray.burst(px(-1.0, 0), at.y + 0.12, pz(-1.0, 0), -sin * 2.0, 1.2 + power * 0.9 + (c.boosting ? 1.0 : 0), -cos * 2.0, 0.55, 0.6, c.vx * 0.62, c.vz * 0.62);
+        this.throwOff(dt, c, at, speed, sin, cos, ticks);
         if (racer === this.view.star) spray.tint.value.lerp(c.level >= 5 ? HOT : WHITE, Math.min(1, dt * 3));
+    }
+
+    /** Sheets off both sides of the hull and, on boost, up behind it. They start where hull and water meet and keep most of his speed. */
+    throwOff(dt, c, at, speed, sin, cos, ticks) {
+        const { view, wash } = this, { spray } = view, near = view.near(at.x, at.z), power = Math.min(1, speed / 20), { wet } = wash;
+        const dip = this.above - wash.above;
+        this.above = wash.above;
+        if (c.flying || c.down > 0 || wash.above > 0.35 || speed < 4 || wet < 0.1 || !near) {
+            for (const edge of this.edges) edge.cut();
+            return;
+        }
+        // Further off, half the lines do.
+        for (const edge of this.edges) edge.beat = near < 1 ? 2 : 1;
+        // A hull that slaps into a wave throws more.
+        this.slap = Math.max(Math.min(1, Math.max(0, dip / Math.max(dt, 0.004) - 0.5) / 2.5), this.slap - dt * 3.5);
+        const calm = view.calm ? 0.6 : 1, lean = at.roll + at.lean, sinking = Math.min(1.3, wash.sinking / 7), t = view.time;
+        const spot = (along, right) => [at.x + sin * along - cos * right, at.z + cos * along + sin * right];
+        const flung = (ahead, right, up, carry) => [c.vx * carry + sin * ahead - cos * right, up, c.vz * carry + cos * ahead + sin * right];
+        for (const [i, s] of [-1, 1].entries()) {
+            // The outside of a turn digs in, further back the harder it is, and throws a tall one.
+            const carve = Math.min(1, Math.max(0, -lean * s) * 2.1) * power, inner = Math.min(1, Math.max(0, lean * s) * 2);
+            const gust = 1 + 0.16 * Math.sin(t * 19 + s) + 0.12 * Math.sin(t * 31 - s * 2);
+            const out = (1.1 + power * 1.6 + carve * 2.6 + sinking * 2.6) * gust, up = (1.0 + power * 1.6 + carve * 5.4 + this.slap * 1.1 + sinking * 2.0) * (1 - inner * 0.6) * gust * calm;
+            const along = 0.42 - carve * 0.6, [x, z] = spot(along, s * (0.38 + carve * 0.05)), carry = 0.82 + carve * 0.05;
+            const tip = flung(0, s * out, up, carry);
+            this.edges[i].put(dt, x, z, flung(0, s * out * 0.25, 0.1, carry), tip, (0.52 + power * 0.14 + carve * 0.20 + this.slap * 0.1 + sinking * 0.1 - inner * 0.35) * wet);
+            for (let n = rolls((0.35 * power + carve * 0.6 + this.slap * 0.4) * near * calm, ticks * (3 + carve * 5) * spray.scale); n > 0; n--) spray.drip(1, x, wash.level + 0.05, z, tip, c.vx * carry, c.vz * carry);
+        }
+        // The jet stands up behind him in two halves, leaning apart.
+        for (const [i, s] of [-1, 1].entries()) {
+            const edge = this.edges[2 + i];
+            if (!c.boosting) { edge.cut(); continue; }
+            const [x, z] = spot(-1.0, s * 0.05), up = (4.3 + 0.5 * Math.sin(t * 27 + s)) * calm, tip = flung(-0.4, s * 0.8, up, 0.84);
+            edge.put(dt, x, z, flung(-0.4, 0, up * 0.7, 0.84), tip, 0.66 * wet);
+            for (let n = rolls(0.8 * near * calm, ticks * 3 * spray.scale); n > 0; n--) spray.drip(1, x, wash.level + 0.1, z, tip, c.vx * 0.84, c.vz * 0.84);
+        }
+        // Once he is mostly up again the hole closes behind him and spits.
+        if (c.deep > this.dive) this.dive = c.deep;
+        else if (this.dive && c.deep < this.dive * 0.5) {
+            if (this.dive > 0.25) this.spit(c, spot, this.dive * calm, near);
+            this.dive = 0;
+        }
+    }
+
+    /** The hole he made closes behind him and a jet stands up out of it. */
+    spit(c, spot, dive, near) {
+        const { spray, wake } = this.view, [x, z] = spot(-1.35, 0), carry = 0.8, up = 1.6 + dive * 3.4, cx = c.vx * carry, cz = c.vz * carry;
+        const ring = Array.from({ length: 9 }, (_, i) => {
+            const a = i / 8 * Math.PI * 2, sx = Math.sin(a), sz = Math.cos(a), high = up * (0.8 + Math.random() * 0.35);
+            return { x: x + sx * 0.10, z: z + sz * 0.10, foot: [cx + sx * 0.3, high * 0.3, cz + sz * 0.3], tip: [cx + sx * 0.75, high, cz + sz * 0.75], thick: 0.8 };
+        });
+        spray.sheets.burst(ring);
+        spray.drip(Math.round(26 * near * dive), x, this.wash.level + 0.1, z, [cx, up * 1.15, cz], cx, cz, 0.16);
+        wake.stamp(x, z, 0.8, 0.5, { push: 1.8 * dive, air: 0.6 * dive });
+    }
+
+    /** He comes down: a sheet out to each side the length of the hull, going along with him, lower and wider the flatter he hit. */
+    hit({ hit, grade = 1 }, c) {
+        const { view } = this, { spray } = view, near = view.near(c.x, c.z), y = view.sea.height(c.x, c.z, view.time), wet = Math.min(1 - c.shallow, view.world.room(c.x, c.z, view.time) * 2);
+        if (!near) return;
+        view.knock(c.x, c.z, Math.min(1.8, 0.35 + hit * 0.13));
+        if (wet < 0.1) return;
+        const force = Math.min(1.25, Math.max(0.12, (hit - 2) / 10)) * (view.calm ? 0.6 : 1) * wet, flat = 1 - grade;
+        const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), carry = 0.92, cx = c.vx * carry, cz = c.vz * carry;
+        const out = 1.6 + force * (3.0 + flat * 1.4), up = 1.0 + force * (3.1 - flat * 0.9);
+        for (const s of [-1, 1]) {
+            const rows = Array.from({ length: 10 }, (_, i) => {
+                const k = i / 9, along = 0.95 - k * 1.95, full = Math.sin((0.05 + k * 0.90) * Math.PI) ** 0.7 * (0.75 + Math.random() * 0.45), right = s * 0.40 * Math.min(1, (1.15 - along) * 1.6);
+                const x = c.x + sin * along - cos * right, z = c.z + cos * along + sin * right, fan = (0.5 - k) * 2.2 * force;
+                const push = f => [cx - cos * s * out * f + sin * fan * f, up * full * f, cz + sin * s * out * f + cos * fan * f];
+                return { x, z, foot: push(0.2), tip: push(1), thick: [0, 0.5][Math.min(i, 9 - i)] ?? (0.62 + force * 0.16) * wet };
+            });
+            spray.sheets.burst(rows);
+            for (const row of rows) spray.drip(Math.round(14 * force * near * spray.scale), row.x, y + 0.05, row.z, row.tip, cx, cz, 0.12);
+        }
     }
 }
 

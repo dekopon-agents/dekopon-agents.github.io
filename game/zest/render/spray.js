@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { abs, atan, attribute, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, length, mix, positionGeometry, pow, saturate, sin, smoothstep, sqrt, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 import { mark } from "./props.js";
+import { Sheets } from "./sheet.js";
 
 // What the pool keeps for each piece, one after another in a single array.
 const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, SIZE = 6, LIFE = 7, SPAN = 8, GROW = 9, DRAG = 10, KIND = 11, SPIN = 12, TURN = 13, FALL = 14, FLOOR = 15, CX = 16, CZ = 17, EACH = 18;
@@ -78,6 +79,8 @@ class Pool {
 }
 
 const billboard = (place, corner) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(place.xyz, 1)).add(vec4(corner, 0, 0)));
+/** Water about to hit the lens would hide the course, so it clears just before. */
+const clearing = place => varying(smoothstep(0.7, 2.4, length(cameraViewMatrix.mul(vec4(place.xyz, 1)).xyz)));
 const turned = (c, a) => vec2(c.x.mul(cos(a)).sub(c.y.mul(sin(a))), c.x.mul(sin(a)).add(c.y.mul(cos(a))));
 
 // Cells of the painted sheet.
@@ -126,8 +129,9 @@ export class Sparks {
 }
 
 export class Spray {
-    constructor({ sheet, scale = 1 }) {
+    constructor({ sheet, scale = 1, ...sea }) {
         this.scale = scale;
+        this.sheets = new Sheets(sea);
         this.tint = uniform(new THREE.Color(1, 1, 1));
         const paint = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
         this.painted = new Pool(Math.round(420 * scale), paint, (material, place, extra, push) => {
@@ -151,7 +155,7 @@ export class Spray {
             // White where it's lit, sea-blue in its own shade.
             material.colorNode = mix(vec3(0.52, 0.79, 0.92), vec3(1.08, 1.07, 1.05), smoothstep(0.50, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
             // Thin parts vanish first, so splashes break up instead of fading.
-            material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.55), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above));
+            material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.55), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above)).mul(clearing(place));
         }, { afloat: true });
         const drop = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
         this.drops = new Pool(Math.round(1600 * scale), drop, (material, place, extra, push) => {
@@ -167,9 +171,9 @@ export class Spray {
             const nz = sqrt(saturate(float(1).sub(r.mul(r))));
             const shine = smoothstep(0.34, 0.12, length(q.sub(vec2(-0.32, 0.40))));
             const low = smoothstep(0.55, 1.0, r).mul(saturate(q.y.mul(-0.7).add(0.55)));
-            const body = mix(vec3(0.72, 0.95, 0.97), vec3(0.24, 0.70, 0.80), nz.oneMinus().mul(0.8));
+            const body = mix(vec3(0.97, 1.01, 1.02), vec3(0.50, 0.80, 0.90), saturate(q.x.mul(0.45).sub(q.y.mul(0.65)).add(r.mul(0.35))));
             material.colorNode = mix(body, this.tint.mul(1.15), saturate(shine.add(low.mul(0.8))));
-            material.opacityNode = smoothstep(1.0, 0.86, r).mul(smoothstep(0, 0.2, varying(extra.x))).mul(nz.oneMinus().mul(0.45).add(0.5).add(shine));
+            material.opacityNode = smoothstep(1.0, 0.86, r).mul(smoothstep(0, 0.2, varying(extra.x))).mul(nz.oneMinus().mul(0.25).add(0.72).add(shine)).mul(clearing(place));
         });
     }
 
@@ -201,17 +205,30 @@ export class Spray {
         for (let i = 0; i < 9; i++) this.drops.add({ x: x + r() * 0.10, y: y + r() * 0.10, z: z + r() * 0.10, vx: vx + r() * 0.7, vy: vy + r() * 0.7, vz: vz + r() * 0.7, cx: vx, cz: vz, size: 0.010 + Math.random() ** 2 * 0.030, life: 0.45 + Math.random() * 0.35, drag: 0.1, fall: 0.8, floor: true });
     }
 
+    /** Drops torn off a sheet: the push is that of its tip, (cx, cz) the speed they share with the hull. */
+    drip(count, x, y, z, push, cx, cz, wide = 0.2) {
+        const r = () => Math.random() * 2 - 1;
+        for (let i = 0; i < count; i++) {
+            const k = 0.75 + Math.random() ** 2 * 0.75;
+            this.drops.add({ x: x + r() * wide, y: y + Math.random() * 0.05, z: z + r() * wide, vx: cx + (push[0] - cx) * k + r() * 0.5, vy: push[1] * k + r() * 0.3, vz: cz + (push[2] - cz) * k + r() * 0.5, cx, cz,
+                size: 0.014 + Math.random() ** 3 * 0.044, life: 1.2, drag: 1.1, floor: true });
+        }
+    }
+
     /** One upright crown, for landings and the breaker's foot. */
     crown(x, y, z, size, vx = 0, vz = 0) {
         this.painted.add({ x, y: y + size * 0.55, z, vx, vy: 1.2, vz, size, grow: size * 1.3, life: 0.5 + Math.random() * 0.3, drag: 1.2, fall: 0.5, kind: pick(CROWN) });
     }
 
     update(dt, height, top) {
+        this.sheets.update(dt);
         this.painted.update(dt, height, top);
         this.drops.update(dt, height, top);
     }
 
-    add(scene) { scene.add(this.painted.mesh, this.drops.mesh); }
+    add(scene) { scene.add(...this.meshes); }
 
-    clear() { this.painted.clear(); this.drops.clear(); }
+    get meshes() { return [this.sheets.mesh, this.painted.mesh, this.drops.mesh]; }
+
+    clear() { this.sheets.clear(); this.painted.clear(); this.drops.clear(); }
 }

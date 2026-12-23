@@ -9,7 +9,7 @@ const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body)
 // Anything named here can be left out, to see what it costs. The rest are features of the quality level.
 const PARTS = {
     water: v => [v.water.mesh], breaker: v => [v.breaker.mesh], land: v => [v.land?.mesh], scenery: v => [v.scenery?.group], crowd: v => [v.crowd?.group],
-    racers: v => v.racers.map(r => r.root), rivals: v => v.racers.slice(1).map(r => r.root), spray: v => [v.spray.painted.mesh, v.spray.drops.mesh], clouds: v => [v.sky.clouds],
+    racers: v => v.racers.map(r => r.root), rivals: v => v.racers.slice(1).map(r => r.root), spray: v => v.spray.meshes ?? [v.spray.painted.mesh, v.spray.drops.mesh], clouds: v => [v.sky.clouds],
     floating: v => [...v.buoys, ...v.pickups, ...v.floats].map(x => x.swarm.group)
 };
 const OFF = { occlusion: { occlusion: false }, bloom: { bloom: false }, shadow: { shadow: 0 }, msaa: { samples: 0 }, refraction: { refraction: false } };
