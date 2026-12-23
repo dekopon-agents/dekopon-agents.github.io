@@ -153,7 +153,7 @@ export class App {
         this.game.canvas.focus();
         const { seen } = this.save.data;
         if (mode !== "free" && !seen.buoys) {
-            this.hud.hint("Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ■"), ".");
+            this.hud.hint("Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), ".");
             seen.buoys = true;
             this.save.commit();
         } else if (mode === "free") this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");

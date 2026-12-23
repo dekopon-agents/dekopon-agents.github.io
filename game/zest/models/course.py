@@ -1,58 +1,93 @@
 """Buoys and everything that marks the course."""
 from propkit import *
 
-BALL, RIDE = 0.60, 0.42
+FLOAT = [(0, -0.42), (0.34, -0.42), (0.60, -0.22), (0.68, 0.06), (0.62, 0.32), (0.44, 0.50)]
 
 
-def buoy_parts(atlas, name, color, deep, bright, bands):
-    """A glossy ball riding 0.42 m above the waterline, with one raised band and a lifting eye."""
-    ball = ellipsoid((0, 0, RIDE), (BALL, BALL, BALL * 0.97))
-
-    def body(p):
-        z = p[..., 2] - RIDE
-        band = 0
-        for middle, half in bands:
-            band = band + 0.010 * (1 / (1 + np.exp((np.abs(z - middle) - half) / 0.0025))) - 0.007 * np.exp(-((np.abs(z - middle) - half - 0.004) / 0.005) ** 2)
-        return ball(p) - band
-    top = RIDE + BALL * 0.97
-    a = np.arange(30) * 2 * math.pi / 30
-    loop = np.stack([np.cos(a) * 0.118, 0 * a, top + 0.122 + np.sin(a) * 0.132], 1)
-    eye = tube(np.concatenate([loop, loop[:1]]), 0.057, k=0.004)
-    field = union(body, eye, k=0.055)
-
-    settings = dict(rough=lambda n: n.math("ADD", 0.30, n.math("MULTIPLY", cloud(3, 0.4, 0.7)(n), 0.12)), coat=0.5, bump=pebbles(26, 0.0050, 0.0008))
-    white = "#fdf6ec"
-    in_band = lambda n: n.math("MINIMUM", sum_masks(n, bands), 1.0)
-
-    def sum_masks(n, spans):
-        z = n.math("SUBTRACT", n("ShaderNodeSeparateXYZ", {0: n("ShaderNodeTexCoord").outputs["Object"]}).outputs[2], RIDE)
-        total = None
-        for middle, half in spans:
-            inside = n.math("LESS_THAN", n.math("ABSOLUTE", n.math("SUBTRACT", z, middle)), half + 0.0015)
-            total = inside if total is None else n.math("ADD", total, inside)
+def stripes(*spans):
+    """1 between each pair of heights."""
+    def mask(n):
+        z, total = n("ShaderNodeSeparateXYZ", {0: n("ShaderNodeTexCoord").outputs["Object"]}).outputs[2], 0.0
+        for low, high in spans:
+            total = n.math("ADD", total, n.math("LESS_THAN", n.math("ABSOLUTE", n.math("SUBTRACT", z, (low + high) / 2)), (high - low) / 2))
         return total
-    paintwork = paint(f"gloss:{name}", color, over(rising(RIDE + 0.05, RIDE + 0.62, amount=0.75), bright), over(rising(0.22, -0.12, amount=0.80), deep), over(cloud(3.2, 0.45, 0.70, amount=0.28), deep), over(in_band, white), **settings)
-    # The band stands proud, so rings of points run along both its edges.
-    edge = math.degrees(math.asin(bands[0][1] / BALL / 0.97))
-    angles = np.concatenate([np.linspace(-90, -edge - 1.0, 9), [-edge + 0.6, 0, edge - 0.6], np.linspace(edge + 1.0, 90, 17)])
-    low = lathe(name + ".low", [(math.cos(math.radians(a)) * BALL * (1.018 if abs(a) < edge else 1.003) if abs(a) < 90 else 0, RIDE + math.sin(math.radians(a)) * BALL * 0.973) for a in angles], paintwork, 60)
-    ring = sweep("eye.low", loop, 0.058, paintwork, sides=14, closed=True)
-    p = points_of(ring)
-    meet = np.clip((top + 0.075 - p[:, 2]) / 0.09, 0, 1)
-    p[:, :2] *= 1 + 0.28 * meet[:, None] ** 2
-    ring.data.vertices.foreach_set("co", p.ravel())
-    ball_and_eye = sculpt(name, field, ((-0.64, -0.64, -0.20), (0.64, 0.64, 1.32)), 0.0085, paintwork)
-    atlas.part(name, ball_and_eye, join(name + ".low", [low, ring]))
+    return mask
 
 
 def buoys(atlas):
-    buoy_parts(atlas, "buoy-red", "#e93b2b", "#b8241c", "#f65a42", [(0.0, 0.105)])
-    buoy_parts(atlas, "buoy-yellow", "#ffcf00", "#f2a900", "#ffe03c", [(0.0, 0.105)])
+    """Tall enough to show over a crest, and told apart by shape: red is one long cone, yellow a lemon on a stick.
+    The pennant flies toward the side to pass on."""
+    settings = dict(rough=0.30, coat=0.6, bump=pebbles(26, 0.0050, 0.0008))
+    white, teal = "#fdf6ec", "#0d5a63"
+    red = paint("gloss:buoy-red", "#e93b2b", over(cloud(3.2, 0.45, 0.70, amount=0.30), "#c92a1e"), over(rising(1.2, 3.0, amount=0.55), "#f65a42"), over(rising(0.25, -0.12, amount=0.8), "#a81f18"), over(stripes((0.10, 0.30), (1.02, 1.42), (2.02, 2.36)), white), **settings)
+    cone = rounded([*FLOAT, (0.40, 0.62), (0.075, 3.12), (0.125, 3.20), (0.125, 3.30), (0.03, 3.42), (0.026, 4.02), (0, 4.04)], [0, 0.1, 0.15, 0.2, 0.15, 0.08, 0.1, 0.04, 0.03, 0.03, 0.04, 0, 0], 7)
+    atlas.part("buoy-red", *spun("buoy-red", cone, red, 24, 0.010), 1.1)
+    yellow = paint("gloss:buoy-yellow", "#ffcf00", over(cloud(3.2, 0.45, 0.70, amount=0.30), "#f5b400"), over(rising(2.4, 3.2, amount=0.6), "#ffe03c"), over(rising(0.25, -0.12, amount=0.8), "#e09200"), over(stripes((0.10, 0.30), (2.12, 2.42)), white), over(stripes((0.46, 1.34)), teal), **settings)
+    a = np.linspace(-1, 1, 33)
+    lemon = [(0.12 + 0.58 * (1 - abs(t) ** 1.7) ** 0.9, 2.27 + 0.88 * t) for t in a]
+    stick = [*rounded([*FLOAT, (0.17, 0.62), (0.12, 1.30)], [0, 0.1, 0.15, 0.2, 0.15, 0.08, 0.12, 0], 7), *lemon, (0.09, 3.26), (0.03, 3.42), (0.026, 4.02), (0, 4.04)]
+    atlas.part("buoy-yellow", *spun("buoy-yellow", stick, yellow, 24, 0.012), 1.1)
+    for name, bright, deep in (("red", "#f0503c", "#c93426"), ("yellow", "#ffc81f", "#e39a00")):
+        cloth = banner_cloth(f"pennant-{name}", "#fff6e2", "#ecd9b0")
+        tri = lambda rows, cols, s=1.0: np.stack([(u := np.linspace(0, 1, cols)[None] * s * 0.98 + 0 * np.linspace(-1, 1, rows)[:, None]), 0 * u, np.linspace(-1, 1, rows)[:, None] * 0.29 * (1 - u * 0.97)], -1)
+        point = tri(9, 15)
+        point[..., 0] = 0.52 + point[..., 0] * 0.47
+        point[..., 1] = -0.003
+        point[..., 2] = np.linspace(-1, 1, 9)[:, None] * 0.29 * (1 - point[..., 0] / 0.98 * 0.97)
+        atlas.part(f"pennant-{name}", [sheet("pennant", tri(9, 15), cloth), sheet("pennant-tip", point, banner_cloth(f"pennant-tip-{name}", bright, deep))], sheet("pennant.low", tri(3, 6), cloth), 0.8)
 
 
 def float_buoys(atlas):
-    for name in ("buoy-red", "buoy-yellow"):
-        atlas.prop(name, name)
+    ripple = lambda p: p + np.stack([0 * p[:, 0], 0.07 * np.sin(p[:, 0] * 6.5) * np.clip(p[:, 0] * 2, 0, 1), 0 * p[:, 0]], 1)
+    atlas.prop("buoy-red", "buoy-red", ("pennant-red", then(ripple, at(x=0.02, z=3.72))))
+    atlas.prop("buoy-yellow", "buoy-yellow", ("pennant-yellow", mirrored(then(ripple, at(x=0.02, z=3.72)))))
+
+
+def slab(name, outline, near, deep, mat):
+    """A flat shape in x and z, given thickness toward +y."""
+    n = len(outline)
+    verts = [(x, y, z) for y in (near, near + deep) for x, z in outline]
+    return add(name, verts, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1)), *[(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]], mat, smooth=False)
+
+
+def strip(name, inner, outer, mat, y=-0.004):
+    """A ribbon between two lines of points, laid just in front of a face."""
+    n = len(inner)
+    return add(name, [(x, y, z) for x, z in [*inner, *outer]], [(i, i + n, i + n + 1, i + 1) for i in range(n - 1)], mat)
+
+
+def signs(atlas):
+    """Arrow boards for the bends, a disc that says turn back, and slim pins for the edge of the course."""
+    cream = paint("gloss:board", "#fff3da", over(cloud(3, 0.42, 0.68, amount=0.30), "#f2dcb0"), rough=0.5)
+    coral = paint("gloss:board-coral", "#ee4a34", over(cloud(4, 0.44, 0.7, amount=0.3), "#d43724"), rough=0.45)
+    teal = paint("gloss:board-teal", "#0d6a72", over(cloud(4, 0.44, 0.7, amount=0.3), "#0a5058"), rough=0.45)
+    back = wood("wood:board-back", "#a9693a", "#64391e", "#d9a062", axis=0, scale=4.5, depth=0.012)
+    outline = lambda k=0.0: [(-2.30 + 1.45 * k, 0), (-1.45 + 0.4 * k, -0.86 + k), (2.05 - k, -0.86 + k), (1.50 - k * 0.6, 0), (2.05 - k, 0.86 - k), (-1.45 + 0.4 * k, 0.86 - k)]
+    high = [slab("board", outline(), 0, 0.05, coral), slab("board-back", outline(), 0.05, 0.05, back), slab("board-face", outline(0.11), -0.004, 0.02, cream)]
+    for x in (-1.42, -0.38, 0.66):
+        points = [(x + 0.50, -0.56), (x, 0), (x + 0.50, 0.56)]
+        high.append(strip("chevron", points, [(px + 0.42, z) for px, z in points], coral if x > -1 else teal, -0.008))
+    atlas.part("turn-board", high, slab("turn-board.low", outline(), 0, 0.10, cream), 0.9)
+
+    ring = lambda r, n=48: [(math.cos(t) * r, math.sin(t) * r) for t in np.arange(n) * -2 * math.pi / n]
+    disc = [slab("disc", ring(1.0)[::-1], 0, 0.05, coral), slab("disc-back", ring(1.0)[::-1], 0.05, 0.05, back), slab("disc-face", ring(0.86)[::-1], -0.004, 0.02, cream)]
+    bend = np.linspace(0, math.pi, 25)
+    hook = lambda r: [(r, -0.48), *[(math.cos(t) * r, 0.08 + math.sin(t) * r) for t in bend], (-r, -0.12)]
+    disc.append(strip("hook", hook(0.24), hook(0.48), teal, -0.008))
+    disc.append(add("head", [(-0.68, -0.008, -0.10), (-0.04, -0.008, -0.10), (-0.36, -0.008, -0.56)], [(0, 2, 1)], teal))
+    atlas.part("back-disc", disc, slab("back-disc.low", ring(1.0, 20)[::-1], 0, 0.10, cream), 0.7)
+
+    pin = paint("gloss:pin", "#fdf6ec", over(stripes((-0.4, 0.10), (0.62, 1.00), (1.38, 1.76), (2.14, 2.6)), "#0d6a72"), over(cloud(4, 0.44, 0.7, amount=0.12), "#d8c9a8"), rough=0.32, coat=0.6)
+    line = rounded([(0, -0.24), (0.20, -0.24), (0.31, -0.02), (0.27, 0.18), (0.095, 0.30), (0.085, 1.9), (0, 2.55)], [0, 0.08, 0.12, 0.10, 0.08, 0.2, 0], 6)
+    atlas.part("edge-pin", *spun("edge-pin", line, pin, 10, 0.010), 0.7)
+
+
+def float_signs(atlas):
+    post = lambda x: ("gate-post", at(x=x, y=0.20, scale=0.70))
+    atlas.prop("turn-left", ("turn-board", at(z=2.62)), post(-0.95), post(1.10))
+    atlas.prop("turn-right", ("turn-board", mirrored(at(z=2.62))), post(0.95), post(-1.10))
+    atlas.prop("turn-back", ("back-disc", at(z=2.62)), post(0))
+    atlas.prop("edge-pin", "edge-pin")
 
 
 def no_wake(atlas):
@@ -175,4 +210,4 @@ def checkpoint_flags(atlas):
         atlas.after(f"checkpoint-{side}", lambda side=side: atlas.prop(f"checkpoint-{side}", "flagpole", (f"feather-{side}", then(wave, at(x=0.03, z=0.80)))))
 
 
-MAKERS = {"buoys": (buoys, float_buoys), "nowake": (no_wake, None), "banner": (start_banner, None), "flags": (checkpoint_flags, None)}
+MAKERS = {"buoys": (buoys, float_buoys), "nowake": (no_wake, None), "banner": (start_banner, None), "flags": (checkpoint_flags, None), "signs": (signs, float_signs)}

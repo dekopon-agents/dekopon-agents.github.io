@@ -22,13 +22,14 @@ const { outputFiles: [bundle] } = await build({
             export { Ghost, Recorder } from "./ghost.js";
             export { Beat, Judge, steps } from "./pace.js";
             export * as guide from "./sim/guide.js";
+            export * as posts from "./sim/signs.js";
             export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, LUMPS, SHAPES, lumps, turned } = zest;
+const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -487,6 +488,47 @@ test("the compass, the edge arrow and the way back point the right way", () => {
     const back = guide.wayBack(route, -240, 240);
     assert.equal(back.point, "NE");
     assert.ok(back.distance > 200);
+});
+
+test("from anywhere on the racing line something says where to go next", () => {
+    for (const world of WORLDS) {
+        const { turns } = posts.signs(world), { length } = world.route;
+        for (let s = 0; s < length; s += 2) assert.ok(posts.blind(world, turns, s) <= posts.LOOK, world.course.name + " at " + s);
+        for (const turn of turns) {
+            // An arrow points round the bend it stands on, and he passes on the inside of it.
+            const turning = world.route.at(turn.s + 25).yaw - world.route.at(turn.s - 25).yaw, bend = Math.atan2(Math.sin(turning), Math.cos(turning));
+            assert.ok(Math.sign(bend) === -turn.way, world.course.name + " arrow at " + turn.s);
+            assert.equal(Math.sign(world.route.nearest(turn.x, turn.z).offset), -turn.way);
+        }
+    }
+});
+
+test("signs and pins stay off the course and out of the way", () => {
+    for (const world of WORLDS) {
+        const { route, terrain, course, ramps, pickups } = world, { turns, pins, backs, rim } = posts.signs(world), name = course.name, bounds = course.bounds ?? posts.FAR;
+        const line = ({ x, z }) => route.nearest(x, z).distance;
+        assert.ok(turns.length <= 14 && pins.length <= 36, name + " is cluttered");
+        for (const turn of turns) assert.ok(line(turn) > 7 && line(turn) < guide.OFF, name + " arrow in the lane");
+        for (const pin of pins) assert.ok(line(pin) > 15 && line(pin) < guide.OFF && terrain.depth(pin.x, pin.z) > 1, name + " pin");
+        // Seen before he is put back, and never from the line.
+        for (const back of backs) assert.ok(line(back) > guide.OFF && line(back) < bounds, name + " turn-back sign");
+        for (const post of [...turns, ...pins]) {
+            for (const ramp of ramps) assert.ok(Math.hypot(post.x - ramp.x, post.z - ramp.z) > ramp.long / 2, name + " ramp");
+            for (const p of pickups) assert.ok(Math.hypot(post.x - p.x, post.z - p.z) > 2, name + " " + p.kind);
+        }
+        for (const post of rim) assert.ok(Math.max(Math.abs(post.x), Math.abs(post.z)) === posts.SHORE && terrain.height(post.x, post.z) < 0, name + " rim");
+    }
+});
+
+test("riding the wrong way is told once it is meant, and pointed on round the course", () => {
+    const { route } = new World(CALM), at = route.at(100), go = (yaw, v) => ({ vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v });
+    assert.equal(guide.wrongClock(0, go(at.yaw + Math.PI, 12), at.yaw, 0.5), 0.5);
+    assert.equal(guide.wrongClock(0.9, go(at.yaw + 1.5, 12), at.yaw, 0.5), 0, "across the course is fine");
+    assert.equal(guide.wrongClock(0.9, go(at.yaw + Math.PI, 1), at.yaw, 0.5), 0.9, "drifting settles nothing");
+    assert.equal(guide.wayBack(route, at.x, at.z, 100, 0.5), null);
+    const back = guide.wayBack(route, at.x, at.z, 100, guide.AGAINST), on = route.at(125);
+    assert.equal(back.lost, false);
+    assert.ok(Math.hypot(back.x - on.x, back.z - on.z) < 1);
 });
 
 test("waving pays once a race and never against the clock", () => {

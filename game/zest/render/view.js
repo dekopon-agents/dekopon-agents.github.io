@@ -13,6 +13,7 @@ import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
 import { staged } from "./finale.js";
+import { Markers, pointer } from "./markers.js";
 import { noise } from "../sim/terrain.js";
 import { ARCH } from "../sim/world.js";
 
@@ -26,6 +27,8 @@ const RIVAL_PAINT = {
     limey: { primary: "#f7ffe0", secondary: "#5d9e1f", accent: "#d8f06a", decal: "#a7d63a" }
 };
 const BED = 512;
+/** Fruit further off than this belongs to another part of the lap, and would lead him the wrong way. */
+const LURE = 85;
 /** How high up the beach the fans' rope runs. */
 const FENCE = 0.6;
 const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
@@ -79,7 +82,7 @@ export class View {
         scene.add(this.water.mesh, this.breaker.mesh, this.place);
         this.spray.add(scene);
         this.sparks = new Sparks();
-        this.marker = arrow();
+        this.marker = pointer();
         scene.add(this.sparks.mesh);
         this.props = new Props(stage);
         this.chase = new Chase(stage.camera);
@@ -126,13 +129,14 @@ export class View {
         place.add(this.land.mesh, this.scenery.group);
 
         const afloat = (name, list, options) => { const { center, radius } = props.ball(name); return { list, swarm: props.swarm(name, list.length, options), wide: center.length() + radius }; };
+        this.markers = new Markers(this, world);
         const buoy = color => world.buoys.filter(b => b.color === color);
-        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))]]
-            .filter(([name, list]) => list.length && props.has(name)).map(([name, list]) => afloat(name, list));
+        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))], ...this.markers.floating]
+            .filter(([name, list]) => list.length && props.has(name)).map(([name, list, options]) => afloat(name, list, options));
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.buoys, ...this.pickups, ...this.floats]) place.add(swarm.group);
-        place.add(this.marker);
+        place.add(this.marker, this.markers.group);
         this.finale = staged(this, world);
         if (this.finale) place.add(this.finale.group);
         this.fresh = true;
@@ -315,6 +319,7 @@ export class View {
         this.crowd = null;
         for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
         this.buoys = this.pickups = this.floats = [];
+        this.markers?.dispose();
         this.finale?.dispose?.();
         this.finale = null;
         this.scenery?.dispose();
@@ -460,24 +465,24 @@ export class View {
         }
         this.finale?.update(dt, race, focus);
         if (this.party) this.friends?.update(dt, 1);
-        this.point(race);
+        this.markers.update(dt, race);
     }
 
     /** Set everything that floats on the water, leaving out what the camera can't see. */
     float() {
-        const { sea, sight, time, world, top } = this;
+        const { sea, sight, time, world, top, camera: { position: eye } } = this;
         // Shadows reach no further than the sun's map, 20 m round the player.
         const seen = (x, y, z, radius) => sight.reach(x, y, z, radius + top, 30) !== Infinity;
         for (const { list, swarm, wide } of this.buoys) {
             let n = 0;
             for (let i = 0; i < list.length; i++) {
-                const b = list[i], big = b.big ?? 1;
-                if (!seen(b.x, 0, b.z, wide * big)) continue;
+                const b = list[i], big = b.big ?? 1, lean = b.lean ?? 0.7;
+                if (!big || !seen(b.x, 0, b.z, wide * big)) continue;
                 if (b.ramp) { swarm.set(n++, m4.makeRotationY(b.yaw).setPosition(b.x, world.lift(b, time), b.z)); continue; }
-                const e = 0.8, y = sea.height(b.x, b.z, time);
+                const e = 0.8, y = Math.max(sea.height(b.x, b.z, time), b.ground ?? -Infinity);
                 const sx = (sea.height(b.x + e, b.z, time) - sea.height(b.x - e, b.z, time)) / (2 * e), sz = (sea.height(b.x, b.z + e, time) - sea.height(b.x, b.z - e, time)) / (2 * e);
-                const rock = (b.kick ?? 0) * Math.sin(time * 13) * 0.7;
-                euler.set(sz * 0.7 + rock, b.yaw + Math.PI, -sx * 0.7 + Math.sin(time * 1.3 + i) * 0.05);
+                const rock = (b.kick ?? 0) * Math.sin(time * 13) * lean;
+                euler.set(sz * lean + rock, b.yaw + Math.PI, -sx * lean + Math.sin(time * 1.3 + i) * 0.07 * lean);
                 swarm.set(n++, m4.compose(pos.set(b.x, y - 0.12 * big, b.z), quat.setFromEuler(euler), size.setScalar(big)));
             }
             swarm.flush(n);
@@ -485,7 +490,7 @@ export class View {
         for (const { kind, list, swarm, wide } of this.pickups) {
             let n = 0;
             for (let i = 0; i < list.length; i++) {
-                const p = list[i], shown = p.shown ?? 1;
+                const p = list[i], shown = (p.shown ?? 1) * (kind === "zest-segment" ? Math.max(0, Math.min(1, (LURE - Math.hypot(p.x - eye.x, p.z - eye.z)) / 15)) : 1);
                 if (!shown || !seen(p.x, p.lift ?? 0, p.z, wide * 1.25 + 2)) continue;
                 const y = (p.lift ? p.lift + 0.6 + sea.level : sea.height(p.x, p.z, time) + 0.75) + Math.sin(time * 2.2 + i * 0.7) * 0.09;
                 euler.set(0, time * 1.9 + i * 0.5, 0);
@@ -506,18 +511,6 @@ export class View {
         }
     }
 
-    /** A bouncing arrow over the next buoy, on the side to pass. */
-    point(race) {
-        const next = race && race.mode !== "free" && race.player.finish === null && !this.party ? this.world.buoys[race.player.next] : null;
-        this.marker.visible = Boolean(next);
-        if (!next) return;
-        const { marker, time } = this, side = next.side, bounce = Math.abs(Math.sin(time * 4.2)) * 0.35;
-        const right = 0.95 + bounce;
-        marker.position.set(next.x - Math.cos(next.yaw) * right * side, this.sea.height(next.x, next.z, time) + 2.5, next.z + Math.sin(next.yaw) * right * side);
-        marker.rotation.set(0, next.yaw + (side > 0 ? Math.PI : 0), 0);
-        marker.children.forEach((m, i) => { m.visible = (i === 0) === (next.color === "red"); });
-    }
-
     render() {
         if (this.scenery && !this.inside) {
             const moved = this.sight.look(this.camera) || this.fresh;
@@ -531,18 +524,3 @@ export class View {
 
 /** The wardrobe's light: the plate's warm afternoon. */
 const STUDIO_WARM = { ...STUDIO, sunPower: 2.1, toward: -40, up: 48, ambient: 0.55, zenith: "#ffe9cf", horizon: "#ffdcae", ground: "#c9a58c" };
-
-/** Two fat arrows pointing along +X, one red and one yellow. */
-function arrow() {
-    const shape = new THREE.Shape([[-0.62, -0.17], [0.05, -0.17], [0.05, -0.46], [0.66, 0], [0.05, 0.46], [0.05, 0.17], [-0.62, 0.17]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const body = new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.09, bevelSegments: 4 });
-    body.translate(0, 0, -0.07);
-    const group = new THREE.Group();
-    for (const color of ["#ff4a36", "#ffc81f"]) {
-        const material = new THREE.MeshPhysicalNodeMaterial({ color, roughness: 0.35, clearcoat: 0.8, emissive: color, emissiveIntensity: 0.35 });
-        const mesh = new THREE.Mesh(body, material);
-        mesh.castShadow = true;
-        group.add(mesh);
-    }
-    return group;
-}

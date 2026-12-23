@@ -45,10 +45,21 @@ export function onMap(x, z, { minX, minZ, maxX, maxZ }, pad = 0) {
     return { ...edge, away: true, turn: Math.atan2(z - edge.z, x - edge.x) * 180 / Math.PI };
 }
 
-/** Distance and direction back to where he left the racing line at s, or null while he is on the course. */
-export function wayBack(route, x, z, s) {
-    const near = route.nearest(x, z, s);
-    if (near.distance <= OFF) return null;
-    const to = route.at(near.s);
-    return { x: to.x, z: to.z, distance: near.distance, point: cardinal(bearing(to.x - x, to.z - z)) };
+/** Seconds of riding against the course before he is told. */
+export const AGAINST = 1;
+
+/** Time spent riding against the course so far. Looking back, or a spin, doesn't count: only where he is going. */
+export function wrongClock(time, { vx, vz }, yaw, dt) {
+    const speed = Math.hypot(vx, vz), along = vx * Math.sin(yaw) + vz * Math.cos(yaw);
+    if (speed < 3) return time;
+    return along < -0.4 * speed ? time + dt : 0;
+}
+
+/** The way back to the racing line from beyond the edge, or round the right way on it. Null while he is fine.
+ *  It leads a little further on than the nearest point, so following it turns him the right way too. */
+export function wayBack(route, x, z, s, wrong = 0) {
+    const near = route.nearest(x, z, s), lost = near.distance > OFF;
+    if (!lost && wrong < AGAINST) return null;
+    const to = route.at(near.s + 25);
+    return { x: to.x, z: to.z, lost, distance: near.distance, point: cardinal(bearing(to.x - x, to.z - z)) };
 }

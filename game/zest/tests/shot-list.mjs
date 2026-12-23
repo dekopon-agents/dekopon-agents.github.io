@@ -17,6 +17,9 @@ const offshore = () => ({ x: 230, z: -40, yaw: -0.6 });
 // The first dry sand out from the start line, looking along the beach.
 const ashore = world => { for (let d = 0; d < 80; d += 0.5) for (const side of [1, -1]) { const at = world.route.at(40, side * d); if (world.terrain.height(at.x, at.z) > 0.55) return { x: at.x, z: at.z, yaw: at.yaw }; } };
 
+// Flat out against the course.
+const against = world => { game.autopilot = { steer: () => ({ throttle: 1, brake: 0, steer: 0, hop: false, boost: false }) }; const at = world.route.at(200); return { x: at.x, z: at.z, yaw: at.yaw + Math.PI }; };
+
 // The last lap's surprise, ridden by the autopilot. `near` is found by the rules alone, `then` on screen, and `more` seconds follow.
 const surprise = (id, near, then = "true", more = 0, extra = "") => ({ width: 1440, height: 810, app: true, setup: new Function("game", "return (async () => {" +
     "game.app.save.data.seen = { buoys: true, tricks: true, boost: true }; game.app.panel.replaceChildren(); await game.app.race('" + id + "', window.tweak.mode ?? 'tour');" +
@@ -63,6 +66,7 @@ export const SHOTS = {
     paused: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 14; t += 1 / 60) game.update(1 / 60); await game.app.pause(); } },
     hud: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 19; t += 1 / 60) game.update(1 / 60); } },
     "hud-off": { width: 1440, height: 810, app: true, setup: put("free", 0.5, offshore) },
+    "hud-wrong": { width: 1440, height: 810, app: true, setup: put("tour", 2.6, against) },
     "hud-sand": { width: 1440, height: 810, app: true, setup: put("tour", 4.5, ashore) },
     "hud-free-sand": { width: 1440, height: 810, app: true, setup: put("free", 4.5, ashore) },
     results: { width: 1440, height: 810, app: true, setup: async game => { game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); for (let t = 0; t < 130 && !game.race.done; t += 1 / 60) game.update(1 / 60); for (let t = 0; t < 5; t += 1 / 60) { game.update(1 / 60); if (!(Math.round(t * 60) % 60)) await new Promise(r => setTimeout(r, 30)); } } },
@@ -90,7 +94,7 @@ export const SHOTS = {
 };
 
 // The same screens on a phone, both ways up.
-for (const name of ["title", "courses", "hud", "hud-off", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe", ...Object.keys(SHOTS).filter(name => name.startsWith("finale-"))]) {
+for (const name of ["title", "courses", "hud", "hud-off", "hud-wrong", "hud-sand", "hud-free-sand", "paused", "results", "settings", "wardrobe", ...Object.keys(SHOTS).filter(name => name.startsWith("finale-"))]) {
     SHOTS[name + "-tall"] = { ...SHOTS[name], width: 390, height: 844, phone: true };
     SHOTS[name + "-wide"] = { ...SHOTS[name], width: 844, height: 390, phone: true };
 }
