@@ -89,7 +89,8 @@ export class App {
         this.panel.replaceChildren(...(element ? [element] : []));
         this.input.active = name === "race";
         if (name !== "race") this.input.release();
-        const first = element?.querySelector("button.hot, button:not([disabled]):not([tabindex='-1'])");
+        // Two queries: one list would take whichever comes first on the page, which is Back.
+        const first = element?.querySelector("button.hot") ?? element?.querySelector("button:not([disabled]):not([tabindex='-1'])");
         first?.focus({ preventScroll: true, focusVisible: this.input.device !== "touch" });
     }
 
