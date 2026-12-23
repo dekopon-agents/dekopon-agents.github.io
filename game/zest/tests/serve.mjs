@@ -7,9 +7,24 @@ import { oneThree } from "../../../scripts/one-three.mjs";
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json" };
 
-export async function serve({ quality = "high", webgl = false } = {}) {
+/** Start the game by itself, with its handle on window.game. */
+const wire = (body, options) => body
+    .replace("await start({ canvas, progress });", "document.body.classList.add('playing'); window.game = await start({ canvas, ..." + JSON.stringify(options) + " }).catch(e => { window.failed = [e?.type, e?.message, e?.stack, String(e)].join(' | '); });")
+    .replace("play.onclick = async", "setTimeout(() => play.click()); play.onclick = async");
+
+/** self: serve the dressed page to any browser, with no help from Playwright: { entry, options, heard }. heard gets what the page posts back. */
+export async function serve({ quality = "high", webgl = false, self = null } = {}) {
     const server = createServer(async (request, response) => {
-        let file = path.join("_site", decodeURIComponent(new URL(request.url, "http://x").pathname));
+        const { pathname } = new URL(request.url, "http://x");
+        if (self && request.method === "POST") {
+            let text = "";
+            for await (const part of request) text += part;
+            response.end();
+            return self.heard(JSON.parse(text));
+        }
+        if (self && pathname === "/assets/zest/main.js") return response.writeHead(200, { "content-type": "text/javascript" }).end(bundle.text);
+        if (self && pathname === "/play/zest-coast/") return response.writeHead(200, { "content-type": "text/html" }).end(wire(await readFile("_site/play/zest-coast/index.html", "utf8"), { webgl, quality, ...self.options }));
+        let file = path.join("_site", decodeURIComponent(pathname));
         if (!path.extname(file)) file = path.join(file, "index.html");
         try {
             const body = await readFile(file);
@@ -18,16 +33,13 @@ export async function serve({ quality = "high", webgl = false } = {}) {
         } catch { response.writeHead(404); response.end(); }
     }).listen(0);
     await new Promise(resolve => server.once("listening", resolve));
-    const { outputFiles: [bundle] } = await build({ entryPoints: ["game/zest/tests/stage.js"], bundle: true, write: false, format: "esm", target: "es2022", plugins: [oneThree] });
+    const { outputFiles: [bundle] } = await build({ entryPoints: [self?.entry ?? "game/zest/tests/stage.js"], bundle: true, write: false, format: "esm", target: "es2022", plugins: [oneThree] });
     /** app: with menus and saves; otherwise just the scene. */
     async function dress(page, { app = false } = {}) {
-        const options = JSON.stringify({ bare: !app, manual: true, webgl, quality });
+        const options = { bare: !app, manual: true, webgl, quality };
         await page.route("**/play/zest-coast/", async route => {
             const reply = await route.fetch();
-            const body = (await reply.text())
-                .replace("await start({ canvas, progress });", "document.body.classList.add('playing'); window.game = await start({ canvas, ..." + options + " }).catch(e => { window.failed = [e?.type, e?.message, e?.stack, String(e)].join(' | '); });")
-                .replace("play.onclick = async", "setTimeout(() => play.click()); play.onclick = async");
-            await route.fulfill({ response: reply, body });
+            await route.fulfill({ response: reply, body: wire(await reply.text(), options) });
         });
         await page.route("**/assets/zest/main.js", route => route.fulfill({ contentType: "text/javascript", body: bundle.text }));
     }
