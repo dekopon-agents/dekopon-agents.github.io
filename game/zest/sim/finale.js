@@ -116,7 +116,68 @@ function runUp({ ramp, from }, { craft: c }, reach, past) {
     return u > -70 && u < past && v < 16 + Math.max(0, -u) * 0.3 ? from.at(u + reach * 0.8, (c.vx * from.cos - c.vz * from.sin) * 0.4) : null;
 }
 
-const KINDS = { vault: Vault };
+/** Sunny Side Up: the breakers grow, and each brings a golden dekopon along on its crest, to one side of the line. */
+class Wave {
+    constructor(world, { s, over, crest, aside, reach }) {
+        this.takes = 6;
+        this.s = s;
+        this.sea = world.sea;
+        this.reach = reach;
+        const r = this.roller = world.sea.waves.roller;
+        this.calm = { height: r.height, crest: r.crest };
+        this.big = { height: r.height * over, crest };
+        // Where the line crosses each part of the breakers' run, so the dekopon always comes past it.
+        this.path = [];
+        for (let i = 0; i < world.route.count; i++) {
+            const x = world.route.x[i] - r.x, z = world.route.z[i] - r.z, along = x * r.dx + z * r.dz, across = x * r.dz - z * r.dx;
+            if (Math.abs(across) < r.width / 2 && Math.abs(along) < r.run / 2) this.path.push({ along, across: Math.min(across + aside, r.width * 0.28) });
+        }
+        this.path.sort((a, b) => a.along - b.along);
+        const { x, z } = this.at(0);
+        this.spot = new Spot(x, z, Math.atan2(r.dx, r.dz));
+    }
+
+    set(world, k) { for (const key in this.calm) this.roller[key] = this.calm[key] + (this.big[key] - this.calm[key]) * k; }
+
+    /** Where the dekopon rides on a crest that has come this far. */
+    at(along) {
+        const { roller: r, path } = this, i = path.findIndex(p => p.along >= along), a = path[Math.max(0, i - 1)], b = path[i < 0 ? path.length - 1 : i];
+        const f = b.along > a.along ? clamp((along - a.along) / (b.along - a.along), 0, 1) : 0, across = a.across + (b.across - a.across) * f;
+        return { x: r.x + r.dx * along + r.dz * across, z: r.z + r.dz * along - r.dx * across, along, across };
+    }
+
+    /** Every dekopon out there now. */
+    riders(t) {
+        const { roller: r } = this, list = [], room = r.run / 2 - 24;
+        for (let along = this.sea.rollerAt(r.x, r.z, t).front - r.apart * 2; along <= room; along += r.apart) if (along >= -room) list.push(this.at(along));
+        return list;
+    }
+
+    /** Over the top from behind, beside the dekopon. On the water or well above it, as long as he comes down in one piece. */
+    crossed(racer, t) {
+        const { craft: c } = racer, { gap, front, strength } = this.sea.rollerAt(c.x, c.z, t), was = racer.gap;
+        racer.gap = gap;
+        if (!(was <= 0 && gap > 0 && gap < 5) || strength < 0.6) return false;
+        const { x, z } = this.at(front);
+        return Math.hypot(c.x - x, c.z - z) < this.reach;
+    }
+
+    landed(racer, { air }) { return air > 0.6; }
+
+    line({ craft: c }, reach, t) {
+        const { roller: r } = this, along = (c.x - r.x) * r.dx + (c.z - r.z) * r.dz, pace = Math.max(3, c.vx * r.dx + c.vz * r.dz - r.speed);
+        let best = null;
+        for (const rider of this.riders(t)) {
+            const until = rider.along - along;
+            if (until > -1 && until < 60 && (!best || until < best.until)) best = { until, meet: rider.along + r.speed * until / pace };
+        }
+        if (!best || best.meet > r.run / 2 - 20) return null;
+        const to = this.at(best.meet), dx = to.x - c.x, dz = to.z - c.z, d = Math.hypot(dx, dz), k = Math.max(0, reach * 0.7 - d);
+        return d < 75 ? { x: to.x + r.dx * k, z: to.z + r.dz * k } : null;
+    }
+}
+
+const KINDS = { vault: Vault, wave: Wave };
 
 /** What a course has in store, where it stands. */
 export function setPiece(world) {

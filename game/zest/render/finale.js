@@ -70,6 +70,31 @@ class VaultView {
     paid(racer) { burst(this.view, racer.craft); }
 }
 
+class WaveView {
+    constructor(view, world, site) {
+        Object.assign(this, { view, world, site });
+        this.group = new THREE.Group();
+        if (!view.props.has("golden-dekopon")) return;
+        this.riders = view.props.swarm("golden-dekopon", 4, { far: true });
+        this.group.add(this.riders.group);
+    }
+
+    update(dt, race, focus) {
+        const { view, site, riders } = this, k = race?.finale?.k ?? 0, { time, sea } = view;
+        if (!riders) return;
+        const list = k > 0.05 && !race.player.bonus ? site.riders(time) : [];
+        list.forEach(({ x, z }, i) => {
+            const grown = k * Math.min(1, sea.rollerAt(x, z, time).strength * 2) * 3.4, y = sea.height(x, z, time) + 0.5 + grown * 0.32 + Math.sin(time * 3 + i) * 0.12;
+            m4.makeRotationY(time * 1.6 + i).scale(size.setScalar(Math.max(0.001, grown))).setPosition(x, y, z);
+            riders.set(i, m4);
+            if (!view.calm && Math.hypot(x - focus.x, z - focus.z) < 110 && Math.random() < dt * 12) view.sparks.glint(x + Math.random() - 0.5, y + 0.6, z + Math.random() - 0.5, [0, 0, 1, 5], 3);
+        });
+        riders.flush(list.length);
+    }
+
+    paid(racer) { burst(this.view, racer.craft); }
+}
+
 /** Paper, glints and a roar for whoever pulled it off. */
 function burst(view, c) {
     if (view.calm) return;
@@ -79,4 +104,4 @@ function burst(view, c) {
     view.roar = 3;
 }
 
-const KINDS = { vault: VaultView };
+const KINDS = { vault: VaultView, wave: WaveView };

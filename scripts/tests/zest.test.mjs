@@ -643,3 +643,22 @@ test("the vault is solid until it opens, and whoever hits it is back on the line
     assert.equal(ramp.sunk, 0);
     race.finale.rest();
 });
+
+test("the golden dekopon rides the crest, and only going over the top beside it and landing pays", () => {
+    const world = WORLDS.find(w => w.course.finale?.kind === "wave"), { roller } = world.sea.waves, small = roller.height;
+    const race = new Race(world, { mode: "stunt" }), site = world.finale;
+    assert.equal(roller.height, small * 2);
+    for (let t = 0; t < 40; t += 0.7) for (const { x, z, along } of site.riders(t)) {
+        const { gap } = world.sea.rollerAt(x, z, t);
+        assert.ok(Math.abs(gap) < 0.5, "on the crest at " + t + ", off by " + gap);
+        assert.ok(Math.abs(along) <= roller.run / 2);
+    }
+    const { player } = race;
+    for (const [air, bad, paid] of [[0.3, false, 0], [1.2, true, 0], [1.2, false, 10000]]) {
+        player.leap = { until: race.clock + 4 };
+        race.finale.happened(player, "land", { air, bad });
+        assert.equal(player.bonus, paid);
+    }
+    race.finale.rest();
+    assert.equal(roller.height, small);
+});
