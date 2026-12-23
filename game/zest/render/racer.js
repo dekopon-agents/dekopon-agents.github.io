@@ -40,7 +40,8 @@ export class RacerView {
         this.crouch = this.look = this.squash = this.thrown = 0;
         // His own weight on his legs, and what he does about the water ahead.
         this.lift = this.rising = this.brace = this.into = 0;
-        this.sunk = 0.17;
+        this.sunk = 0.26;
+        this.slid = 0;
         this.speed = { x: 0, y: 0, z: 0 };
         this.flung = new Drip();
         for (const edge of this.edges ?? []) edge.cut();
@@ -138,7 +139,7 @@ export class RacerView {
         for (const k of KEYS) at[k] = k === "yaw" || k === "flip" || k === "twist" || k === "barrel" ? turnBetween(was[k], now[k], f) : was[k] + (now[k] - was[k]) * f;
         if (Math.hypot(now.x - was.x, now.z - was.z) > 4) { at.x = now.x; at.z = now.z; at.y = now.y; at.yaw = now.yaw; }
         // Hulls sit in the water at rest and ride up onto it with speed.
-        this.sunk += ((c.flying || c.down > 0 ? 0.05 : 0.17 - Math.min(0.10, Math.hypot(c.vx, c.vz) * 0.008)) - this.sunk) * Math.min(1, dt * 6);
+        this.sunk += ((c.flying || c.down > 0 ? 0.05 : 0.26 - Math.min(0.19, Math.hypot(c.vx, c.vz) * 0.015)) - this.sunk) * Math.min(1, dt * 6);
         this.root.position.set(at.x, at.y - this.sunk, at.z);
         this.tilt.rotation.set(-at.pitch, at.yaw, at.roll + at.lean, "YXZ");
         this.spin.rotation.set(at.flip, -at.twist, at.barrel, "YXZ");
@@ -303,8 +304,11 @@ export class RacerView {
         const e = 0.6, height = (along, right) => sea.height(at.x + sin * along - cos * right, at.z + cos * along + sin * right, time);
         const climb = (height(e, 0) - height(-e, 0)) / (2 * e), bank = (height(0, e) - height(0, -e)) / (2 * e), lean = at.roll + at.lean;
         const power = Math.min(1, speed / 20);
-        wake.hull(at.x, at.z, sin, cos, above + 0.02, Math.tan(clamp(at.pitch, 0.7)) - climb, -Math.tan(clamp(lean, 0.7)) - bank, 0.05 + power * 0.13);
+        // Under way he planes in a hollow of his own; at rest the sea stands a hand's breadth up his sides.
+        const rise = Math.tan(clamp(at.pitch, 0.7)) - climb;
+        wake.hull(at.x, at.z, sin, cos, above + 0.02 + Math.max(0, 1 - speed / 12) * 0.22, rise, -Math.tan(clamp(lean, 0.7)) - bank, 0.05 + power * 0.13);
         if (c.flying) return;
+        this.fringe(dt, at, speed, sin, cos, above, rise, wet, power);
         if (c.plunge > 0.05) wash.sinking = Math.max(0, (sea.height(at.x, at.z, time + 0.03) - level) / 0.03 + (c.vx * sin + c.vz * cos) * climb - c.vy);
         // A slow frame is drawn as the ticks it is made of, or the wake would come out in beads.
         const ticks = dt * 60, steps = Math.max(1, Math.round(ticks)), n = ticks / steps, airy = room * n;
@@ -333,6 +337,16 @@ export class RacerView {
                 put(0, 0, 1.45 + c.deep * 0.5, 0.12 * force, { push: 1.25 * force * airy, air: 0.16 * force * airy, ring: 1 });
             }
         }
+    }
+
+    /** Froth along the waterline, shorter by whichever end he has lifted clear. */
+    fringe(dt, at, speed, sin, cos, above, rise, wet, power) {
+        const { froth, camera: { position: eye } } = this.view, deep = Math.max(0.03, -above);
+        // The pattern goes by no faster than the eye can follow.
+        this.slid += Math.min(speed, 5) * dt;
+        if (this.faint || Math.hypot(at.x - eye.x, at.z - eye.z) > 65) return;
+        const bow = rise > 0.01 ? Math.min(0.75, Math.max(0.05, deep / rise)) : 0.75, stern = rise < -0.01 ? Math.min(0.76, Math.max(0.3, deep / -rise)) : 0.76, mid = (bow - stern) / 2;
+        froth.ring(at.x + sin * mid, at.z + cos * mid, at.yaw, { a: 0.43 - power * 0.04, b: (bow + stern) / 2 - 0.03, square: 0.77 }, { wide: 0.34 + power * 0.10, strong: wet, seed: this.seed ??= Math.random(), slid: this.slid });
     }
 
     /** Spray in the air. */
