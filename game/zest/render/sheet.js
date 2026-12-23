@@ -1,9 +1,10 @@
 import * as THREE from "three/webgpu";
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, length, mix, positionGeometry, pow, saturate, smoothstep, texture, varying, vec2, vec3, vec4 } from "three/tsl";
+import { shares } from "./emit.js";
 import { mark } from "./props.js";
 
-/** Pieces up the sheet, and the most lengths of it drawn at once. */
-const ROWS = 7, MOST = 256;
+/** Pieces up the sheet, the most lengths of it drawn at once, and how many of them moving hulls leave for landings. */
+const ROWS = 7, MOST = 384, LANDINGS = 96;
 /** Seconds between the lines of water a hull throws off, and metres of sheet to one repeat of the picture. */
 const BEAT = 1 / 30, TILE = 1.8;
 /** Seconds after it is thrown that the picture lies on it undistorted. */
@@ -16,8 +17,10 @@ const DRAG = 1.3, GRAVITY = 9.81;
  * hardly leaves the water, its tip flies. Joined up they make a sheet that grows out of the hull, bends over and falls.
  */
 export class Edge {
-    constructor(sheets) {
+    /** whose: the rider, or anything with a rank, 0 nearest the eye. */
+    constructor(sheets, whose = NEAREST) {
         this.sheets = sheets;
+        this.whose = whose;
         this.lines = [];
         this.last = null;
         this.wait = 0;
@@ -43,7 +46,7 @@ export class Edge {
     cut() {
         if (!this.lines.length) return;
         this.lines[this.lines.length - 1].thick = 0;
-        this.sheets.free(this.lines);
+        this.sheets.free(this.lines, this.whose);
         this.sheets.edges.delete(this);
         this.lines = [];
         this.last = null;
@@ -53,6 +56,8 @@ export class Edge {
 
 /** A sheet lasts until its tip is back in the water. */
 const line = (x, z, foot, tip, thick, u, age = 0) => ({ x, z, foot, tip, thick, u, age, life: Math.max(0.12, tip[1] * 2 / GRAVITY * 1.02) });
+
+const NEAREST = { rank: 0 };
 
 export class Sheets {
     constructor({ map, nodes, wake, colors }) {
@@ -105,25 +110,29 @@ export class Sheets {
 
     keep(edge) { this.edges.add(edge); }
 
-    free(lines) { if (lines.length > 1) this.loose.push(lines); }
+    free(lines, whose = NEAREST) { if (lines.length > 1) this.loose.push(Object.assign(lines, { whose })); }
 
     /** A whole sheet at once: rows of { x, z, foot, tip, thick }, side by side. */
-    burst(rows) {
+    burst(rows, whose) {
         let u = Math.random() * 9;
         this.free(rows.map((row, i) => {
             if (i) u += Math.max(0.1, Math.hypot(row.x - rows[i - 1].x, row.z - rows[i - 1].z) * 1.6) / TILE;
             return line(row.x, row.z, row.foot, row.tip, row.thick, u);
-        }));
+        }), whose);
     }
 
     update(dt) {
         const { data } = this, { array } = data;
         let count = 0;
-        const draw = lines => {
+        const age = lines => {
             for (const l of lines) l.age += dt;
             // Oldest first, so only the front of the row is ever done.
             while (lines.length > 1 && lines[0].age >= lines[0].life && lines[1].age >= lines[1].life) lines.shift();
-            for (let i = 1; i < lines.length && count < MOST; i++) {
+            return lines;
+        };
+        // What has to go is what left the hull longest ago.
+        const draw = (lines, most) => {
+            for (let i = Math.max(1, lines.length - most); i < lines.length; i++) {
                 const a = lines[i - 1], b = lines[i];
                 if (a.age >= a.life && b.age >= b.life) continue;
                 pack(array, count * 24, a);
@@ -131,9 +140,18 @@ export class Sheets {
                 count++;
             }
         };
-        for (const edge of this.edges) draw(edge.lines);
-        for (const lines of this.loose) draw(lines);
-        this.loose = this.loose.filter(lines => lines.some(l => l.age < l.life));
+        const near = (a, b) => a.whose.rank - b.whose.rank, long = lines => lines.length - 1;
+        const edges = [...this.edges].sort(near), loose = this.loose.sort(near), riders = [...new Set(edges.map(e => e.whose))];
+        for (const { lines } of edges) age(lines);
+        this.loose = loose.filter(lines => age(lines).some(l => l.age < l.life));
+        const kept = Math.min(LANDINGS, this.loose.reduce((sum, lines) => sum + long(lines), 0));
+        const wants = riders.map(who => edges.filter(e => e.whose === who).map(e => long(e.lines))), got = shares(wants.map(w => w.reduce((a, b) => a + b, 0)), MOST - kept);
+        riders.forEach((who, i) => {
+            const each = shares(wants[i], got[i]);
+            edges.filter(e => e.whose === who).forEach((e, k) => draw(e.lines, each[k]));
+        });
+        // The nearest landings first, in all that is left.
+        for (const lines of this.loose) if (count < MOST) draw(lines, MOST - count);
         this.mesh.geometry.instanceCount = count;
         this.mesh.visible = count > 0;
         if (count) mark(data, 0, count * 24);

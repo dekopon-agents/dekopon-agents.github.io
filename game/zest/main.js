@@ -77,7 +77,7 @@ export class Game {
         await view.haunt(null);
         const c = this.race.player.craft, spot = world.course.title ?? { x: c.x, z: c.z, yaw: 180 };
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
-        view.racers[0].jump(c);
+        view.own.jump(c);
         view.party = false;
         view.finale?.clear?.();
         view.place3d(c);
@@ -109,10 +109,10 @@ export class Game {
 
     async redress(outfit) {
         this.outfit = outfit;
-        for (const racer of [this.state === "garage" ? this.model : this.view.racers[0]]) await racer?.wear(outfit);
+        await (this.state === "garage" ? this.model : this.view.own)?.wear(outfit);
     }
 
-    emote(name) { (this.state === "garage" ? this.model : this.view.racers[0])?.play(name, 2); }
+    emote(name) { (this.state === "garage" ? this.model : this.view.own)?.play(name, 2); }
     spinTo(yaw) { this.turn.to = yaw; }
 
     frame(slot) {
@@ -123,14 +123,14 @@ export class Game {
 
     /** Advance the rules in fixed steps and leave the remainder for easing. */
     advance(dt, input) {
-        const { race, view } = this, player = view.racers[0];
+        const { race, view } = this, player = view.own;
         this.spare += dt;
         const act = input?.read(dt) ?? STILL;
         let ticks = 0;
         while (this.spare >= STEP && ticks++ < 6) {
             this.spare -= STEP;
             race.step(this.autopilot ? this.autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
-            race.racers.forEach((racer, i) => view.racers[i].snapshot(racer.craft));
+            for (const racer of race.racers) view.rider(racer).snapshot(racer.craft);
         }
         if (this.spare > STEP) this.spare = 0;
         for (const event of race.drain()) this.happened(event);
@@ -145,7 +145,7 @@ export class Game {
     /** Waving near the sand sets the fans off. */
     wave() {
         const { race, view } = this;
-        view.racers[0].play(this.outfit.emote, 1.8);
+        view.own.play(this.outfit.emote, 1.8);
         this.app?.audio.cue("emote", { name: this.outfit.emote });
         if (view.fansClose > 48) return;
         view.roar = 3;
@@ -156,7 +156,7 @@ export class Game {
     happened(event) {
         const { view, race } = this, mine = event.racer === race.player, c = event.racer?.craft;
         if (event.type === "land") {
-            view.racers[race.racers.indexOf(event.racer)].hit(event, c);
+            view.rider(event.racer).hit(event, c);
             // Sinking softens the jolt.
             if (mine) { view.chase.kick(Math.min(1, event.hit * 0.09) * (1 - event.plunge * 0.5)); view.chase.thump(Math.min(16, event.hit) * event.plunge); }
         }
@@ -164,7 +164,7 @@ export class Game {
         if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
-            view.racers[race.racers.indexOf(event.racer)].jump(c);
+            view.rider(event.racer).jump(c);
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
@@ -180,8 +180,8 @@ export class Game {
         const spot = this.home = view.podium(race.world.course.title ?? c, results.place);
         view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0 });
-        view.racers[0].jump(c);
-        view.racers.slice(1).forEach(r => { r.root.visible = false; });
+        view.own.jump(c);
+        for (const r of view.racers) if (r !== view.own) r.root.visible = false;
         view.watch.set(c.x, 0, c.z);
         view.party = true;
         race.player.gaze = -0.75;
@@ -192,13 +192,13 @@ export class Game {
     photo({ yaw, up, back }) {
         const { view } = this;
         view.update(0, { race: this.race, ease: 1, time: view.time });
-        view.chase.orbit(view.racers[0].at, { yaw, up, back, fov: 46 });
+        view.chase.orbit(view.own.at, { yaw, up, back, fov: 46 });
         this.render();
     }
 
     /** Floating gently in place, for the title and results. */
     float(dt) {
-        const { race, view, home } = this, c = race.player.craft, player = view.racers[0];
+        const { race, view, home } = this, c = race.player.craft, player = view.own;
         this.idle += dt;
         race.clock += dt;
         const t = race.clock, sea = race.world;
@@ -240,7 +240,7 @@ export class Game {
         if (state === "race") {
             const { app } = this;
             if (app && !app.running) {
-                if (app.screen === "photo") this.view.chase.orbit(this.view.racers[0].at, { ...app.shot, fov: 46 });
+                if (app.screen === "photo") this.view.chase.orbit(this.view.own.at, { ...app.shot, fov: 46 });
                 return;
             }
             this.advance(dt, app?.input);

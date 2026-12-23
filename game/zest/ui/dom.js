@@ -31,6 +31,11 @@ export const clock = seconds => {
     return Math.floor(n / 600) + ":" + String(Math.floor(n / 10) % 60).padStart(2, "0") + "." + n % 10;
 };
 
-export const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];
+export const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+export const PLACE = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
+const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a" };
+/** One for each friend, by seat. */
+export const SEATS = ["#ff9229", "#ffd62e", "#ff5470", "#9be04a", "#b69aff", "#5fd3ff", "#ff9be6", "#ffffff"];
+export const colorOf = racer => SEATS[racer.seat] ?? COLORS[racer.who];
 export const points = n => Math.round(n).toLocaleString("en-US");
 export const card = id => "/assets/zest/cards/" + id + ".webp";

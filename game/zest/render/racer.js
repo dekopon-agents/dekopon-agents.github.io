@@ -17,6 +17,8 @@ export class RacerView {
     constructor(view, who) {
         this.view = view;
         this.who = who;
+        /** How many riders are nearer the eye. The view keeps it. */
+        this.rank = 0;
         this.root = new THREE.Group();
         this.tilt = new THREE.Group();
         this.spin = new THREE.Group();
@@ -43,7 +45,7 @@ export class RacerView {
         this.flung = new Drip();
         for (const edge of this.edges ?? []) edge.cut();
         // Port, starboard, and the two halves of the jet.
-        this.edges = this.view.spray ? Array.from({ length: 4 }, () => new Edge(this.view.spray.sheets)) : [];
+        this.edges = this.view.spray ? Array.from({ length: 4 }, () => new Edge(this.view.spray.sheets, this)) : [];
         this.above = this.slap = this.dive = 0;
         this.root.visible = true;
         this.deke?.reset();
@@ -97,9 +99,21 @@ export class RacerView {
             this.mount(craft);
         }
         tint(this.paint, tints.craft);
+        this.shadeless = this.dressed = null;
+        this.faint = false;
     }
 
-    async wear(outfit) { this.apply(outfit, await this.fetch(outfit)); }
+    async wear(outfit) {
+        this.apply(outfit, await this.fetch(outfit));
+        this.dressed = JSON.stringify(outfit);
+    }
+
+    /** Out in the distance behind four others nobody misses his shadow, which costs as much to draw as he does. */
+    plain(on) {
+        if (this.shadeless === on) return;
+        this.shadeless = on;
+        this.root.traverse(o => { if (o.isMesh) o.castShadow = !on && (o.userData.shade ??= o.castShadow); });
+    }
 
     /** Remember where the last tick left him. */
     snapshot(c) {
@@ -113,7 +127,7 @@ export class RacerView {
     play(emote, length = 1.6) { this.emote = { name: emote, time: 0, length }; }
 
     update(dt, f, racer, t) {
-        const { was, now, at, view, deke } = this, c = racer.craft, [first] = view.racers;
+        const { was, now, at, view, deke } = this, c = racer.craft, { own } = view;
         for (const k of KEYS) at[k] = k === "yaw" || k === "flip" || k === "twist" || k === "barrel" ? turnBetween(was[k], now[k], f) : was[k] + (now[k] - was[k]) * f;
         if (Math.hypot(now.x - was.x, now.z - was.z) > 4) { at.x = now.x; at.z = now.z; at.y = now.y; at.yaw = now.yaw; }
         // Hulls sit in the water at rest and ride up onto it with speed.
@@ -148,12 +162,12 @@ export class RacerView {
             deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? this.brace * 0.22 - 0.10 : 0, emote: e?.name, ease, time: t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
-        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || first.sat && Math.hypot(at.x - first.sat.x, at.z - first.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
+        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
         this.press(dt, c, at, speed, sin, cos);
         this.wet(dt, c, at, speed, sin, cos, racer);
         // The sand that came up with him takes a while to rinse off.
-        if (this === first) deke.cake(this.sat ? 1 : Math.max(0, (deke.caked ?? 0) - dt * 0.4));
-        const { x, z } = first.root.position;
+        if (this === own) deke.cake(this.sat ? 1 : Math.max(0, (deke.caked ?? 0) - dt * 0.4));
+        const { x, z } = own.root.position;
         const away = Math.hypot(at.x - x, at.z - z);
         this.recede(away > 22 ? 2 : away > 9 ? 1 : 0);
     }
@@ -205,6 +219,19 @@ export class RacerView {
             o.castShadow = false;
             for (const m of [o.material].flat()) { m.transparent = true; m.opacity = opacity; m.depthWrite = true; }
         });
+        this.faint = true;
+    }
+
+    /** A friend nobody has heard from goes thin, then is gone. */
+    thin(silent) {
+        const { faint = false } = this;
+        this.quiet = silent ? (this.quiet ?? 0) + 1 : 0;
+        this.root.visible = this.quiet < 180;
+        if (faint === silent) return;
+        if (silent) return this.fade(0.4);
+        this.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) { m.transparent = false; m.opacity = 1; } });
+        this.faint = false;
+        this.shadeless = null;
     }
 
     /** Follow a recorded run. */
@@ -231,7 +258,7 @@ export class RacerView {
         const sin = Math.sin(root.rotation.y + this.at.yaw), cos = Math.cos(root.rotation.y + this.at.yaw);
         // Once sat in the sand he stays put, whatever his craft does.
         if (s.spot) {
-            this.sat = this === view.racers[0] ? s.spot : null;
+            this.sat = this === view.own ? s.spot : null;
             deke.sprawl(1, t, true);
             deke.face("laugh");
             this.hold.updateWorldMatrix(true, false);
@@ -289,7 +316,8 @@ export class RacerView {
                 // Until he gets going it all comes up in one place, so there is less of it.
                 const thrust = c.throttle * (c.boosting ? 1.4 : 0.65) * (0.35 + 0.65 * Math.min(1, speed / 9));
                 put(-1.15, 0, 0.40, 0.17 * power, { air: (0.14 + thrust * 0.30) * airy });
-                for (let k = 0; k < 3; k++) put(-1.45 - Math.random() * 1.7, either() * 0.34, 0.22 + Math.random() * 0.22, thrust * 0.18,
+                // Of the riders further off there is one lump to see.
+                for (let k = this.rank < 4 ? 0 : 2; k < 3; k++) put(-1.45 - Math.random() * 1.7, either() * 0.34, 0.22 + Math.random() * 0.22, thrust * 0.18,
                     { push: (0.8 + either() * 2.0) * thrust * wet * n, air: 0.13 * thrust * airy, lift: (0.045 + either() * 0.05) * thrust * wet * n });
             } else put(0, 0, 1.0, 0.012, { push: Math.sin(time * 5.1) * 0.05 * wet * n });
             if (wash.sinking > 0.5) {
@@ -303,6 +331,7 @@ export class RacerView {
     /** Spray in the air. */
     wet(dt, c, at, speed, sin, cos, racer) {
         const { spray } = this.view;
+        spray.turn(this.rank);
         const ticks = dt * 60;
         if (c.flying && (c.flip || c.twist || c.barrel) && this.view.near(at.x, at.z) > 0.3) {
             // A spin throws a ring of water off the stern.
@@ -332,7 +361,7 @@ export class RacerView {
             return;
         }
         // Further off, half the lines do.
-        for (const edge of this.edges) edge.beat = near < 1 ? 2 : 1;
+        for (const edge of this.edges) edge.beat = near < 1 || this.rank > 3 ? 2 : 1;
         // A hull that slaps into a wave throws more.
         this.slap = Math.max(Math.min(1, Math.max(0, dip / Math.max(dt, 0.004) - 0.5) / 2.5), this.slap - dt * 3.5);
         const calm = view.calm ? 0.6 : 1, lean = at.roll + at.lean, sinking = Math.min(1.3, wash.sinking / 7), t = view.time;
@@ -371,17 +400,18 @@ export class RacerView {
             const a = i / 8 * Math.PI * 2, sx = Math.sin(a), sz = Math.cos(a), high = up * (0.8 + Math.random() * 0.35);
             return { x: x + sx * 0.10, z: z + sz * 0.10, foot: [cx + sx * 0.3, high * 0.3, cz + sz * 0.3], tip: [cx + sx * 0.75, high, cz + sz * 0.75], thick: 0.8 };
         });
-        spray.sheets.burst(ring);
+        spray.sheets.burst(ring, this);
         spray.drip(Math.round(26 * near * dive), x, this.wash.level + 0.1, z, [cx, up * 1.15, cz], cx, cz, 0.16);
         wake.stamp(x, z, 0.8, 0.5, { push: 1.8 * dive, air: 0.6 * dive });
     }
 
     /** He comes down: a sheet out to each side the length of the hull, going along with him, lower and wider the flatter he hit. */
     hit({ hit, grade = 1 }, c) {
-        const { view } = this, { spray } = view, near = view.near(c.x, c.z), y = view.sea.height(c.x, c.z, view.time), wet = Math.min(1 - c.shallow, view.world.room(c.x, c.z, view.time) * 2);
+        const { view } = this, { spray } = view, near = view.near(c.x, c.z) * (this.rank < 4 ? 1 : 0.4), y = view.sea.height(c.x, c.z, view.time), wet = Math.min(1 - c.shallow, view.world.room(c.x, c.z, view.time) * 2);
         if (!near) return;
         view.knock(c.x, c.z, Math.min(1.8, 0.35 + hit * 0.13));
         if (wet < 0.1) return;
+        spray.turn(this.rank);
         const force = Math.min(1.25, Math.max(0.12, (hit - 2) / 10)) * (view.calm ? 0.6 : 1) * wet, flat = 1 - grade;
         const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), carry = 0.92, cx = c.vx * carry, cz = c.vz * carry;
         const out = 1.6 + force * (3.0 + flat * 1.4), up = 1.0 + force * (3.1 - flat * 0.9);
@@ -392,7 +422,7 @@ export class RacerView {
                 const push = f => [cx - cos * s * out * f + sin * fan * f, up * full * f, cz + sin * s * out * f + cos * fan * f];
                 return { x, z, foot: push(0.2), tip: push(1), thick: [0, 0.5][Math.min(i, 9 - i)] ?? (0.62 + force * 0.16) * wet };
             });
-            spray.sheets.burst(rows);
+            spray.sheets.burst(rows, this);
             for (const row of rows) spray.drip(Math.round(14 * force * near * spray.scale), row.x, y + 0.05, row.z, row.tip, cx, cz, 0.12);
         }
     }

@@ -144,6 +144,60 @@ export class View {
         this.spray.clear();
     }
 
+    /** A friend comes onto the water as soon as his clothes are here. */
+    async board(race, racer) {
+        const { who, outfit } = racer, look = JSON.stringify(outfit), { scene } = this.stage;
+        let rider = this.cast.get(who);
+        if (!rider) this.cast.set(who, rider = new RacerView(this, who));
+        if (rider.dressed !== look) {
+            const pieces = await rider.fetch(outfit);
+            // Only the latest clothes, and only if he is still here.
+            if (racer.outfit !== outfit || this.cast.get(who) !== rider) return;
+            rider.apply(outfit, pieces);
+            rider.dressed = look;
+        }
+        if (this.riding !== race || !race.racers.includes(racer) || this.racers.includes(rider)) return;
+        rider.reset().jump(racer.shown ?? racer.craft);
+        if (racer === race.player) this.own = rider;
+        this.racers.push(rider);
+        scene.add(rider.root);
+        rider.root.visible = !this.inside;
+    }
+
+    unboard(racer, gone = false) {
+        const rider = this.rider(racer);
+        if (!rider) return;
+        rider.reset();
+        rider.root.removeFromParent();
+        this.racers = this.racers.filter(r => r !== rider);
+        if (gone) { rider.dispose(); this.cast.delete(racer.who); }
+    }
+
+    /** Everybody on the water for a race with friends. Whoever is dressed already is there at once. */
+    muster(race) {
+        for (const rider of this.racers) rider.root.removeFromParent();
+        this.racers = [];
+        this.riding = race;
+        this.star = race.player;
+        return Promise.all(race.racers.map(racer => this.board(race, racer)));
+    }
+
+    /** Somebody's duck: far too big, and right where he was going. */
+    decoy({ x, z, yaw, until }) {
+        this.duck ??= this.props.has("rubber-duck") && this.props.single("rubber-duck");
+        if (!this.duck) return;
+        this.duck.userData.decoy = { x, z, yaw, until };
+        this.stage.scene.add(this.duck);
+    }
+
+    bobDuck(time) {
+        const { x, z, yaw, until } = this.duck.userData.decoy, left = until - time;
+        if (left <= 0) return this.duck.removeFromParent();
+        this.duck.position.set(x, this.sea.height(x, z, time) - 0.3, z);
+        this.duck.rotation.set(Math.sin(time * 5) * 0.14, yaw + Math.PI, Math.sin(time * 3.7) * 0.12);
+        this.duck.scale.setScalar(4.5 * Math.min(1, left * 2, (4 - left) * 4 + 0.05));
+    }
+
     /** The garage is one painted plate behind a turntable; the sea waits outside. */
     async indoors(on) {
         const { stage: { scene }, sky } = this;
@@ -329,14 +383,18 @@ export class View {
         this.place.clear();
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = [];
+        this.own = null;
     }
 
-    /** Everyone keeps their body, paint and craft from one race to the next. */
+    /** What a racer looks like. Everyone keeps their body, paint and craft from one race to the next. */
+    rider(racer) { return this.cast.get(racer.who); }
+
     async seatRacers(race, outfit) {
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = await Promise.all(race.racers.map(async racer => {
-            const known = this.cast.get(racer.who), view = known?.reset() ?? new RacerView(this, racer.who);
-            if (racer.who === "deke") await outfit(view);
+            const known = this.rider(racer), view = known?.reset() ?? new RacerView(this, racer.who);
+            if (racer === race.player) await outfit(view);
+            else if (racer.outfit) await view.wear(racer.outfit);
             else if (!known) {
                 const [body, craft] = await Promise.all([this.stage.model("cast/" + racer.who).catch(() => this.stage.model("deke")), this.stage.model("craft/zest-runner")]);
                 view.seat(body);
@@ -347,6 +405,7 @@ export class View {
             return view;
         }));
         this.star = race.player;
+        this.own = this.rider(race.player);
         this.stage.scene.add(...this.racers.map(r => r.root));
     }
 
@@ -420,9 +479,13 @@ export class View {
         /** No wave stands higher than this. The breakers can grow during a race. */
         this.top = this.chop + (sea.waves.roller?.height ?? 0);
         this.props.time.value = time;
-        if (race) race.racers.forEach((racer, i) => { if (this.racers[i]?.root.visible) this.racers[i].update(dt, ease, racer, time); });
-        const focus = this.focus ?? this.racers[0]?.root.position ?? this.watch;
+        // The nearest riders throw all the water there is to see; the fifth and after make do with less.
+        this.racers.map(rider => ({ rider, away: rider.root.position.distanceToSquared(camera.position) })).sort((a, b) => a.away - b.away).forEach(({ rider, away }, i) => { rider.rank = i; rider.plain(i > 3 && away > 400); });
+        for (const racer of race?.racers ?? []) { const rider = this.rider(racer); if (rider?.root.visible) rider.update(dt, ease, racer, time); }
+        this.spray.turn();
+        const focus = this.focus ?? this.own?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);
+        if (this.duck?.parent) this.bobDuck(time);
         // Where the map is small, more of it goes where he is heading.
         const { vx = 0, vz = 0 } = race?.player.craft ?? {}, { lead } = this.quality;
         wake.update(dt, focus.x + vx * lead, focus.z + vz * lead);

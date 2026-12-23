@@ -17,3 +17,10 @@ export function rolls(odds, ticks, random = Math.random) {
     const share = Math.min(1, odds) * ticks, whole = Math.floor(share);
     return whole + (random() < share - whole ? 1 : 0);
 }
+
+/** Share out: everybody gets what they want or an even part of what there is, whichever is less, and what is over goes round again. */
+export function shares(wants, most) {
+    const got = wants.map(() => 0), order = wants.map((_, i) => i).sort((a, b) => wants[a] - wants[b]);
+    order.forEach((who, i) => { most -= got[who] = Math.min(wants[who], Math.floor(most / (order.length - i))); });
+    return got;
+}

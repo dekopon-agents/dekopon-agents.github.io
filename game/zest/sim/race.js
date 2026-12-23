@@ -21,46 +21,85 @@ const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 /** Scratch for the solids' answer. */
 const found = {};
 
-/** Modes: tour (rivals, laps), attack (clock, ghost), stunt (score against a timer), free. */
+/** Most who can ride together. */
+export const SEATS = 8;
+/** Metres in front, or seconds, that make a pass between friends: side by side, two hulls swap several times a second. */
+const PASS = { by: 1, after: 0.3 };
+
+/**
+ * Modes: tour (rivals, laps), attack (clock, ghost), stunt (score against a timer), free.
+ * With friends there are riders instead of rivals, front of the grid first: { seat, name, outfit, mine, loose }. All but mine
+ * are guests, whom somebody else rides: here they are only carried forward from what was last heard of them. A loose
+ * one is out on the water without being in the race. Time is then the shared tick, and start is the tick of Go.
+ */
 export class Race {
-    constructor(world, { mode = "tour", rivals = ["pip", "berry", "limey"], laps = world.course.laps ?? 2, seed = 5, player = null } = {}) {
+    constructor(world, { mode = "tour", rivals = ["pip", "berry", "limey"], laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false } = {}) {
         this.world = world;
         this.mode = mode;
         this.laps = laps;
+        this.friends = Boolean(riders);
         this.time = -COUNTDOWN;
         this.clock = 0;
+        if (riders) {
+            // The tick the last lap's surprise begins: null until it is known, undefined when there is no race on.
+            Object.assign(this, { start, lastLap, catchUp, lead: 0, standing: [] });
+            this.at(tick);
+        }
         this.events = [];
         this.taken = new Map();
         this.floats = world.floats.map(f => ({ ...f, y: 0, vx: 0, vy: 0, vz: 0, spin: 0 }));
         this.racers = [];
-        this.add("deke", player);
-        if (mode === "tour") rivals.forEach((who, i) => this.add(who, new Driver(RIVALS[who], seed * 31 + i * 7 + 1)));
-        this.player = this.racers[0];
         this.finale = world.finale && new Finale(this);
-        this.gridUp();
+        if (riders) riders.forEach((rider, i) => this.admit(rider, i, player));
+        else {
+            this.add("deke", player, { name: "Deke" });
+            if (mode === "tour") rivals.forEach((who, i) => this.add(who, new Driver(RIVALS[who], seed * 31 + i * 7 + 1), { name: RIVALS[who].name }));
+            this.player = this.racers[0];
+            // Two rows behind the line, the player last on the grid.
+            [...this.racers.slice(1), this.player].forEach((racer, i) => this.line(racer, i));
+        }
         this.left = mode === "stunt" ? 90 : mode === "attack" ? world.course.clock?.start ?? 30 : Infinity;
         this.done = false;
     }
 
-    add(who, driver) {
-        this.racers.push({
+    add(who, driver, more) {
+        const racer = {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, bucket: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
-            leap: null, bonus: 0, cut: false
-        });
+            leap: null, bonus: 0, cut: false, ...more
+        };
+        this.racers.push(racer);
+        return racer;
     }
 
-    /** Two rows behind the line, the player last on the grid. */
-    gridUp() {
-        const { route } = this.world;
-        const order = [...this.racers.slice(1), this.racers[0]];
-        order.forEach((racer, i) => {
-            const at = route.at(-6 - Math.floor(i / 2) * 5, i % 2 ? 2.6 : -2.6);
-            Object.assign(racer.craft, { x: at.x, z: at.z, yaw: at.yaw, y: this.world.surface(at.x, at.z, 0) });
-            racer.s = route.length - 6 - Math.floor(i / 2) * 5;
-            racer.travelled = racer.s - route.length;
-        });
+    /** A friend takes a place on the water. Racers are kept in seat order, so that every screen settles a heap of them the same way. */
+    admit({ seat, name, outfit, mine = false, loose = false }, place = seat, driver = null) {
+        const racer = this.add(mine ? "deke" : "friend-" + seat, mine ? driver : null, { seat, name, outfit, loose, guest: !mine, act: NOBODY, shoves: [], closing: 0 });
+        this.racers.sort((a, b) => a.seat - b.seat);
+        if (mine) this.player = racer;
+        if (!loose) this.standing.push(racer);
+        this.line(racer, place);
+        return racer;
+    }
+
+    dismiss(racer) {
+        for (const list of [this.racers, this.standing]) if (list.includes(racer)) list.splice(list.indexOf(racer), 1);
+    }
+
+    /** Onto the grid, two to a row, place 0 in front. */
+    line(racer, place) {
+        const { route } = this.world, back = 6 + Math.floor(place / 2) * 5, at = route.at(-back, place % 2 ? 2.6 : -2.6);
+        Object.assign(racer.craft, { x: at.x, z: at.z, yaw: at.yaw, y: this.world.surface(at.x, at.z, this.clock) });
+        racer.s = route.length - back;
+        racer.travelled = racer.s - route.length;
+    }
+
+    /** With friends the shared tick is the only clock, for the race and the waves alike. */
+    at(tick) {
+        this.tick = tick;
+        this.time = (tick - this.start) * STEP;
+        this.clock = tick * STEP;
     }
 
     emit(type, racer, data = {}) { this.events.push({ type, racer, who: racer?.who, ...data }); }
@@ -78,8 +117,11 @@ export class Race {
 
     step(input) {
         const { world } = this;
-        this.time += STEP;
-        this.clock += STEP;
+        if (this.friends) this.at(this.tick + 1);
+        else {
+            this.time += STEP;
+            this.clock += STEP;
+        }
         const t = this.clock;
         const go = this.time >= 0;
         this.finale?.step();
@@ -87,11 +129,13 @@ export class Race {
         else if (!go && Math.ceil(-this.time) !== Math.ceil(-(this.time - STEP))) this.emit("count", null, { left: Math.ceil(-this.time) });
         for (const racer of this.racers) {
             const c = racer.craft;
+            if (racer.guest) { this.follow(racer, t); continue; }
             racer.near.length = 0;
             for (const other of this.racers) if (other !== racer && other.craft.down <= 0) racer.near.push(other.craft);
             let act = racer.driver ? racer.driver.steer(racer, world, t, this.finale) : input;
             if (!go) act = NOBODY;
             else if (racer.finish !== null && !racer.driver) act = { ...NOBODY, throttle: 0.35, steer: act.steer * 0.5 };
+            racer.act = go ? act : input;
             this.press(racer, act);
             if (c.down > 0) this.recovering(racer);
             else {
@@ -125,6 +169,26 @@ export class Race {
         }
     }
 
+    /** One tick of somebody else's ride. Only they can say what became of it, so nothing is judged, won or lost here. */
+    follow(racer, t) {
+        const { route } = this.world;
+        this.carry(racer, this.time >= 0 ? racer.act : NOBODY, t, (type, data) => { if (type === "land") this.emit(type, racer, data); });
+        const { s } = route.nearest(racer.craft.x, racer.craft.z, racer.s, this.found ??= {});
+        racer.travelled += route.ahead(racer.s, s);
+        racer.s = s;
+    }
+
+    /** The craft's own rules and no others: where he is a tick later if he goes on as he is. */
+    carry(racer, act, t, emit = QUIET) {
+        const c = racer.craft;
+        if (c.down > 0) {
+            if (this.wallow(racer, t)) this.setOff(racer);
+            return;
+        }
+        perform(c, act, NOBODY, emit);
+        ride(c, act, this.world, t, emit, this.swift(racer));
+    }
+
     press(racer, act) {
         const { last, pressed } = racer;
         pressed.hop = act.hop && !last.hop;
@@ -142,10 +206,12 @@ export class Race {
             const gap = this.player.travelled - racer.travelled;
             if (racer.driver.taste.swift < 1) swift *= 1 + Math.max(-0.05, Math.min(0.05, gap / 600));
         }
+        // Friends who are behind get up to as much, and nobody is held back.
+        if (this.catchUp && !racer.loose) swift *= 1 + Math.max(0, Math.min(0.05, (this.lead - racer.travelled) / 600));
         const { x, z } = racer.craft;
         if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
             swift *= 0.6;
-            if (!racer.inZone) { racer.inZone = true; this.emit("zone", racer); }
+            if (!racer.inZone && !racer.guest) { racer.inZone = true; this.emit("zone", racer); }
             return swift;
         }
         racer.inZone = false;
@@ -210,31 +276,43 @@ export class Race {
         this.emit("wipeout", racer, { why, sandy });
     }
 
-    recovering(racer) {
+    /** Off his craft, which slides on and bobs up. True once he is back on it. */
+    wallow(racer, t) {
         const c = racer.craft, { world } = this;
         c.down -= STEP;
         c.vx *= 0.94; c.vz *= 0.94;
         c.x += c.vx * STEP; c.z += c.vz * STEP;
         // Down on top of a rock he stays there; otherwise nothing solid lets him slide into it.
         if (c.perched) c.vx = c.vz = 0; else { this.part(racer); this.finale?.block(racer); }
-        const rest = Math.max(world.surface(c.x, c.z, this.clock), c.perched ? world.solids.top(c.x, c.z) : -Infinity);
+        const rest = Math.max(world.surface(c.x, c.z, t), c.perched ? world.solids.top(c.x, c.z) : -Infinity);
         c.vy = c.y > rest + 0.05 ? c.vy - 9.2 * STEP : 0;
         // Thrown off while under water, the craft bobs up.
         c.deep = Math.max(0, c.deep - 2 * STEP);
         c.y = Math.max(rest - c.deep, c.y + c.vy * STEP);
         c.flying = false;
         c.air = 0;
-        if (c.down > 0) return;
+        if (c.down > 0) return false;
         c.down = 0;
+        return true;
+    }
+
+    recovering(racer) {
+        if (!this.wallow(racer, this.clock)) return;
+        const c = racer.craft, { world } = this;
         const off = world.route.nearest(c.x, c.z, racer.s, {});
-        if (off.distance > 14 || world.depth(c.x, c.z) < 1.2 || racer.lost > 0 || c.perched || world.solids.touch(c, found) || this.finale?.crowds(c)) this.replace(racer);
-        else {
-            const at = world.route.at(racer.s + 14);
-            c.yaw = Math.atan2(at.x - c.x, at.z - c.z);
-        }
+        if (off.distance > 14 || world.depth(c.x, c.z) < 1.2 || racer.lost > 0 || c.perched || world.solids.touch(c, found) || this.finale?.crowds(c)) {
+            this.replace(racer);
+            this.setGoing(c);
+        } else this.setOff(racer);
         c.perched = false;
-        this.setGoing(c);
         this.emit("recover", racer);
+    }
+
+    /** From where he is, along the course. */
+    setOff(racer) {
+        const c = racer.craft, at = this.world.route.at(racer.s + 14);
+        c.yaw = Math.atan2(at.x - c.x, at.z - c.z);
+        this.setGoing(c);
     }
 
     setGoing(c) {
@@ -274,6 +352,17 @@ export class Race {
         if (this.time < 0 || racer.craft.down > 0) return;
         racer.craft.trick = null;
         racer.craft.flip = racer.craft.twist = racer.craft.barrel = 0;
+        this.replace(racer);
+        this.setGoing(racer.craft);
+        this.emit("recover", racer, { asked: true });
+    }
+
+    /** Back in a race he dropped out of for a while: to how far he had got, or to the last gate if nothing says. */
+    resume({ lap, gate = 0, at = 0 }) {
+        const { route, gates, buoys } = this.world, racer = this.player, from = lap * route.length + (gate ? gates[gate - 1] : 0);
+        const travelled = Math.max(from, Math.min(lap * route.length + gates[gate] - 1, at)), s = travelled - lap * route.length;
+        Object.assign(racer, { lap, gate, travelled, s, wrong: 0, sectorClean: false, next: Math.max(0, buoys.findIndex(b => b.s > s)) });
+        Object.assign(racer.craft, { down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
         this.replace(racer);
         this.setGoing(racer.craft);
         this.emit("recover", racer, { asked: true });
@@ -367,24 +456,32 @@ export class Race {
         }
     }
 
-    /** Hulls shove each other apart. */
+    /** Hulls shove each other apart. A guest's shove is kept: whatever is heard from before it has to have it done again. */
     bump() {
         for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
             const one = this.racers[i], two = this.racers[j], a = one.craft, b = two.craft;
-            if (a.down > 0 || b.down > 0 || Math.abs(a.y - b.y) > 1.1) continue;
+            if (a.down > 0 || b.down > 0 || Math.abs(a.y - b.y) > 1.1 || one.loose !== two.loose || one.silent || two.silent) continue;
             const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01;
             if (d > HULL * 1.75) continue;
             const nx = dx / d, nz = dz / d, push = (HULL * 1.75 - d) / 2;
             a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
             const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-            if (closing <= 0) continue;
+            if (closing <= 0) {
+                if (this.friends) this.keep(one, two, nx, nz, push, 0);
+                continue;
+            }
             const k = closing * 0.62;
             a.vx -= nx * k; a.vz -= nz * k; b.vx += nx * k; b.vz += nz * k;
+            if (this.friends) this.keep(one, two, nx, nz, push, k);
             if (closing > 3) {
                 a.wobble = b.wobble = 0.5;
                 this.emit("bump", one, { force: closing, other: two.who });
             }
         }
+    }
+
+    keep(one, two, nx, nz, push, k) {
+        for (const [racer, way] of [[one, -1], [two, 1]]) if (racer.guest) racer.shoves.push({ tick: this.tick, x: nx * push * way, z: nz * push * way, vx: nx * k * way, vz: nz * k * way });
     }
 
     /** Beach balls and crates drift, and fly when hit. */
@@ -401,6 +498,8 @@ export class Race {
                 const speed = speedOf(c), ball = f.kind === "beach-ball";
                 f.vx = c.vx * 1.15 + dx / (d || 1) * 3; f.vz = c.vz * 1.15 + dz / (d || 1) * 3; f.vy = ball ? 5 + speed * 0.12 : 3;
                 f.y = Math.max(f.y, rest + 0.1);
+                // What it does to a guest is for them to say.
+                if (racer.guest) continue;
                 if (!ball) { c.wobble = 0.5; c.vx *= 0.85; c.vz *= 0.85; }
                 this.emit("float-hit", racer, { kind: f.kind });
             }
@@ -508,19 +607,39 @@ export class Race {
         if (p.kind === "leaf-shield") racer.shield = true;
         if (p.kind === "bucket-spade") racer.bucket = true;
         if (p.kind === "rubber-duck") {
-            const rival = this.racers.filter(r => r !== racer && r.driver).sort((a, b) => Math.abs(a.travelled - racer.travelled) - Math.abs(b.travelled - racer.travelled))[0];
-            if (rival) {
+            const rival = this.racers.filter(r => r !== racer && (r.driver || r.guest && !r.loose && r.finish === null)).sort((a, b) => Math.abs(a.travelled - racer.travelled) - Math.abs(b.travelled - racer.travelled))[0];
+            if (rival?.guest) this.emit("duck", racer, { name: rival.name, to: rival.seat });
+            else if (rival) {
                 const at = this.world.route.at(rival.s + 14, 9);
                 rival.duck = { x: at.x, z: at.z, until: t2(this.clock) };
-                this.emit("duck", racer, { rival: rival.who, x: at.x, z: at.z });
+                this.emit("duck", racer, { name: rival.name, x: at.x, z: at.z });
             }
         }
         this.emit("pickup", racer, { kind: p.kind, id: p.id, x: p.x, z: p.z });
     }
 
+    /** The order among friends, front first. */
+    standings() {
+        const { standing: list } = this, ahead = (a, b) => a.finish === null && b.finish === null ? a.travelled - b.travelled : (a.finish ?? Infinity) < (b.finish ?? Infinity) ? Infinity : -Infinity;
+        for (let i = 1; i < list.length; i++) {
+            const by = ahead(list[i], list[i - 1]);
+            list[i].closing = by > 0 ? list[i].closing + STEP : 0;
+        }
+        for (let i = 1; i < list.length; i++) {
+            const racer = list[i], by = ahead(racer, list[i - 1]);
+            if (by <= PASS.by && !(by > 0 && racer.closing >= PASS.after)) continue;
+            list[i] = list[i - 1];
+            list[i - 1] = racer;
+            racer.closing = list[i].closing = 0;
+            i = Math.max(0, i - 2);
+        }
+        this.lead = Math.max(...list.map(r => r.travelled));
+        return list;
+    }
+
     rank() {
         for (const racer of this.racers) if (racer.duck && this.clock > racer.duck.until) racer.duck = null;
-        const order = [...this.racers].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.travelled - a.travelled);
+        const order = this.friends ? this.standings() : [...this.racers].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.travelled - a.travelled);
         order.forEach((racer, i) => {
             const before = racer.place;
             racer.place = i + 1;
@@ -537,11 +656,11 @@ export class Race {
     /** What the results screen and the save need. */
     results() {
         const p = this.player;
-        const still = this.racers.map(r => ({ who: r.who, place: r.place, time: r.finish, travelled: r.travelled }));
+        const still = this.racers.map(r => ({ who: r.who, name: r.name, place: r.place, time: r.finish, travelled: r.travelled }));
         for (const r of still) if (r.time === null && p.finish !== null) r.time = p.finish + (p.travelled - r.travelled) / 18.5;
         still.sort((a, b) => a.place - b.place);
         return {
-            mode: this.mode, course: this.world.course.id, finished: p.finish !== null, time: p.finish, place: p.place, laps: p.lapTimes, order: still,
+            mode: this.friends ? "friends" : this.mode, course: this.world.course.id, finished: p.finish !== null, time: p.finish, place: p.place, laps: p.lapTimes, order: still,
             score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, golden: p.golden, longest: p.longest,
             finale: this.finale ? { name: this.world.course.finale.name, paid: p.bonus } : null,
             tricks: p.tricksLanded, wipeouts: p.wipeouts, segments: p.segments
@@ -550,3 +669,4 @@ export class Race {
 }
 
 const t2 = clock => clock + 2.2;
+const QUIET = () => {};

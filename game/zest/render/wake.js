@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { Fn, abs, attribute, max, mix, positionGeometry, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { ripple, split } from "./ripple.js";
 
-const STAMPS = 256, HULLS = 4;
+const STAMPS = 320, HULLS = 8;
 /** Half the width and length of the patch a hull is drawn on. */
 const BEAM = 0.62, REACH = 1.25;
 

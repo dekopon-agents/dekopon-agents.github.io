@@ -14,6 +14,8 @@ class Pool {
         this.afloat = afloat;
         this.next = 0;
         this.live = 0;
+        /** Whoever is adding may fill this much of it. */
+        this.share = 1;
         this.data = new Float64Array(count * EACH);
         const geometry = new THREE.InstancedBufferGeometry();
         geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -33,14 +35,18 @@ class Pool {
     }
 
     add({ x, y, z, vx, vy, vz, size, life, grow = 0, drag = 0, kind = 0, spin = 0, turn = 0, fall = 1, floor = false, cx = 0, cz = 0 }) {
-        const { data } = this, d = this.next * EACH;
-        this.next = (this.next + 1) % this.count;
+        const { data, count } = this;
+        if (this.live >= count * this.share && this.share < 1) return;
+        // A free place if there is one; the oldest makes way only when there is none.
+        if (this.live < count) for (let i = 0; i < count && data[this.next * EACH + LIFE] > 0; i++) this.next = (this.next + 1) % count;
+        const d = this.next * EACH;
+        if (data[d + LIFE] <= 0) this.live++;
+        this.next = (this.next + 1) % count;
         data[d + X] = x; data[d + Y] = y; data[d + Z] = z;
         data[d + VX] = vx; data[d + VY] = vy; data[d + VZ] = vz;
         data[d + SIZE] = size; data[d + LIFE] = data[d + SPAN] = life; data[d + GROW] = grow; data[d + DRAG] = drag;
         data[d + KIND] = kind; data[d + SPIN] = spin; data[d + TURN] = turn; data[d + FALL] = fall; data[d + FLOOR] = floor ? 1 : 0;
         data[d + CX] = cx; data[d + CZ] = cz;
-        this.live++;
     }
 
     /** Nothing above top can have touched the sea. */
@@ -176,6 +182,9 @@ export class Spray {
             material.opacityNode = smoothstep(1.0, 0.86, r).mul(smoothstep(0, 0.2, varying(extra.x))).mul(nz.oneMinus().mul(0.25).add(0.72).add(shine)).mul(clearing(place));
         });
     }
+
+    /** Whose water comes next, by how many are nearer the eye: the pools never fill up with that of the far ones. */
+    turn(rank = 0) { this.painted.share = this.drops.share = rank < 4 ? 1 : 0.85 - (rank - 4) * 0.1; }
 
     /** Throw water from a point. (vx, vy, vz) is the push, (cx, cz) the speed it shares with whatever threw it. */
     burst(x, y, z, vx, vy, vz, amount = 1, spread = 1, cx = 0, cz = 0) {

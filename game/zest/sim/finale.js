@@ -278,8 +278,9 @@ export class Finale {
     constructor(race) {
         this.race = race;
         this.site = race.world.finale;
-        this.practice = race.mode === "free" || race.mode === "stunt";
-        this.open = this.practice || race.laps < 2;
+        // With friends the race says when, so that it changes for everybody at once, whichever lap they are on.
+        this.shared = race.friends && race.lastLap !== undefined;
+        this.open = !this.shared && (race.mode === "free" || race.mode === "stunt" || race.laps < 2);
         this.since = this.open ? this.site.takes : 0;
         this.told = {};
         this.set();
@@ -306,12 +307,16 @@ export class Finale {
 
     step() {
         const { race, site } = this, { player } = race;
-        if (!this.open && player.lap >= race.laps - 1) {
+        const due = this.shared ? race.lastLap !== null && race.tick >= race.lastLap : player.lap >= race.laps - 1, now = due && !this.open;
+        if (now) {
             this.open = true;
             this.tell("open");
         }
-        if (this.open) this.since += STEP;
+        if (this.shared && due) this.since = (race.tick - race.lastLap + 1) * STEP;
+        else if (this.open) this.since += STEP;
         this.set();
+        // Heard late, it changes all at once, perhaps with him in the middle of it.
+        if (now && this.since > 0.5 && (site.touch?.(player.craft, this.k, found) || race.world.solids.touch(player.craft, found) || race.world.depth(player.craft.x, player.craft.z) < 0.2)) race.recover(player);
         if (race.time < 0 || player.finish !== null) return;
         const until = race.world.route.ahead(player.s, site.s);
         if (until < 8 || until > TELL) return;

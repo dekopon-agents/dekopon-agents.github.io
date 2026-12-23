@@ -1,9 +1,7 @@
-import { ORDINAL, clock, h, points, svg, tenths } from "./dom.js";
+import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 
-const PLACE_WORD = ["", "First", "Second", "Third", "Fourth"];
-const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a" };
 
 /** A slice of citrus with five segments: Engine Level inside, Zest Boost round the rind. */
 function gauge() {
@@ -110,11 +108,10 @@ export class Hud {
         }
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + star(race.finale) + race.racers.map(r => '<circle r="' + (r.who === "deke" ? 9 : 7) + '" fill="' + COLORS[r.who] + '"/>').reverse().join("") + '<path class="map-away" fill="' + COLORS.deke + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/><path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
-        this.dots = [...this.map.querySelectorAll("circle")].reverse();
-        this.drawn = this.dots.map(() => ({}));
+        this.dots = new Map();
     }
 
     end() { this.root.hidden = true; }
@@ -235,19 +232,30 @@ export class Hud {
         return [key("throttle"), " to go. ", key("left"), " and ", key("right"), " steer."];
     }
 
+    /** A racer's dot on the map, the player's over all the others. */
+    dot(r, mine) {
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("r", mine ? 9 : 7);
+        dot.setAttribute("fill", colorOf(r));
+        if (mine) this.away.before(dot); else this.mark ? this.mark.after(dot) : this.map.querySelector(".map-start").after(dot);
+        this.dots.set(r, { dot });
+        return this.dots.get(r);
+    }
+
     plot(race) {
-        race.racers.forEach((r, i) => {
-            const at = onMap(r.craft.x, r.craft.z, this.box, 12), dot = this.dots[i], was = this.drawn[i];
+        for (const [r, { dot }] of this.dots) if (!race.racers.includes(r)) { dot.remove(); this.dots.delete(r); }
+        for (const r of race.racers) {
+            const at = onMap(r.craft.x, r.craft.z, this.box, 12), was = this.dots.get(r) ?? this.dot(r, r === race.player), { dot } = was;
             const x = Math.round(at.x * 10) / 10, z = Math.round(at.z * 10) / 10, turn = Math.round(at.turn);
-            if (was.x === x && was.z === z && was.turn === turn && was.away === at.away) return;
+            if (was.x === x && was.z === z && was.turn === turn && was.away === at.away) continue;
             Object.assign(was, { x, z, turn, away: at.away });
             dot.setAttribute("cx", x);
             dot.setAttribute("cy", z);
-            if (r !== race.player) return;
+            if (r !== race.player) continue;
             dot.style.display = at.away ? "none" : "";
             this.away.style.display = at.away ? "inline" : "none";
             if (at.away) this.away.setAttribute("transform", "translate(" + x + " " + z + ") rotate(" + turn + ")");
-        });
+        }
     }
 
     pop(title, detail, kind = "") {
@@ -305,14 +313,14 @@ export class Hud {
         if (e.type === "wipeout") this.shout(e.sandy ? "Fresh sandbox" : "Splash!", "splash", 1200);
         if (e.type === "finale") this.finale(e, race);
         if (e.type === "secret") { this.pop(e.name, e.say, "gold"); this.say.textContent = e.name + ". " + e.say; }
-        if (e.type === "finish") this.shout(race.mode === "tour" ? PLACE_WORD[e.place] + "!" : "Finished!", "finish", 2400);
+        if (e.type === "finish") this.shout(race.mode === "tour" && !race.friends ? PLACE[e.place] + "!" : "Finished!", "finish", 2400);
         if (e.type === "zone") this.hint("No-wake zone. Policy is policy.");
-        if (e.type === "duck") this.pop("Quack!", e.rival[0].toUpperCase() + e.rival.slice(1) + " looked", "good");
+        if (e.type === "duck") this.pop("Quack!", e.name + " looked", "good");
         if (e.type === "shield") this.pop("Leaf shield", "Saved you", "good");
         if (e.type === "pickup" && e.kind === "golden-dekopon") this.pop("Golden Dekopon!", "+100 Peel Points", "gold");
         if (e.type === "pickup" && e.kind === "bucket-spade") this.pop("Bucket & spade", "Keeps your engine through a spill", "good");
         if (e.type === "pickup" && e.kind === "leaf-shield") this.pop("Leaf shield", "Takes one knock", "good");
-        if (e.type === "pass" || e.type === "lap" || e.type === "finish") this.say.textContent = e.type === "lap" ? "Lap " + e.lap : PLACE_WORD[race.player.place];
+        if (e.type === "pass" || e.type === "lap" || e.type === "finish") this.say.textContent = e.type === "lap" ? "Lap " + e.lap : PLACE[race.player.place];
         // Lessons end when he does the thing: a buoy on the right side, a trick landed.
         if (e.type === "buoy") this.learnt("buoys");
         if (e.type === "trick") this.learnt("tricks");

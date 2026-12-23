@@ -7,7 +7,6 @@ import { LABELS } from "../sim/tricks.js";
 import { ACTIONS } from "../input.js";
 
 const MEDAL = { gold: "Gold", silver: "Silver", bronze: "Bronze", finish: "Finished" };
-const WHO = { deke: "Deke", pip: "Pip", berry: "Berry", limey: "Limey" };
 export const MODES = {
     tour: { label: "Weekend Tour", line: "Three rivals, two laps, one trophy." },
     attack: { label: "Time Attack", line: "Beat the clock, then your ghost." },
@@ -79,7 +78,7 @@ export function results(app, { results: r, news }) {
     return h("section.panel.results", { "aria-label": "Results" },
         h("h2" + (won ? ".won" : ""), headline),
         news.medal && news.medal !== "finish" && h("p.medal-line", h("span.medal." + news.medal), MEDAL[news.medal] + " medal"),
-        r.mode === "tour" && h("ol.order", r.order.map((o, i) => h("li" + (o.who === "deke" ? ".me" : ""), h("b", i + 1), h("span", WHO[o.who]), h("time", clock(o.time))))),
+        r.mode === "tour" && h("ol.order", r.order.map((o, i) => h("li" + (o.who === "deke" ? ".me" : ""), h("b", i + 1), h("span", o.name), h("time", clock(o.time))))),
         h("dl.facts",
             r.mode !== "stunt" && r.laps.length > 0 && fact("Best lap", clock(Math.min(...r.laps))),
             r.mode !== "stunt" && fact("Style", points(r.score)),
