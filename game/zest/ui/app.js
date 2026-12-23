@@ -1,5 +1,6 @@
 import { h } from "./dom.js";
 import * as menus from "./menus.js";
+import { opening } from "./story.js";
 import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
@@ -106,17 +107,16 @@ export class App {
         const { data } = this.save;
         await this.game.beach();
         if (data.seen.opening) return this.go("title");
-        this.show("opening", menus.opening(this, () => {
-            data.seen.opening = true;
-            this.save.commit();
-            this.go("title");
-        }));
+        data.seen.opening = true;
+        this.save.commit();
+        this.go("opening");
         this.audio.play("title");
     }
 
     async go(name, options = {}) {
         if (name === "pause") { this.show("pause", menus.pause(this)); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
+        if (name === "opening") { this.show("opening", opening(this, () => this.go("title"))); return; }
         if (name === "courses") { this.show("courses", menus.courses(this, options)); return; }
         if (name === "wardrobe") {
             await this.behind(() => this.game.garage(this.save.data.outfit));

@@ -49,7 +49,12 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     });
     expect(drawn.webgl).toBe(true);
     expect(drawn.triangles).toBeGreaterThan(10000);
-    await page.keyboard.press("Enter");
+    // Enter turns every page of the story; Escape leaves it from any of them.
+    for (let presses = 0; presses < 20 && await screen(page) === "opening"; presses++) await page.keyboard.press("Enter");
+    await expect.poll(() => screen(page)).toBe("title");
+    await page.evaluate(() => window.game.app.go("opening"));
+    await expect(page.locator(".story-frame")).toContainText("Of paper?");
+    await page.keyboard.press("Escape");
     await expect.poll(() => screen(page)).toBe("title");
     await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
     await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
