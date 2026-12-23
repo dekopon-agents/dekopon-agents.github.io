@@ -198,12 +198,7 @@ export class App {
         this.hud.begin(this.game.race);
         this.show("race", null);
         this.game.canvas.focus();
-        const { seen } = this.save.data;
-        if (mode !== "free" && !seen.buoys) {
-            this.hud.hint("Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), ".");
-            seen.buoys = true;
-            this.save.commit();
-        } else if (mode === "free") this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
+        if (mode === "free" && this.save.data.seen.drive) this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
     }
 
     /** The browser took the graphics away. Only a fresh page gets them back. */

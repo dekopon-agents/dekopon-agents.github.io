@@ -54,6 +54,8 @@ export function failed(app, again) {
         go("Retry", again, ".hot"), go("Back to the beach", () => app.go("title")));
 }
 
+const steering = app => app.input.device === "pad" ? "Left stick" : app.input.device === "touch" ? "◀ ▶" : app.key("left", 1) + " " + app.key("right", 1);
+
 export function pause(app) {
     const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
     return h("section.panel.narrow", { "aria-label": "Paused" }, h("h2", "Paused"),
@@ -62,7 +64,7 @@ export function pause(app) {
         go("Start over", () => app.race(app.course, app.mode)),
         go("Settings", () => app.go("settings", { from: "pause" })),
         go("Back to the beach", () => app.go("title")),
-        h("dl.controls", ["throttle", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a].label), h("dd", app.key(a))])));
+        h("dl.controls", ["throttle", "brake", "steer", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a]?.label ?? "Steer"), h("dd", a === "steer" ? steering(app) : app.key(a))])));
 }
 
 export function results(app, { results: r, news }) {

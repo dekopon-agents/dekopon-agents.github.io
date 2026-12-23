@@ -170,6 +170,10 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-tip { position: absolute; left: 50%; bottom: 17%; translate: -50%; width: max-content; max-width: 80vw; }
 .hud-tip > div { padding: .5rem 1.4rem; font: 600 1.15em "Zest", system-ui, sans-serif; color: var(--ink); background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; text-align: center; }
 .hud-tip .red { color: #cf2f1d; } .hud-tip .yellow { color: #9a6a00; }
+/* Lessons stay up, so they keep to the side, out of his way. */
+.hud-teach { position: absolute; left: 1.4rem; bottom: calc(26vmin + 2.2rem); max-width: min(17rem, 26vw); }
+.hud-teach p { margin: 0; padding: .5rem 1rem; font-size: 1.15em; background: var(--cream); border: .22rem solid var(--teal); border-radius: 1.2rem; box-shadow: var(--shade); animation: rise .25s ease-out; }
+.hud-teach .red { color: #cf2f1d; } .hud-teach .yellow { color: #9a6a00; }
 /* One column under the clock, so the way back, the sand count and the pops never sit on each other. */
 .hud-guide { position: absolute; left: 0; right: 0; top: max(6.2rem, 13%); display: grid; justify-items: center; gap: .4rem; text-align: center; pointer-events: none; }
 .hud-lost { display: none; justify-items: center; font-size: clamp(1.15rem, 3.4vmin, 1.8rem); }
@@ -282,7 +286,10 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .hud-guide { top: 4.8rem; }
   /* Under the tip, and one at a time, or they cover him. */
   .touching .hud-pops { margin-top: 3.6rem; }
-  .touching .hud-pops .pop:not(:last-child) { display: none; }
+  .touching .hud-pops .pop:not(:last-child):not(.wrong), .touching .hud-pops .wrong ~ .pop:not(.wrong), .touching .hud-pops .wrong:has(~ .wrong) { display: none; }
+  /* Where the map is, which can wait. */
+  .touching .hud-teach { top: 8.2rem; bottom: auto; left: max(.8rem, env(safe-area-inset-left)); max-width: 12rem; }
+  .touching .hud.teaching .hud-map { visibility: hidden; }
   .hud-lost.on { grid-auto-flow: column; align-items: center; gap: .5rem; }
   .rail { width: 6.4rem; grid-template-columns: 1fr 1fr; padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
   .rail img, .rail svg { max-height: 2rem; }
@@ -297,6 +304,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   .touching .hud-gauge { right: auto; left: 1.2rem; translate: none; bottom: 8.8rem; width: 7.6rem; }
   .touching .hud-tip { bottom: 16.5rem; }
+  .touching .hud-teach { left: .6rem; bottom: 17rem; max-width: 11rem; }
   /* Below the map, which sits under the lap on a phone. */
   .touching .hud-guide { top: max(15.5rem, 29%); }
 }
