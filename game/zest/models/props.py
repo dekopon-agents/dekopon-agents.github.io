@@ -26,6 +26,10 @@ garage    turntable                                          middle of the top s
 dusk      slice-ramp                                         waterline, lip toward the front
           lighthouse, string-pole                            ground
           string-lights                                      left end of the cord; right end at x = 5
+food      item-seeds, seed, item-fruit, item-net, item-mine,
+          item-reamer, worn-fruit                            where it is held
+          item-banana, item-crate, juicer, juicer-base       waterline
+          juicer-cup (its rim), juicer-arm (its pivot)
 cove      cedar-arch, buoy-cedar                             waterline
           vault, vault-door (origin on its hinge), coral-pink, coral-gold, coral-plum,
           coral-rust                                         ground
@@ -44,15 +48,16 @@ import camp
 import course
 import cove
 import dusk
+import food
 import garage
 import greens
 import land
 import pickups
 import wild
 
-GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "food": (food, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
-SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
+SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "food": dict(relief=1024, quality=80, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
 
 def build(name, size=None, samples=32, only=None):
@@ -131,6 +136,9 @@ preview("wild", "wild", ["cedars", "stack", "cliff"], [("cedar-tree-1", -6, -3, 
 preview("camp", "camp", ["chair", "towel", "surfboards", "driftwood", "pier", "lifeguard", "hut"], [("beach-hut", -5, 3, 0, 15, 1), ("lifeguard-chair", 0.2, 2, 0, -12, 1), ("surfboard-rack", 4, 1.6, 0, 0, 1), ("beach-chair", -1.8, -2, 0, 35, 1), ("towel", 0.6, -2.4, 0, 20, 1), ("driftwood", 3.4, -2, 0, 10, 1), ("pier", 8, 2, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=17, height=3, lens=40), dict(target=(-4.6, 2, 1.7), distance=9, height=1.0, lens=45), dict(target=(1.0, -1, 0.9), distance=8, height=1.8, lens=45)])
 preview("castle", "camp", ["sandcastle"], [("sandcastle", 0, 0, 0, 0, 1)], [dict(target=(0, 0, 1.15), distance=8, height=1.5, yaw=-12, lens=70)])
 preview("greens", "greens", ["flowers", "citrus", "bush", "grass"], [("flower-bush", -1.6, -1, 0, 0, 1), ("citrus-branch", 0, -1, 0.15, 0, 1), ("bush", 1.8, 0, 0, 0, 1), ("grass-tuft", 0.9, -1.6, 0, 0, 1)], [dict(target=(0, -0.7, 0.45), distance=8, height=2.0, lens=65)])
+FOOD = [("item-seeds", -3.0, 0.3), ("item-fruit", -1.8, 0.35), ("item-banana", -0.6, 0), ("item-net", 1.0, 0.2), ("item-mine", 2.6, 0.4), ("item-reamer", 3.9, 0.5), ("worn-fruit", -3.0, 1.5), ("seed", -2.4, 0.2), ("item-crate", 5.4, 0)]
+preview("food", "food", list(food.MAKERS)[:-1], [*[(name, x, -2, z, 0, 1) for name, x, z in FOOD], *[(name, x, 1.5, z, 150, 1) for name, x, z in FOOD]], [dict(target=(-0.6, -2, 0.5), distance=12, height=1.6, lens=70), dict(target=(3.9, -2, 0.55), distance=8, height=1.6, lens=80)])
+preview("juicer", "food", ["juicer"], [("juicer", 0, 0, 0, 0, 1), ("juicer-cup", 0, 0, 3.9, 0, 1), ("juicer-base", 3.3, -1.6, 0, 0, 1), ("juicer-arm", 3.3, -1.6, 0.6, 0, 1)], [dict(target=(0, 0, 3.6), distance=21, height=-1.0, lens=45), dict(target=(0, 0, 4.4), distance=12, height=-2.6, yaw=30, lens=45)])
 for item in pickups.CARDS:
     preview(item, "pickups", [item], [(item, 0, 0, 0, 0, 1)], [dict(target=(0, 0, 0.48), distance=5, height=1.3, yaw=28, lens=100)], size=(800, 800))
 
@@ -138,8 +146,9 @@ for item in pickups.CARDS:
 def publish(name):
     atlas = build(name)
     atlas.export()
-    for item in pickups.CARDS if name == "pickups" else ():
-        card(item, [atlas.props[item]], yaw=pickups.CARD_TURNS.get(item, 24))
+    module = GROUPS[name][0]
+    for item in getattr(module, "CARDS", ()):
+        card(item, [atlas.props[item]], yaw=module.CARD_TURNS.get(item, 24))
     # One bake serves both the asset and the pictures it is judged by.
     if folder := os.environ.get("PROPS_LOOK"):
         for what, (group, render) in LOOKS.items():
