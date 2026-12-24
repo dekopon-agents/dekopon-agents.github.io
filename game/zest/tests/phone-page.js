@@ -30,7 +30,7 @@ if (GPUDevice) for (const name of ["createRenderPipeline", "createRenderPipeline
 if (plan.cold && GPUDevice) {
     const real = GPUDevice.prototype.createShaderModule, odd = (Math.random() * 1e-6).toExponential(6);
     GPUDevice.prototype.createShaderModule = function (what) {
-        const [, out] = what.code.match(/output\.(color|output) = /) ?? [];
+        const [, out] = what.code.match(/output\.(color|output) = vec4/) ?? what.code.match(/(color|output) ?: vec4<f32>/) ?? [];
         let code = what.code.replace(/(\n\s*)return varyings;/, "$1varyings.builtinClipSpace.x = varyings.builtinClipSpace.x + " + odd + ";$1return varyings;");
         if (out) code = code.replace(/(\n\s*)return output;/, "$1output." + out + " = output." + out + " + vec4<f32>( " + odd + " );$1return output;");
         return real.call(this, { ...what, code });
@@ -80,18 +80,25 @@ async function main() {
     const { renderer } = stage, courses = plan.course.split(","), rounds = [];
     /** What is held on to, in megabytes, and how many of each. */
     const held = () => { const { geometries, textures, programs, texturesSize, attributesSize, indexAttributesSize } = renderer.info.memory; return { geometries, textures, programs, textureMB: whole(texturesSize / 1048576), bufferMB: whole((attributesSize + indexAttributesSize) / 1048576), scriptMB: performance.memory && whole(performance.memory.usedJSHeapSize / 1048576) }; };
+    /** How the picture went since n frames ago. */
+    const went = n => { const list = gaps.slice(n); return { fps: whole(1000 * list.length / list.reduce((sum, gap) => sum + gap, 0)), longest: whole(Math.max(...list)) }; };
+    let since = 0;
     if (plan.alone) for (let i = 0; i < plan.rounds - 1; i++) {
         await app.race(courses[i % courses.length], "tour");
+        since = gaps.length;
         await wait(plan.each * 1000);
+        const ridden = went(since);
         if (i % 3 === 2) { await app.go("title"); await wait(500); await app.go("wardrobe"); await wait(500); }
-        rounds.push({ course: courses[i % courses.length], ...held() });
+        rounds.push({ course: courses[i % courses.length], ...ridden, ...held() });
     }
+    since = gaps.length;
     if (plan.alone) { await app.race(courses[(plan.rounds - 1) % courses.length], "tour"); game.race.laps = plan.laps; } else { app.friends.ready(true); while (game.race?.mode !== "tour") await wait(10); }
     const { race } = game;
     racing = race;
     void say({ go: true });
     await wait(plan.seconds * 1000);
     going = false;
+    rounds.push({ course: race.world.course.id, ...went(since), ...held() });
     const report = game.report?.();
     const sorted = [...gaps].sort((a, b) => b - a), long = performance.now() - began;
     await say({ told: { fps: whole(gaps.length / long * 1000), worst: sorted.slice(0, 5).map(whole), over100: sorted.filter(g => g > 100).length, paused: whole(sorted.filter(g => g > 100).reduce((sum, g) => sum + g, 0)), longestStill: whole(stood), jumpsOfHis: moved, clock: jumps, most: { update: whole(most.update), render: whole(most.render) }, mean: { update: whole(time.update / gaps.length * 100) / 100, render: whole(time.render / gaps.length * 100) / 100 }, made: count, level: stage.level, scale: stage.scale, tries: app.friends?.room.tries, race: [race.player.travelled, race.player.finish, game.race === race], screen: app.screen, held: held(), rounds, pauses, report } });
