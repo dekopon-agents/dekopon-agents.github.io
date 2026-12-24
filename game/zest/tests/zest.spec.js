@@ -346,6 +346,15 @@ test("the host moves a race to another course at once, on a server that can, and
     room.tell({ world: 9, setup: { ...plain, more: green } });
     await expect(patch).toBeChecked();
     await expect.poll(() => page.evaluate(() => { const { race, view } = window.game; return [race.botanical, view.crowded]; }), { timeout: 60000 }).toEqual([true, true]);
+    // And whether it is night, for everybody at once, day and night on the same water.
+    const night = page.getByRole("checkbox", { name: "After dark" }), dark = () => page.evaluate(() => window.game.view.look.dark);
+    await night.click();
+    await expect.poll(() => room.said.findLast(m => m.t === "setup")?.more).toBe('{"night":true,"botanical":true}');
+    room.tell({ world: 10, setup: { ...plain, more: '{"night":true}' } });
+    await expect(night).toBeChecked();
+    await expect.poll(dark, { timeout: 60000 }).toBe(true);
+    room.tell({ world: 11, setup: { ...plain, more: "" } });
+    await expect.poll(dark, { timeout: 60000 }).toBe(false);
     room.tell({ setup: plain });
     room.start();
     await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
