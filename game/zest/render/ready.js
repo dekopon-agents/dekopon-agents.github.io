@@ -5,7 +5,9 @@
 /** Milliseconds a frame may spend on it, and how much longer than what was spent until there is more. */
 const SPEND = 5, REST = 2;
 /** Programs the card may be working on at once, and how long one of them counts: a card that never answers must not hold up the rest. */
-const COOKING = 2, FORGET = 2000;
+const COOKING = 1, FORGET = 2000;
+/** The most it waits after one of those for as long as that took. In Safari the card draws nothing meanwhile, so the picture has to catch up. */
+const BREATHER = 300;
 
 /** Decides when there is time for one more. */
 export class Slices {
@@ -35,7 +37,11 @@ export class Slices {
         for (const promise of left) {
             const one = { since: from };
             this.cooking.push(one);
-            void promise.finally(() => { this.cooking = this.cooking.filter(other => other !== one); });
+            void promise.finally(() => {
+                this.cooking = this.cooking.filter(other => other !== one);
+                const now = this.now();
+                this.until = Math.max(this.until, now + Math.min(BREATHER, now - from));
+            });
         }
     }
 }

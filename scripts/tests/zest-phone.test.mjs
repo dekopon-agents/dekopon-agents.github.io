@@ -26,10 +26,16 @@ test("the card is only given so much at a time, and one it never finishes doesn'
     const slices = new Slices(() => now), ends = [];
     const one = () => slices.take(left => left.push(new Promise(done => ends.push(done))));
     slices.turn();
-    one(); one();
+    one();
     assert.equal(slices.free, false);
+    now += 80;
     ends[0]();
     await new Promise(done => setImmediate(done));
+    // As long again for the picture.
+    now += 70;
+    assert.equal(slices.free, false);
+    now += 20;
+    slices.turn();
     assert.equal(slices.free, true);
     one();
     assert.equal(slices.free, false);
