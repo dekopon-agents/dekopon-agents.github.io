@@ -235,6 +235,20 @@ test("a dropped line comes back to the same seat after one, two and four seconds
     assert.deepEqual(d.told.at(-1), ["out", "lost"]);
 });
 
+test("he goes on trying for longer than the server keeps his seat", () => {
+    const d = desk(), { room } = d;
+    room.join(HELLO);
+    d.welcome({ seat: 1 });
+    const from = d.now;
+    let last = from, seen = d.sockets.length;
+    d.last().onclose();
+    while (room.stage !== "out") {
+        d.pass(100);
+        if (d.sockets.length > seen) { seen = d.sockets.length; last = d.now; d.last().onclose(); }
+    }
+    assert.ok(last - from > 65000, "the last try came after " + (last - from));
+});
+
 test("no server is said once, after three tries, and a goodbye is the end of it", () => {
     const nobody = desk();
     nobody.room.join(HELLO);
