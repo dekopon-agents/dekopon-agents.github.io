@@ -255,5 +255,13 @@ def pumpkin():
 CROWD = {"tomato": tomato, "eggplant": eggplant, "bell-pepper": lambda: capsicum("#1f7f24", "#45b52c", "#86d63c", "#176a20"), "pumpkin": pumpkin,
          "yellow-pepper": lambda: capsicum("#e89a08", "#ffc81f", "#ffe45c", "#d98806")}
 
-TARGETS = {"patch": lambda: export("cast/patch", fans(CROWD, 1536, "patch"))} | {name: (lambda name=name: publish_rival(name, PATCH)) for name in PATCH}
+def publish(name):
+    armature, whole = rival(name, makers=PATCH)
+    # Peel glows orange when the light is behind it. These don't.
+    for material in bpy.data.materials:
+        material.name = material.name.replace("peel:", "rind:")
+    export(f"cast/{name}", [armature, *whole])
+
+
+TARGETS = {"patch": lambda: export("cast/patch", fans(CROWD, 1536, "patch"))} | {name: (lambda name=name: publish(name)) for name in PATCH}
 PREVIEWS = {"patch": lambda out: preview_fans(out, tuple(CROWD), makers=CROWD)} | {name: (lambda out, name=name: preview_rival(out, name, PATCH)) for name in PATCH}

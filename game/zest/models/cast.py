@@ -1126,8 +1126,8 @@ def rival(name, size=1024, makers=RIVALS):
     return armature, whole
 
 
-def publish_rival(name, makers=RIVALS):
-    armature, whole = rival(name, makers=makers)
+def publish_rival(name):
+    armature, whole = rival(name)
     export(f"cast/{name}", [armature, *whole])
 
 
