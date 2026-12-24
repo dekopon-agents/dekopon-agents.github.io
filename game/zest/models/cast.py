@@ -697,7 +697,7 @@ def keep(obj, name, points):
     obj.data.attributes.new(name, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", points.astype(np.float32).ravel())
 
 
-def bake_apart(name, entries, size, normal=2):
+def bake_apart(name, entries, size, normal=2, reach=None):
     """Bake many pieces into one atlas in few passes. entries: (high, low, layer, aside, part). Pieces of one
     layer bake together, so they must not touch; aside moves a piece away while baking. The bake is oversized
     and then shrunk, which smooths the edges of painted faces. Returns the finished mesh, tagged by part."""
@@ -712,7 +712,7 @@ def bake_apart(name, entries, size, normal=2):
         layers.setdefault(layer, []).append((high, low))
     pairs = [(merge(f"{key}-high", [high for high, _ in group]), merge(f"{key}-low", [low for _, low in group])) for key, group in layers.items()]
     for (_, low), key in zip(pairs, layers):
-        low["reach"] = {"skin": 0.024, "vest": 0.024, "close": 0.018}.get(key, 0.012)
+        low["reach"] = reach or {"skin": 0.024, "vest": 0.024, "close": 0.018}.get(key, 0.012)
     bpy.context.view_layer.update()
     lows = bake(name, pairs, size * 2, samples=24)
     for part, share in (("color", 1), ("normal", normal), ("orm", normal * 2)):
@@ -744,22 +744,22 @@ def tidy(obj):
             obj.data.attributes.remove(obj.data.attributes[extra])
 
 
-def fans(names=None, size=2048):
+def fans(makers=None, size=2048, atlas="fans"):
     """Bake every fan side by side into one atlas, then stand them all on the origin."""
-    entries = []
-    for i, name in enumerate(names or FANS):
-        pieces, wide, height = FANS[name]()
+    makers, entries = makers or FANS, []
+    for i, name in enumerate(makers):
+        pieces, wide, height = makers[name]()
         for high, low, who in pieces:
             low = low if isinstance(low, bpy.types.Object) else reduce(high, low)
             for key in ("cheer", "wave"):
                 keep(low, key, motion(key, points_of(low), who, wide, height))
             layer = "close" if who == "leaf" or high.name.startswith("shades") else "skin" if who == "body" else "limbs"
             entries.append((high, low, layer, (i * 2.0, 0, 0), i))
-    everyone = bake_apart("fans", entries, size)
+    everyone = bake_apart(atlas, entries, size)
     skin = everyone.data.materials[0]
-    skin.name = "fruit:fan@fans"
+    skin.name = f"fruit:fan@{atlas}"
     whole = []
-    for i, name in enumerate(names or FANS):
+    for i, name in enumerate(makers):
         fan = split(everyone, name, i)
         fan.data.polygons.foreach_set("material_index", np.zeros(len(fan.data.polygons), dtype=np.int32))
         fan.data.materials.clear()
@@ -779,9 +779,9 @@ def publish_fans():
     export("cast/fans", fans())
 
 
-def preview_fans(out, names=tuple(FANS), key="cheer"):
+def preview_fans(out, names=tuple(FANS), key="cheer", makers=FANS):
     for i, name in enumerate(names):
-        pieces, wide, height = FANS[name]()
+        pieces, wide, height = makers[name]()
         for high, _, who in pieces:
             pose(high, key, who, wide, height)
             high.location.x = (i - (len(names) - 1) / 2) * 1.02
@@ -1091,8 +1091,8 @@ def settle(obj, atlas):
     obj.data.polygons.foreach_set("material_index", np.array([used.index(kinds[i]) for i in index], dtype=np.int32))
 
 
-def rival(name, size=1024):
-    field, pieces, brows = RIVALS[name]()
+def rival(name, size=1024, makers=RIVALS):
+    field, pieces, brows = makers[name]()
     face, raised = face_of(field, brows)
     card(name, [high for node, high, *_ in pieces if node not in ("laugh", "oh")] + list(face.values()), 22, 10)
     entries = [(high, low if isinstance(low, bpy.types.Object) else reduce(high, low), layer, aside, i) for i, (_, high, low, layer, aside, _) in enumerate(pieces)]
@@ -1126,13 +1126,13 @@ def rival(name, size=1024):
     return armature, whole
 
 
-def publish_rival(name):
-    armature, whole = rival(name)
+def publish_rival(name, makers=RIVALS):
+    armature, whole = rival(name, makers=makers)
     export(f"cast/{name}", [armature, *whole])
 
 
-def preview_rival(out, name):
-    field, pieces, brows = RIVALS[name]()
+def preview_rival(out, name, makers=RIVALS):
+    field, pieces, brows = makers[name]()
     face_of(field, brows)
     for node, high, *_ in pieces:
         high.hide_render = node in ("laugh", "oh")

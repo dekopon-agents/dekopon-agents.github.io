@@ -8,7 +8,7 @@ import sys
 from kit import *
 
 # Each module offers TARGETS: name -> function that writes that asset.
-MODULES = ("deke", "craft", "wardrobe", "outfits", "headwear", "gear", "props", "cast")
+MODULES = ("deke", "craft", "wardrobe", "outfits", "headwear", "gear", "props", "cast", "animals", "patch")
 TARGETS = {}
 for module in MODULES:
     TARGETS |= importlib.import_module(module).TARGETS
