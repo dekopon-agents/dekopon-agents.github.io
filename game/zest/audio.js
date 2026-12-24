@@ -1,4 +1,6 @@
-// Every sound is made here from oscillators and noise; nothing is downloaded.
+// Every sound is made here from oscillators and noise; nothing is downloaded. The tunes are in music.js.
+import { SONGS, placeOf, strike } from "./music.js";
+
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 /** A finished sound leaves the graph, so it can be collected. */
 const drop = (...nodes) => { for (const node of nodes) node.disconnect(); };
@@ -137,7 +139,8 @@ export class Audio {
         band.frequency.setTargetAtTime(clear(600 + speed * 45, 240) + pull * 1500, now, choke ? 0.04 : 0.1);
     }
 
-    tone(midi, length, { type = "triangle", gain = 0.3, delay = 0, slide = 0, to = this.fx } = {}) {
+    /** held: as loud at the end as at the start, like a pipe, instead of dying away like a string. */
+    tone(midi, length, { type = "triangle", gain = 0.3, delay = 0, slide = 0, to = this.fx, held = false } = {}) {
         const { context } = this;
         if (!context) return;
         const osc = context.createOscillator(), amp = context.createGain(), t = context.currentTime + delay;
@@ -145,7 +148,8 @@ export class Audio {
         osc.frequency.setValueAtTime(hz(midi), t);
         if (slide) osc.frequency.exponentialRampToValueAtTime(hz(midi + slide), t + length);
         amp.gain.setValueAtTime(0, t);
-        amp.gain.linearRampToValueAtTime(gain, t + 0.006);
+        amp.gain.linearRampToValueAtTime(gain, t + (held ? Math.min(0.12, length * 0.2) : 0.006));
+        if (held) amp.gain.setValueAtTime(gain, t + length * 0.75);
         amp.gain.exponentialRampToValueAtTime(0.0008, t + length);
         osc.connect(amp).connect(to);
         osc.onended = () => drop(osc, amp);
@@ -287,18 +291,29 @@ export class Audio {
         this.tone(91, 0.12, { type: "square", gain: 0.10, slide: -9, delay: 0.14 });
     }
 
-    /** Surf guitar over a bouncing bass. Tunes differ by key, pace and lead. */
+    /** The results are played by the band of the course he raced. */
     play(name) {
         if (this.tune === name) return;
+        if (name !== "party") { this.place = name; this.due = 0; }
         this.tune = name;
         this.beat = 0;
         this.next = 0;
+    }
+
+    /** Whatever else there is to hear on this course, every few seconds. */
+    listen() {
+        const place = placeOf(this.place), { currentTime } = this.context;
+        if (!place || !this.heard || currentTime < this.due) return;
+        const [least, most] = place.every, first = !this.due;
+        this.due = currentTime + least + Math.random() * (most - least);
+        if (!first) place.make(this, Math.random);
     }
 
     /** Queue the next few notes; call every frame. */
     tick(heat = 0) {
         const { context } = this, song = SONGS[this.tune];
         if (!context || !song || context.state !== "running") return;
+        this.listen();
         // Silent music is not composed. It comes back in at the top of a bar.
         if (this.muted || this.level.music <= 0) {
             this.next = 0;
@@ -308,38 +323,10 @@ export class Audio {
         if (this.next < context.currentTime) this.next = context.currentTime + 0.05;
         while (this.next < context.currentTime + 0.12) {
             const step = this.beat % 16, bar = Math.floor(this.beat / 16), delay = this.next - context.currentTime;
-            const chord = song.chords[bar % song.chords.length], to = this.band;
             const length = 60 / song.pace / 4;
-            if (step % 4 === 0) this.tone(chord[0] - 24 + (step % 8 ? 7 : 0), length * 3.2, { type: "triangle", gain: 0.75, delay, to });
-            if (step % 8 === 6) this.tone(chord[0] - 12, length * 1.5, { type: "triangle", gain: 0.45, delay, to });
-            if (step % 4 === 2) for (const n of chord) this.tone(n, length * 1.3, { type: "sawtooth", gain: 0.055, delay, to });
-            const lead = song.lead[(bar % 4) * 16 + step];
-            if (lead !== undefined && lead !== null) {
-                this.tone(song.key + lead, length * 2.6, { type: "square", gain: 0.10, delay, to });
-                this.tone(song.key + lead + 0.08, length * 3.4, { type: "triangle", gain: 0.20, delay: delay + length * 0.02, to });
-                this.tone(song.key + lead, length * 2, { type: "triangle", gain: 0.05, delay: delay + length * 3, to });
-            }
-            if (step % 8 === 0) this.tone(34, 0.12, { type: "sine", gain: 0.9, slide: -12, delay, to });
-            if (step % 8 === 4) this.hiss(0.10, { from: 2200, to: 1300, gain: 0.34, delay, out: to });
-            if (step % 2 === 0) this.hiss(0.03, { from: 7000, to: 6000, gain: step % 4 === 2 ? 0.16 : 0.08, delay, q: 1.5, out: to });
+            strike(this, song, this.place, { step, bar, length, delay, to: this.band });
             this.beat++;
             this.next += length / (1 + heat * 0.06) * (step % 2 ? 0.92 : 1.08);
         }
     }
 }
-
-const _ = null;
-const SONGS = {
-    title: { pace: 104, key: 72, chords: [[60, 64, 67], [57, 60, 64], [65, 69, 72], [55, 59, 62]],
-        lead: [0, _, _, 4, _, _, 7, _, 9, _, 7, _, 4, _, _, _, 0, _, _, 4, _, _, 9, _, 7, _, _, _, _, _, _, _, 5, _, _, 9, _, _, 12, _, 11, _, 9, _, 7, _, _, _, 5, _, 4, _, 2, _, 4, _, 2, _, _, _, _, _, _, _] },
-    "sunny-side-up": { pace: 138, key: 72, chords: [[60, 64, 67], [60, 64, 67], [65, 69, 72], [55, 59, 62]],
-        lead: [7, _, 7, 9, _, 7, _, 4, _, _, 0, _, 4, _, 7, _, 12, _, _, 11, _, 9, _, 7, _, _, _, _, 4, _, 7, _, 9, _, 9, 12, _, 9, _, 5, _, _, 5, _, 9, _, 12, _, 11, _, _, 9, _, 7, _, 2, _, _, 5, _, 4, _, 2, _] },
-    "cedar-cove": { pace: 126, key: 74, chords: [[62, 66, 69], [59, 62, 66], [67, 71, 74], [57, 61, 64]],
-        lead: [0, _, 4, _, 7, _, _, 9, _, 7, _, 4, _, _, _, _, -3, _, 0, _, 4, _, _, 7, _, 4, _, 0, _, _, _, _, 5, _, 9, _, 12, _, _, 9, _, 5, _, 9, _, _, _, _, 7, _, _, 6, _, _, 4, _, 2, _, _, _, -1, _, 2, _] },
-    "sandbox-shoals": { pace: 120, key: 77, chords: [[65, 69, 72], [70, 74, 77], [65, 69, 72], [60, 64, 67]],
-        lead: [0, _, _, 0, 4, _, 7, _, _, 4, _, _, 0, _, _, _, 5, _, _, 5, 9, _, 12, _, _, 9, _, _, 5, _, _, _, 7, _, 4, _, 0, _, 4, _, 7, _, 9, _, 7, _, _, _, 2, _, _, 4, _, _, 2, _, -1, _, _, _, _, _, _, _] },
-    "sunset-zest": { pace: 144, key: 69, chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
-        lead: [0, _, 3, _, 7, _, 3, _, 10, _, 7, _, 3, _, 0, _, -4, _, 0, _, 3, _, 8, _, 7, _, _, 3, _, _, 0, _, 3, _, 7, _, 12, _, 10, _, 7, _, _, 10, _, _, 12, _, 10, _, _, 7, _, _, 2, _, 5, _, 3, _, 2, _, -2, _] },
-    party: { pace: 132, key: 72, chords: [[60, 64, 67], [65, 69, 72], [60, 64, 67], [67, 71, 74]],
-        lead: [12, _, _, 7, _, _, 4, _, 7, _, _, _, 12, _, _, _, 14, _, _, 9, _, _, 5, _, 9, _, _, _, 14, _, _, _, 16, _, 14, _, 12, _, 7, _, 9, _, 7, _, 4, _, _, _, 7, _, 9, _, 11, _, 12, _, 14, _, _, _, 7, _, _, _] }
-};

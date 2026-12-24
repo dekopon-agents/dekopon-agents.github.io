@@ -31,6 +31,9 @@ cove      cedar-arch, buoy-cedar                             waterline
           coral-rust                                         ground
 wild      sea-stack, cliff-segment                           waterline
           cedar-tree-1, cedar-tree-2                         ground
+basalt    boulder-basalt-1..3                                ground, a little of each below it
+          basalt-arch                                        waterline, middle of the opening
+          lantern-boat                                       waterline, bow toward +x
 camp      pier                                               waterline, deck 0.72 above it
           beach-chair, towel, surfboard-rack, surfboard-sun,
           surfboard-sea, sandcastle, scallop, starfish,
@@ -39,6 +42,7 @@ camp      pier                                               waterline, deck 0.7
 import os
 
 from propkit import *
+import basalt
 import beach
 import camp
 import course
@@ -47,12 +51,15 @@ import dusk
 import garage
 import greens
 import land
+import lodge
+import paddling
 import pickups
+import prom
 import wild
 
-GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"basalt": (basalt, 2048), "prom": (prom, 2048), "lodge": (lodge, 2048), "paddling": (paddling, 2048), "course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
-SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
+SETTINGS = {"basalt": dict(quality=74), "prom": dict(quality=78), "lodge": dict(quality=78), "paddling": dict(quality=78), "land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
 
 def build(name, size=None, samples=32, only=None):
@@ -117,6 +124,13 @@ preview("clump", "land", ["clump"], [(f"tree-clump-{i}", -13 + i * 6.5, 6.5, 0, 
 preview("far-land", "land", ["clump", "boulder"], [*[(f"tree-clump-{i}{far}", -13 + i * 6.5, y, 0, 0, 1) for i in (1, 2, 3) for y, far in ((6.5, ""), (0, "-far"))], *[(f"boulder-{c}-{i}{far}", x + i * 3.2, y, 0, 0, 1) for c, x in (("grey", -15.5), ("pink", -4)) for i in (1, 2, 3) for y, far in ((-4, ""), (-7, "-far"))]], [dict(target=(0, 0, 1.0), distance=26, height=7, lens=45)])
 preview("far-beach", "beach", ["palm", "umbrella", "fence"], [(f"{name}{far}", x, y, 0, 0, 1) for name, x in (("palm-1", -6), ("palm-2", -1), ("umbrella-coral", 3), ("umbrella-teal", 6), ("rope-fence", 7.5)) for y, far in ((2, ""), (-4, "-far"))], [dict(target=(0, 0, 2.2), distance=24, height=3, lens=45)])
 
+preview("prom", "prom", None, [("pier-bay", 0, -10, 0, 0, 1), ("pier-bay", 0, 0, 0, 0, 1), ("pier-bay", 0, 10, 0, 0, 1), ("pavilion", 14, 8, 0, 0, 1), ("helter-skelter", 30, 8, 0, 0, 1), ("wheel-stand", -18, 12, 0, 0, 1), ("wheel-rim", -18, 12, 13.5, 0, 1), *[("wheel-car", -18 + 11 * math.cos(a), 12, 13.5 + 11 * math.sin(a), 0, 1) for a in np.arange(12) * math.pi / 6], *[("prom-hut-" + c, 12 + i * 3.4, -8, 0, 0, 1) for i, c in enumerate(("pink", "blue", "sun"))], *[("kite-" + c, 14 + i * 3.4, -8, 8, 0, 1) for i, c in enumerate(("pink", "blue", "sun"))]],
+        [dict(target=(5, 5, 8), distance=62, height=4, lens=45), dict(target=(0, 0, 4), distance=26, height=1.5, yaw=30, lens=40), dict(target=(15.4, -8, 4.2), distance=20, height=1, lens=50), dict(target=(22, 8, 7), distance=36, height=3, lens=50)])
+preview("lodge", "lodge", None, [("cabin", 0, 4, 1.0, 0, 1), *[("snow-jetty", 7, -8 + i * 4, 0, 0, 1) for i in range(3)], ("lantern-post", 5.2, -8, 1.0, 0, 1), ("log-boom", -5, -7, 0, 70, 1)],
+        [dict(target=(1, 0, 2.4), distance=30, height=3, lens=45), dict(target=(0, 1, 3), distance=17, height=1.5, yaw=-25, lens=45), dict(target=(6, -6, 1), distance=13, height=1.5, yaw=30, lens=45)])
+preview("paddling", "paddling", None, [("flip-flop", 0, 0, 0, 60, 1), ("sprinkler", 12, 6, 0, 0, 1), ("lawn-1", 22, 8, 0, 0, 1), ("lawn-2", 30, 8, 0, 0, 1), ("sunflower", 17, 14, 0, 0, 1), ("cat", -20, 6, 0, 0, 1)],
+        [dict(target=(4, 4, 5), distance=64, height=6, lens=45), dict(target=(-20, 6, 3), distance=34, height=5, lens=45), dict(target=(0, 0, 1), distance=24, height=7, lens=45), dict(target=(20, 9, 6), distance=30, height=1, lens=42)])
+
 STAND = [("zest-segment", -2.4, 0), ("golden-dekopon", -0.8, 0), ("leaf-shield", 0.8, 0), ("trophy", 2.4, 0), ("rubber-duck", -2.4, -2), ("bucket-spade", -0.8, -2), ("beach-ball", 0.8, -2), ("crate", 2.4, -2)]
 preview("pickups", "pickups", [name for name, *_ in STAND], [(name, x, y, 0.15, 0, 1) for name, x, y in STAND], [dict(target=(0, -1, 0.5), distance=13, height=5, lens=70)])
 preview("tokens", "pickups", ["token-mustache", "token-sunglasses", "token-boot"], [("token-mustache", -1.4, 0, 0, 0, 1), ("token-sunglasses", 0, 0, 0, 0, 1), ("token-boot", 1.5, 0, 0, -55, 1)], [dict(target=(0, 0, 0.4), distance=8, height=1.2, lens=70)])
@@ -128,6 +142,8 @@ preview("arch", "cove", ["arch", "buoy", "vault"], [("cedar-arch", 0, 0, 0, 0, 1
 preview("vault", "cove", ["vault"], [("vault", -4.5, 0, 1.2, 0, 1), ("vault-door", -6.0, -1.62, 1.2, 0, 1), ("vault", 4.5, 0, 1.2, 0, 1), ("vault-door", 3.0, -1.62, 1.2, -125, 1)], [dict(target=(0, 0, 2.6), distance=19, height=1.0, yaw=14, lens=50), dict(target=(4.5, 0, 2.6), distance=10, height=0.4, lens=45)])
 preview("reef", "cove", ["coral"], [(f"coral-{c}", -2.4 + 1.6 * i, 0, 0, 0, 1) for i, c in enumerate(("pink", "gold", "plum", "rust"))], [dict(target=(0, 0, 0.35), distance=8, height=3, lens=55)])
 preview("wild", "wild", ["cedars", "stack", "cliff"], [("cedar-tree-1", -6, -3, 0, 0, 1), ("cedar-tree-2", 0, -3, 0, 0, 1), ("sea-stack", 6.5, -2, 0, 0, 1), ("cliff-segment", 0, 8, 0, 0, 1)], [dict(target=(0, 0, 3.0), distance=26, height=3, lens=45), dict(target=(-3, -3, 3.0), distance=13, height=1.0, lens=45)])
+preview("basalt", "basalt", ["boulders", "arch", "boat"], [("boulder-basalt-1", -4, -8, 0, 0, 2.2), ("boulder-basalt-2", 0.5, -8, 0, 30, 2.2), ("boulder-basalt-3", 5, -8, 0, 60, 2.2), ("basalt-arch", 0, 22, 0, 0, 1), ("lantern-boat", 0, 4, 0, 0, 1)],
+        [dict(target=(0, 10, 6.0), distance=52, height=4, lens=45), dict(target=(0, -8, 1.8), distance=16, height=2, lens=45), dict(target=(0, 4, 1.7), distance=11, height=2, lens=50)])
 preview("camp", "camp", ["chair", "towel", "surfboards", "driftwood", "pier", "lifeguard", "hut"], [("beach-hut", -5, 3, 0, 15, 1), ("lifeguard-chair", 0.2, 2, 0, -12, 1), ("surfboard-rack", 4, 1.6, 0, 0, 1), ("beach-chair", -1.8, -2, 0, 35, 1), ("towel", 0.6, -2.4, 0, 20, 1), ("driftwood", 3.4, -2, 0, 10, 1), ("pier", 8, 2, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=17, height=3, lens=40), dict(target=(-4.6, 2, 1.7), distance=9, height=1.0, lens=45), dict(target=(1.0, -1, 0.9), distance=8, height=1.8, lens=45)])
 preview("castle", "camp", ["sandcastle"], [("sandcastle", 0, 0, 0, 0, 1)], [dict(target=(0, 0, 1.15), distance=8, height=1.5, yaw=-12, lens=70)])
 preview("greens", "greens", ["flowers", "citrus", "bush", "grass"], [("flower-bush", -1.6, -1, 0, 0, 1), ("citrus-branch", 0, -1, 0.15, 0, 1), ("bush", 1.8, 0, 0, 0, 1), ("grass-tuft", 0.9, -1.6, 0, 0, 1)], [dict(target=(0, -0.7, 0.45), distance=8, height=2.0, lens=65)])

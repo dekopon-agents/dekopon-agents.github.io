@@ -60,6 +60,12 @@ export function nightWater(day, own = {}) {
     };
 }
 
+/** The sky and water of the results by day: the course's own, or what its file says is different by then. */
+export function resultsOf(course) {
+    const { sky, water } = lookOf(course), { results = {} } = course;
+    return { sky: { ...sky, ...results.sky }, water: { ...water, ...results.water } };
+}
+
 /** What falls or drifts: at most one kind of it, and how much. */
 const FALLING = ["snow", "rain", "dust"];
 

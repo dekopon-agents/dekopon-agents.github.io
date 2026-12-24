@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const KITS = ["beach", "camp", "course", "cove", "dusk", "greens", "land", "pickups", "wild"];
+const KITS = ["basalt", "beach", "camp", "course", "cove", "dusk", "greens", "land", "lodge", "paddling", "pickups", "prom", "wild"];
 const props = new URL("../assets/props/", import.meta.url);
 
 /** Vertices of every model in a kit, by node name. Our models are quantized shorts under one scaled node each. */

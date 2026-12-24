@@ -9,7 +9,7 @@ import { NAME, cleanName } from "../name.js";
 
 const MEDAL = { gold: "Gold", silver: "Silver", bronze: "Bronze", finish: "Finished" };
 export const MODES = {
-    tour: { label: "Weekend Tour", line: "Three rivals, two laps, one trophy." },
+    tour: { label: "Weekend Tour", line: "Three rivals, one trophy." },
     attack: { label: "Time Attack", line: "Beat the clock, then your ghost." },
     stunt: { label: "Stunt Session", line: "Ninety seconds of showing off." },
     free: { label: "Free Ride", line: "No clock. No rules. Bring the camera." }
