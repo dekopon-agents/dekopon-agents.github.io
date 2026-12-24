@@ -14,7 +14,7 @@ The name of a look (`DAY`, `GOLDEN`, `DUSK`), or an object. `like` names the loo
 | `glow`, `warmth` | Colour round the sun, and how far it spreads along the horizon (0 to 1) |
 | `toward`, `up` | Where the sun stands, in degrees. Under about 15 up it lays a road of light on the sea |
 | `light` | `{ toward, up }` when shadows should fall another way than the sun you see |
-| `disc`, `big`, `core` | How bright the sun's disc is, its size (0.0002 to 0.001) and its colour |
+| `disc`, `big`, `core` | How bright the sun's disc is, its size (0.0002 to 0.001, or 0.012 for one that fills a quarter of the view) and its colour |
 | `sun`, `sunPower`, `ambient`, `ground` | Sunlight's colour and strength, how strong light from the sky is, and what the ground throws back up |
 | `clouds` | The painted sheet: `day` or `dusk` |
 | `cloudTint`, `cover` | The clouds' colour and how solid they are |
@@ -63,10 +63,27 @@ Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/fa
 | `air` | How much sky colour lies over it, 0 to 1 |
 | `away` | How much it slides as you ride, as if it stood this many metres off: 500 slides a lot, 2400 hardly. It changes neither the size nor what stands in front (900) |
 | `still` | How much of that slide is taken: 0 keeps it fixed to the sky, 1 is all of it (0.7) |
+| `toward`, `within`, `ease` | For a card that doesn't go all the way round: the compass direction it stands in, how many degrees to either side of that, and over how many more it sinks behind the horizon |
 
 ## weather
 
 `{ "snow": 0.5 }`, `rain` or `dust`, one of them, from 0 to 1, with `wind: [x, z]` in metres a second and a `color` if the usual one won't do. `mist`, 0 to 1, goes with any of them or alone: it thickens the haze and hides the backdrop's foot.
+
+## crowd
+
+`fans` are stretches of beach with a fence, umbrellas and bunting. A stretch with `up` is a line of fans standing that high on something built there instead, with nothing else round them, and `size` makes them bigger. `boats` moors `{ name, s, offset, turn }` beside the line with some of the crowd in each. They are solid, as is everything in `POSTS` in `sim/garden.js`.
+
+## rides
+
+What moves by itself: `{ kind: "wheel", x, y, z, yaw, size }`, `{ kind: "kites", model, look, at: [[x, y, z, size], …] }`, which face `look` and `{ kind: "jets", x, y, z, reach, high }` for a sprinkler.
+
+## rim
+
+The blown-up edge of a paddling pool: `{ path, r, y, stripe, colors }`. The land under it does the stopping.
+
+## results
+
+A course's own look for the results, by day. `sky` and `water` change fields of the day's. `look` is the direction from the water toward land there, and `set` lists what stands round him: `[name, right, near, { yaw, size, up }]` as the camera sees it. After dark it stays dark.
 
 ## night
 
@@ -74,7 +91,7 @@ Any course can be raced after dark. Its night is worked out from its day and kee
 
 | Field | What it does |
 | --- | --- |
-| `lights` | `{ kind, color, flies, on }`. `kind` is the course's own light: `lanterns` in the trees and arches, `bonfires` on the beaches, `fireworks` over the sea, or `glow` for none of these, where the water shines by itself: that takes `glow` in `water` below, 1.1 on Sandbox Shoals. `flies` adds that many fireflies along the shore, and `on` hangs a light on every model whose name starts with one of its words. A map shows 360 lights at most |
+| `lights` | `{ kind, color, flies, on }`. `kind` is the course's own light: `lanterns` in the trees and arches, `bonfires` on the beaches, `fireworks` over the sea, or `glow` for none of these, where the water shines by itself: that takes `glow` in `water` below, 1.1 on Sandbox Shoals. `flies` adds that many fireflies along the shore, and `on` hangs a light on every model and moored boat whose name starts with one of its words. A map shows 360 lights at most |
 | `sky`, `water` | Any sky or water field, for the night only. `water.glow` is 0.35 at night unless it says otherwise |
 
 Buoys, signs and pickups light themselves on every map. To the rest of the game night is one setting: `game.dark`, read when a course is entered. A course keeps one set of records, day and night.

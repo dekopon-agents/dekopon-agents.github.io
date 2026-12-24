@@ -1,4 +1,4 @@
-import { noise } from "./terrain.js";
+import { noise, run } from "./terrain.js";
 
 /** How many pieces a square of the ground's grid is cut into along each side where the sea meets it, so the waterline curves. */
 const FINE = 3;
@@ -6,7 +6,10 @@ const FINE = 3;
 const bend = (a, b, c, d, f) => b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
 
 /** The visible ground and seabed as triangles, on every step-th point of the grid. Deep bed the eye can't reach is left out. */
-export function mesh(terrain, step = 1) {
+export const mesh = (terrain, step = 1) => run(meshing(terrain, step));
+
+/** The same, a row to a step. */
+export function* meshing(terrain, step) {
     const { cells, cell, size, grid } = terrain;
     const positions = [], normals = [], index = [], ids = new Map();
     const at = (i, j) => grid[Math.min(cells - 1, Math.max(0, j)) * cells + Math.min(cells - 1, Math.max(0, i))];
@@ -43,7 +46,7 @@ export function mesh(terrain, step = 1) {
             index.push(a, c, b, b, c, d);
         }
     };
-    for (let j = 0; j + step < cells; j += step) for (let i = 0; i + step < cells; i += step) {
+    for (let j = 0; j + step < cells; j += step, yield) for (let i = 0; i + step < cells; i += step) {
         if (Math.max(at(i, j), at(i + step, j), at(i, j + step), at(i + step, j + step)) < -7.4) continue;
         if (laps(i, j)) { shore(i, j); continue; }
         const a = id(i, j), b = id(i + step, j), c = id(i, j + step), d = id(i + step, j + step);

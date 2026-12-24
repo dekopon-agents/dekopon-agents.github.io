@@ -8,7 +8,9 @@ import { Lights, MOST, strung } from "../../game/zest/render/lights.js";
 import { WATERS, SKIES, lookOf } from "../../game/zest/render/look.js";
 import { lamps } from "../../game/zest/render/night.js";
 import { raise } from "../../game/zest/sim/raise.js";
+import { posts } from "../../game/zest/sim/garden.js";
 import { World } from "../../game/zest/sim/world.js";
+import { SONGS, placeOf } from "../../game/zest/music.js";
 
 const folder = "game/zest/courses/";
 const COURSES = readdirSync(folder).filter(name => name.endsWith(".json")).map(name => JSON.parse(readFileSync(folder + name, "utf8")));
@@ -55,7 +57,26 @@ test("a course's own pictures are in the game", () => {
         const { sky, ground, backdrop } = lookOf(course, dark);
         for (const name of ["clouds-" + sky.clouds, ground.shore, ground.floor, ...backdrop ? ["far/" + backdrop.picture] : []]) assert.ok(existsSync("game/zest/assets/tex/" + name + ".webp"), course.id + ": " + name);
         // An odd number of cards would not meet where the ring closes.
-        for (const { round } of backdrop?.cards ?? []) assert.equal(round % 2, 0, course.id);
+        for (const { round, within = 180 } of backdrop?.cards ?? []) assert.ok(round % 2 === 0 || within * 2 < 360 / round, course.id);
+    }
+});
+
+test("every course sounds like itself", () => {
+    const bands = new Set(COURSES.map(({ id }) => SONGS[id].band));
+    assert.equal(bands.size, COURSES.length);
+    for (const { id } of COURSES) {
+        assert.ok(placeOf(id), id);
+        assert.equal(SONGS[id].lead.length, 64, id);
+    }
+});
+
+test("what is moored or built beside the line stops him", () => {
+    for (const course of COURSES) {
+        const world = new World(course);
+        const built = [...world.boats, ...(course.props ?? []).map(p => ({ ...p, yaw: (p.yaw ?? 0) * Math.PI / 180 }))].flatMap(posts);
+        for (const { x, z, r } of built) assert.ok(world.rocks.some(rock => rock.x === x && rock.z === z && rock.r === r), course.id);
+        // Nothing of it stands in the lane.
+        for (const { x, z, r } of built) assert.ok(world.route.nearest(x, z).distance > r + 5, course.id + " at " + x + " " + z);
     }
 });
 

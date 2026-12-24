@@ -3,8 +3,8 @@
 import { Clock } from "./clock.js";
 import { RULES, TICKS, VERSION, askTime, heard, packet, report } from "./wire.js";
 
-/** Milliseconds before each try at coming back. A seat is kept for a minute, so after that there is nothing to come back to. */
-const TRIES = [1000, 2000, 4000, 4000, 4000, 8000, 8000, 8000, 8000, 8000];
+/** Milliseconds before each try at coming back. A seat is kept for a minute from when the server notices, which can be later than we do. */
+const TRIES = [1000, 2000, 4000, 4000, 4000, ...Array(8).fill(8000)];
 /** The first dozen questions about the time come quickly, the rest every so often. */
 const EAGER = 10, SOON = 120, OFTEN = 2000;
 /** With nothing at all arriving for this long the line is dead, whatever the socket says. */

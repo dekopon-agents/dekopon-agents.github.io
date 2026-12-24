@@ -1,7 +1,7 @@
 // Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
 import { Room, switched } from "./room.js";
 import { readOptions } from "./options.js";
-import { post, read } from "./guests.js";
+import { post } from "./guests.js";
 import { Missed } from "./missed.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
@@ -197,7 +197,8 @@ export class Friends {
     async turn(state) {
         const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
-        game.botanical = readOptions((racing ? on : state.setup).more).botanical;
+        const { night, botanical } = readOptions((racing ? on : state.setup).more);
+        Object.assign(game, { dark: night, botanical });
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
@@ -343,7 +344,6 @@ export class Friends {
             behind = 0;
         }
         this.behind = Math.max(0, behind);
-        read(race, whole);
         this.missed.run(race, whole, () => autopilot ? autopilot.steer(race.player, race.world, race.clock, race.finale) : act, () => {
             const { pressed } = race.player;
             if (pressed.hop) this.hopAt = race.tick;
