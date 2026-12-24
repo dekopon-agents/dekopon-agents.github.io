@@ -51,6 +51,7 @@ export class RacerView {
         // How far he has been thrown forward in the saddle, and how much of a standing start is left in him.
         this.heave = this.heaving = this.stood = 0;
         this.root.visible = true;
+        this.root.scale.setScalar(this.here = 1);
         this.deke?.reset();
         return this;
     }
@@ -252,16 +253,11 @@ export class RacerView {
         this.faint = true;
     }
 
-    /** A friend nobody has heard from goes thin, then is gone. */
-    thin(silent) {
-        const { faint = false } = this;
-        this.quiet = silent ? (this.quiet ?? 0) + 1 : 0;
-        this.root.visible = this.quiet < 180;
-        if (faint === silent) return;
-        if (silent) return this.fade(0.4);
-        this.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) { m.transparent = false; m.opacity = 1; } });
-        this.faint = false;
-        this.shadeless = null;
+    /** A friend nobody has heard from for long shrinks away, and is back as he came. Making him see-through would have every shader on him made again, in the middle of the race. */
+    away(on) {
+        const here = this.here = Math.max(0, Math.min(1, (this.here ?? 1) + (on ? -0.05 : 0.05)));
+        this.root.visible = here > 0;
+        this.root.scale.setScalar(Math.max(0.01, here));
     }
 
     /** Follow a recorded run. */

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newCraft, speedOf } from "../../game/zest/sim/craft.js";
 import { Race } from "../../game/zest/sim/race.js";
-import { hear, settle } from "../../game/zest/net/guests.js";
+import { GONE, hear, post, read, settle } from "../../game/zest/net/guests.js";
+import { Missed } from "../../game/zest/net/missed.js";
 import { pack } from "../../game/zest/net/wire.js";
-import { LINK, REST, chance, screens, share, together, world } from "./zest/fake-link.mjs";
+import { LINK, REST, Thumbs, chance, screens, share, together, world } from "./zest/fake-link.mjs";
 
 const GO = { ...REST, throttle: 1 };
 /** Clocks up to 17 ms apart. */
@@ -133,13 +134,21 @@ test("old news changes nothing, and news from a fast clock waits for its time", 
     assert.ok(friend.craft.x < at.x + 3);
 });
 
-test("a friend gone quiet coasts, and shoves nobody until he is heard again", () => {
-    const { race, friend, step } = pair();
-    hear(race, friend, { tick: 1000, body: pack({ ...friend.craft, vx: 10 }, { act: GO }) });
+test("a friend gone quiet rides on along the course, shoves nobody until he is heard again, and is gone in the end", () => {
+    const { race, friend, step } = pair(), { route } = race.world, at = route.at(friend.s);
+    hear(race, friend, { tick: 1000, body: pack({ ...friend.craft, vx: Math.sin(at.yaw) * 16, vz: Math.cos(at.yaw) * 16 }, { act: GO }) });
     step();
     assert.equal(friend.silent, false);
-    for (let i = 0; i < 31; i++) step();
+    const from = friend.travelled;
+    let widest = 0;
+    for (let i = 0; i < 60 * 5; i++) { step(); widest = Math.max(widest, Math.abs(route.nearest(friend.craft.x, friend.craft.z, friend.s, {}).offset)); }
     assert.equal(friend.silent, true);
+    assert.equal(friend.gone, false);
+    assert.ok(friend.travelled - from > 5 * 11 && friend.travelled - from < 5 * 20, "he rode " + (friend.travelled - from));
+    assert.ok(widest < 9, "off the line by " + widest);
+    assert.equal(race.drain().some(e => e.racer === friend && e.type === "wipeout"), false);
+    while (race.tick <= 1000 + GONE) step();
+    assert.equal(friend.gone, true);
     assert.equal(friend.act.throttle, 0);
     Object.assign(race.player.craft, { x: friend.craft.x + 0.5, z: friend.craft.z, y: friend.craft.y });
     race.bump();
@@ -161,4 +170,81 @@ test("whatever a friend's bytes say, the race goes on", () => {
     }
     assert.ok(most < 45, "thrown at " + most);
     assert.ok(got > 60, "he got " + got);
+});
+
+/** How a friend looks to somebody while a line has stalled for a while, and after: every other rider's screen, or his own. */
+function stall(id, { way, long, rtt = 80, seed = 4 }) {
+    const all = screens(id, { count: 4, seed }), from = 10000, to = from + long * 1000, last = new Map(), out = { astray: 0, fastest: 0, shoves: 0, late: 0 };
+    const watched = way === "down" ? all[0].racers.filter(r => r.guest).map(guest => [all[0], guest]) : all.slice(1).map(race => [race, race.racers[0]]);
+    together({ screens: all, seed, link: { ...LINK, rtt }, ticks: 60 * (15 + long), stalls: [{ who: 0, way, from, to }], each(n) {
+        const now = n * 1000 / 60;
+        if (now < from) return;
+        for (const [race, guest] of watched) {
+            const real = all[guest.seat].player.craft, { shown, net } = guest, key = race.player.seat * 8 + guest.seat, was = last.get(key), eye = race.player.craft;
+            const off = Math.hypot(shown.x - real.x, shown.z - real.z), near = Math.hypot(shown.x - eye.x, shown.z - eye.z) < 80;
+            // He was put back on the course, and that is how it looks.
+            if (was && near && !(net.jump.moved && race.tick - net.jump.tick < 2)) out.fastest = Math.max(out.fastest, Math.hypot(shown.x - was.x, shown.z - was.z) * 60);
+            last.set(key, { x: shown.x, z: shown.z });
+            if (now < to) out.astray = Math.max(out.astray, off);
+            if (now > from + 1000 && now < to) out.shoves += guest.shoves.filter(shove => shove.tick === race.tick).length;
+            if (now > to && now < to + 4000) out.late = off < 2.5 ? out.late : now - to;
+        }
+    } });
+    return { ...out, all };
+}
+for (const [id, way, long, rtt] of [["sunny-side-up", "down", 1], ["sunny-side-up", "down", 3], ["cedar-cove", "up", 3], ["cedar-cove", "down", 3, 260], ["sandbox-shoals", "up", 6], ["sunny-side-up", "down", 10]]) test("a line that stalls " + long + " s on its way " + way + " on " + id + (rtt ? ", and is slow besides" : "") + ": friends ride on, and come back without a jump", () => {
+    const { astray, fastest, shoves, late } = stall(id, { way, long, rtt });
+    assert.ok(astray < 12 + long * 7, "off by " + astray.toFixed(1) + " m while it lasted");
+    assert.ok(fastest < 60, "drawn at " + fastest.toFixed(0) + " m/s");
+    assert.equal(shoves, 0);
+    assert.ok(late < 4000, "still not back after " + late);
+});
+
+test("his own ride is the same whatever the line does", () => {
+    const ride = stalls => { const all = screens("sunny-side-up", { count: 2, seed: 9 }), path = []; for (const race of all) { race.bump = () => {}; race.player.driver.steer = () => ({ ...GO, steer: Math.sin(race.tick / 90) * 0.4 }); } together({ screens: all, seed: 9, ticks: 60 * 20, stalls, each: () => { const { x, z } = all[0].player.craft; path.push(x, z); } }); return path; };
+    assert.deepEqual(ride([{ who: 0, way: "down", from: 5000, to: 12000 }, { who: 0, way: "up", from: 9000, to: 14000 }]), ride([]));
+});
+
+test("a heap of packets costs one, and the newest is what counts", () => {
+    const { race, friend, step } = pair(), at = { ...friend.craft };
+    for (let i = 0; i < 300; i++) step();
+    let ticks = 0;
+    const carry = race.carry;
+    race.carry = function (...args) { ticks++; return carry.apply(race, args); };
+    // Ten seconds of them, one lost its way, and one from before.
+    for (let tick = 1002; tick <= 1290; tick += 2) post(friend, { tick, body: pack({ ...at, x: at.x + tick / 100 }, { act: REST }) });
+    post(friend, { tick: 1100, body: pack(at, { act: REST }) });
+    assert.equal(ticks, 0);
+    read(race);
+    assert.equal(friend.net.tick, 1290);
+    assert.ok(ticks <= 10, "played out " + ticks);
+    read(race);
+    assert.ok(ticks <= 10);
+    // One that is ahead of a screen that has a lot to make up for waits until it gets there.
+    post(friend, { tick: 1500, body: pack(at, { act: REST }) });
+    read(race, 1501);
+    while (race.tick < 1500) step();
+    assert.equal(friend.net.tick, 1500);
+});
+
+test("a machine that stood still makes up for it over a few frames, on the course, and never falls behind for being behind", () => {
+    const race = new Race(world("sunny-side-up"), { riders: [{ seat: 0, mine: true }, { seat: 1 }], tick: 1000, start: 1000, lastLap: null });
+    let now = 0, cost = 0.25;
+    const rider = new Thumbs(0, 3), own = () => rider.steer(race.player, race.world, race.clock);
+    const missed = new Missed(() => now), step = race.step;
+    race.step = function (...args) { now += cost; return step.apply(race, args); };
+    const frame = until => { const from = now, left = missed.run(race, until, own); return { left, took: now - from }; };
+    for (let i = 0; i < 400; i++) frame(race.tick + 1);
+    // Four seconds. No frame may take much longer than it is given.
+    const { travelled } = race.player, until = race.tick + 240;
+    let frames = 0, most = 0;
+    for (let left = 1; left; frames++) { const done = frame(until); left = done.left; most = Math.max(most, done.took); }
+    assert.ok(most < 9 && frames < 10, frames + " frames, the longest " + most);
+    assert.ok(race.player.travelled - travelled > 45, "he only came " + (race.player.travelled - travelled));
+    assert.ok(Math.abs(race.world.route.nearest(race.player.craft.x, race.player.craft.z, race.player.s, {}).offset) < 12);
+    // A machine so slow that a tick takes a third of the time it stands for still keeps up.
+    cost = 5;
+    let due = race.tick;
+    for (let i = 0; i < 300; i++) { const { took } = frame(Math.floor(due)); due += Math.max(16, took + 10) * 60 / 1000; }
+    assert.ok(due - race.tick < 15, "behind by " + (due - race.tick));
 });
