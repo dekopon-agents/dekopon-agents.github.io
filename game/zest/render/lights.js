@@ -4,7 +4,7 @@ import { LAMPS, lamps } from "./night.js";
 import { ARCH } from "../sim/world.js";
 
 /** The most lights a map can have. */
-const MOST = 360;
+export const MOST = 360;
 /** What each kind of light does in the shader. */
 const STEADY = 0, FLICKER = 1, FLY = 2, BURST = 3;
 /** Metres of route within which a light is worth hanging. */
@@ -65,6 +65,8 @@ export class Lights {
         spot.needsUpdate = tone.needsUpdate = true;
         this.glows = this.points.filter(p => p.throws);
         this.mesh.geometry.instanceCount = this.points.length;
+        // The last map's lamps would go on shining here if none of these does.
+        for (const place of lamps.places.array) place.w = 0;
     }
 
     /** The lamps nearest ahead are the ones that light the water. */
@@ -82,7 +84,7 @@ export class Lights {
         }
     }
 
-    clear() { this.lay([]); for (const place of lamps.places.array) place.w = 0; }
+    clear() { this.lay([]); }
 }
 
 /** Where a map's lights stand after dark: on every buoy, and its own kind along the shore. */
