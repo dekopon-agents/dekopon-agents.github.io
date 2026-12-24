@@ -4,7 +4,7 @@ import { first, opening } from "./story.js";
 import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
-import { ACTIONS, Input } from "../input.js";
+import { ACTIONS, Input, thumbs } from "../input.js";
 import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
@@ -67,10 +67,13 @@ export class App {
         if (input.device === "touch") {
             const icon = this.hud.icons[action]?.cloneNode(true);
             icon?.classList.add("glyph");
-            return icon ?? "–";
+            return this.gestures[action] ?? icon ?? "–";
         }
         return [...input.keys].filter(([, a]) => a === action).slice(0, most).map(([code]) => KEY_NAMES[code] ?? code.replace(/^(Key|Digit)/, "")).join(" / ") || "–";
     }
+
+    /** What each thumb does, in words. */
+    get gestures() { return thumbs(this.save.data.settings.swapped); }
 
     applySettings() {
         const { settings } = this.save.data;

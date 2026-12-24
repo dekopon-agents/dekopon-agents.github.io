@@ -56,7 +56,9 @@ export function failed(app, again) {
         go("Retry", again, ".hot"), go("Back to the beach", () => app.go("title")));
 }
 
-const steering = app => app.input.device === "pad" ? "Left stick" : app.input.device === "touch" ? "◀ ▶" : app.key("left", 1) + " " + app.key("right", 1);
+const steering = app => app.input.device === "pad" ? "Left stick" : app.input.device === "touch" ? app.gestures.steer : app.key("left", 1) + " " + app.key("right", 1);
+
+const controls = app => h("dl.controls", ["throttle", "brake", "steer", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a]?.label ?? "Steer"), h("dd", a === "steer" ? steering(app) : app.key(a))]));
 
 export function pause(app) {
     const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
@@ -66,7 +68,7 @@ export function pause(app) {
         go("Start over", () => app.race(app.course, app.mode)),
         go("Settings", () => app.go("settings", { from: "pause" })),
         go("Back to the beach", () => app.go("title")),
-        h("dl.controls", ["throttle", "brake", "steer", "hop", "boost", "wave", "recover"].map(a => [h("dt", ACTIONS[a]?.label ?? "Steer"), h("dd", a === "steer" ? steering(app) : app.key(a))])));
+        controls(app));
 }
 
 /** The menu among friends, who ride on meanwhile. */
@@ -169,13 +171,18 @@ export function settings(app, { from, said }) {
         await app.redress();
     } });
     let sure = false;
+    /** Fingers have no keys to choose, only which thumb does what. */
+    const thumbs = () => {
+        const list = h("div", controls(app));
+        return h("details", h("summary", "Controls"), h("label.row", h("span", "Swap thumbs"), h("input", { type: "checkbox", checked: s.swapped, onchange: e => { change("swapped", e.target.checked); app.hud.swap(); list.replaceChildren(controls(app)); } })), list);
+    };
     return h("section.panel.settings", { "aria-label": "Settings" }, back(app, () => app.go(from)), h("h2", "Settings"),
         // The room has had his name since he came in.
         h("label.row", h("span", "Name for friends"), h("input", { type: "text", maxlength: NAME, value: save.data.name, disabled: Boolean(app.friends), onchange: e => { e.target.value = save.data.name = cleanName(e.target.value); save.commit(); } })),
         slider("Sound", "sound"), slider("Music", "music"), h("label.row", h("span", "Mute"), mute),
         choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; delete s.slow; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
         choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),
-        h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
+        app.input.device === "touch" ? thumbs() : h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
         h("details", { open: Boolean(said) }, h("summary", "Your save"),
             h("div.pair", h("button", { type: "button", onclick: () => {
                 const link = h("a", { href: URL.createObjectURL(new Blob([save.export()], { type: "application/json" })), download: "zest-coast-save.json" });
