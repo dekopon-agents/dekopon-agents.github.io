@@ -302,9 +302,12 @@ test.describe("on a phone that prefers less motion", () => {
         await ready(page);
         await page.evaluate(() => window.game.app.race("sunny-side-up", "tour"));
         await step(page, 3.5);
+        // With less motion every change of place still takes a hundredth of a millisecond, and shows a frame later.
+        await page.addStyleTag({ content: "* { transition: none !important; }" });
         for (const [width, height] of [[667, 375], [844, 390], [375, 667], [402, 874]]) for (const swapped of [false, true]) {
             await page.setViewportSize({ width, height });
-            await page.evaluate(swapped => {
+            // Said and measured in one go, or what was said may be over.
+            const { boxes, lines } = await page.evaluate(swapped => {
                 const { app, race } = window.game, { hud } = app;
                 app.save.data.settings.swapped = swapped;
                 hud.swap();
@@ -315,13 +318,14 @@ test.describe("on a phone that prefers less motion", () => {
                 hud.pop("Keep right of red", null, "bad.wrong");
                 hud.shout("Final lap", "lap", 60000);
                 hud.update(race, 0.016);
-                // With less motion every change of place still takes a hundredth of a millisecond, so where things are shows in the next frame.
-                return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                const boxes = Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; }));
+                // These rows are wider than what is in them.
+                for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]]) {
+                    const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width);
+                    Object.assign(boxes[row], { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) });
+                }
+                return { boxes, lines: [...document.querySelectorAll(".hud-feed :is(.pop, .hud-tip > div)")].filter(e => e.offsetParent).length };
             }, swapped);
-            const boxes = await page.evaluate(() => Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; })));
-            // These rows are wider than what is in them.
-            for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]])
-                Object.assign(boxes[row], await page.evaluate(inside => { const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width); return { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) }; }, inside));
             Object.assign(boxes[".hud-big div"], { left: width / 2 - 60, right: width / 2 + 60 });
             const where = width + "x" + height + (swapped ? " swapped" : "");
             for (const [name, a] of Object.entries(boxes)) {
@@ -331,7 +335,6 @@ test.describe("on a phone that prefers less motion", () => {
             // He is in the middle of the screen, from a third of the way down.
             expect(boxes[".hud-feed"].bottom, where).toBeLessThan(height * 0.42);
             expect(boxes[".hud-feed"].left, where).toBeGreaterThan(width < height ? width * 0.3 : width * 0.55);
-            const lines = await page.locator(".hud-feed :is(.pop, .hud-tip > div)").evaluateAll(all => all.filter(e => e.offsetParent).length);
             expect(lines).toBe(width > height ? 1 : 2);
         }
     });

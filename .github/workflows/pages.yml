@@ -107,8 +107,9 @@ jobs:
       - name: Audit build dependencies
         run: npm audit --audit-level=high
 
+      # The download has hung for good before. The second try starts afresh.
       - name: Install Chromium for the arcade tests
-        run: npx playwright install --with-deps chromium
+        run: timeout -k 10 180 npx playwright install --with-deps chromium || timeout -k 10 300 npx playwright install --with-deps chromium
 
       - name: Compile and validate site
         run: npm test
