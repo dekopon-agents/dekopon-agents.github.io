@@ -30,6 +30,7 @@ food      item-seeds, seed, item-fruit, item-net, item-mine,
           item-reamer, worn-fruit                            where it is held
           item-banana, item-crate, juicer, juicer-base       waterline
           juicer-cup (its rim), juicer-arm (its pivot)
+salad     item-tomato, worn-tomato                           where it is held
 cove      cedar-arch, buoy-cedar                             waterline
           vault, vault-door (origin on its hinge), coral-pink, coral-gold, coral-plum,
           coral-rust                                         ground
@@ -53,11 +54,12 @@ import garage
 import greens
 import land
 import pickups
+import salad
 import wild
 
-GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "food": (food, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "food": (food, 2048), "salad": (salad, 768), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
-SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "food": dict(relief=1024, quality=80, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
+SETTINGS = {"land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "food": dict(relief=1024, quality=80, fine=2), "salad": dict(quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
 
 def build(name, size=None, samples=32, only=None):
@@ -138,6 +140,7 @@ preview("castle", "camp", ["sandcastle"], [("sandcastle", 0, 0, 0, 0, 1)], [dict
 preview("greens", "greens", ["flowers", "citrus", "bush", "grass"], [("flower-bush", -1.6, -1, 0, 0, 1), ("citrus-branch", 0, -1, 0.15, 0, 1), ("bush", 1.8, 0, 0, 0, 1), ("grass-tuft", 0.9, -1.6, 0, 0, 1)], [dict(target=(0, -0.7, 0.45), distance=8, height=2.0, lens=65)])
 FOOD = [("item-seeds", -3.0, 0.3), ("item-fruit", -1.8, 0.35), ("item-banana", -0.6, 0), ("item-net", 1.0, 0.2), ("item-mine", 2.6, 0.4), ("item-reamer", 3.9, 0.5), ("worn-fruit", -3.0, 1.5), ("seed", -2.4, 0.2), ("item-crate", 5.4, 0)]
 preview("food", "food", list(food.MAKERS)[:-1], [*[(name, x, -2, z, 0, 1) for name, x, z in FOOD], *[(name, x, 1.5, z, 150, 1) for name, x, z in FOOD]], [dict(target=(-0.6, -2, 0.5), distance=12, height=1.6, lens=70), dict(target=(3.9, -2, 0.55), distance=8, height=1.6, lens=80)])
+preview("salad", "salad", ["item-tomato"], [("item-tomato", -0.45, 0, 0.3, 0, 1), ("item-tomato", 0.35, 0, 0.3, 150, 1), ("worn-tomato", 1.0, 0, 0.1, 0, 1)], [dict(target=(0.2, 0, 0.3), distance=5, height=1.5, lens=80)])
 preview("juicer", "food", ["juicer"], [("juicer", 0, 0, 0, 0, 1), ("juicer-cup", 0, 0, 3.9, 0, 1), ("juicer-base", 3.3, -1.6, 0, 0, 1), ("juicer-arm", 3.3, -1.6, 0.6, 0, 1)], [dict(target=(0, 0, 3.6), distance=21, height=-1.0, lens=45), dict(target=(0, 0, 4.4), distance=12, height=-2.6, yaw=30, lens=45)])
 for item in pickups.CARDS:
     preview(item, "pickups", [item], [(item, 0, 0, 0, 0, 1)], [dict(target=(0, 0, 0.48), distance=5, height=1.3, yaw=28, lens=100)], size=(800, 800))

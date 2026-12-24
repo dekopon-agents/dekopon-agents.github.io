@@ -181,7 +181,7 @@ export class View {
     /** Everything a course is made of, from the server and ready to stand. Resolves to its fans, or null. */
     async prepare(course, dark = this.dark, stocked = true, botanical = this.botanical) {
         const kits = new Set(course.kits ?? ["course", "beach", "land"]);
-        for (const kit of ["pickups", "food"]) if (stocked) kits.add(kit); else kits.delete(kit);
+        for (const kit of ["pickups", "food", "salad"]) if (stocked) kits.add(kit); else kits.delete(kit);
         if (stocked) void this.wildlife(course);
         const [fans] = await Promise.all([this.stage.model(CROWDS[castOf({ botanical })].file).catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
         return fans;
@@ -335,7 +335,7 @@ export class View {
     async stock() {
         const { world, props, place } = this;
         if (this.stocked) return;
-        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups", "food")]);
+        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups", "food", "salad")]);
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
         // Some of what stands on a course comes with the pickups.

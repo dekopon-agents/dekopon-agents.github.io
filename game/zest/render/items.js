@@ -1,16 +1,16 @@
 import * as THREE from "three/webgpu";
 import { atan, cameraProjectionMatrix, cameraViewMatrix, cos, length, mix, positionGeometry, sin, smoothstep, uniformArray, uv, varying, vec2, vec4 } from "three/tsl";
 import { STEP } from "../sim/craft.js";
-import { AFTER, HANDS, ITEMS } from "../sim/items.js";
+import { AFTER, HANDS, ITEMS, WARNING, looksOf } from "../sim/items.js";
 import { Pool } from "./spray.js";
 
 /** How many of each can be on screen at once. Nothing is made during a race. */
-const POOLS = { seed: 110, "item-seeds": 8, "item-fruit": 20, "item-banana": 40, "item-net": 24, "item-mine": 40, "item-reamer": 16, "worn-fruit": 8 };
+const POOLS = { seed: 110, "item-seeds": 8, "item-fruit": 20, "item-tomato": 20, "item-banana": 40, "item-net": 24, "item-mine": 40, "item-reamer": 16, "worn-fruit": 8, "worn-tomato": 8 };
 /** Of each: its size in his hand and in the air or on the water, and how he holds it: turns about x and z, and how far above the mitt. */
-const LOOK = { seeds: [1.15, 1.15, 0, 0.1, 0.26], fruit: [1.05, 1.7, 0, 0.15, 0.36], banana: [1.0, 1.75, 0, 0.1, 0.04], net: [0.42, 1.5, 0.9, 0.3, 0.06], mine: [0.78, 2.0, 0, 0.1, 0.30], reamer: [1.05, 2.0, 0.1, 0.25, 0.36] };
+const LOOK = { seeds: [1.15, 1.15, 0, 0.1, 0.26], fruit: [1.05, 1.7, 0, 0.15, 0.36], tomato: [1.0, 1.7, 0, 0.2, 0.27], banana: [1.0, 1.75, 0, 0.1, 0.04], net: [0.42, 1.5, 0.9, 0.3, 0.06], mine: [0.78, 2.0, 0, 0.1, 0.30], reamer: [1.05, 2.0, 0.1, 0.25, 0.36] };
 const JUICES = ["#f5384a", "#ffd21c", "#ffe93a", "#ff9417", "#fff2cc", "#1e1310", "#62b52c", "#ffb42e"];
 /** What flies when it lands: colours by number, how many, how fast and how big. */
-const MESS = { seeds: [[0, 0, 5], 26, 3.2, 0.045], fruit: [[1, 1, 7], 76, 5.6, 0.072], banana: [[1, 4], 16, 3.4, 0.05], net: [[4], 8, 2.0, 0.035], mine: [[2, 2, 2, 2, 2, 6], 100, 7.0, 0.075], reamer: [[3, 7], 70, 5.4, 0.06], juicer: [[3, 3, 7], 100, 6.4, 0.078] };
+const MESS = { seeds: [[0, 0, 5], 26, 3.2, 0.045], fruit: [[1, 1, 7], 76, 5.6, 0.072], tomato: [[0, 0, 0, 7], 90, 5.6, 0.078], banana: [[1, 4], 16, 3.4, 0.05], net: [[4], 8, 2.0, 0.035], mine: [[2, 2, 2, 2, 2, 6], 100, 7.0, 0.075], reamer: [[3, 7], 70, 5.4, 0.06], juicer: [[3, 3, 7], 100, 6.4, 0.078] };
 /** Seconds a hit stays on him. */
 const STUCK = 2.6;
 /** Metres past which nobody could tell what it is. */
@@ -81,6 +81,10 @@ export class Larder {
         this.slam = 9;
         // Every kind is drawn once, too small to see, before anybody throws: a new shader takes a moment that a race hasn't got.
         this.warm = 4;
+        // And behind the veil while the course loads, where it holds nobody up at all.
+        for (const { swarm } of Object.values(this.pools)) { swarm.set(0, m4.makeScale(1e-4, 1e-4, 1e-4)); swarm.flush(1); }
+        this.juice.pool.mesh.visible = true;
+        this.juice.pool.mesh.geometry.instanceCount = 1;
     }
 
     /** The crates and the juicer of a race. */
@@ -139,25 +143,25 @@ export class Larder {
     spread(x, z, wide, length = 0.9) { Object.assign(this.rings[this.turn++ % this.rings.length], { x, z, wide, length, left: length }); }
 
     happened(e, race) {
-        const { view } = this, c = e.racer?.shown ?? e.racer?.craft;
+        const { view } = this, c = e.racer?.shown ?? e.racer?.craft, looks = looksOf(e.item, race);
         if (e.type === "hit") {
             const mark = this.of(e.racer), { vx, vz } = e.racer.craft;
             if (e.blocked) for (let i = 0; i < 26; i++) this.juice.drop(e.x + either() * 0.5, e.y + 0.6 + Math.random() * 0.8, e.z + either() * 0.5, vx + either() * 3.4, 2 + Math.random() * 3, vz + either() * 3.4, 0.05 + Math.random() * 0.06, 6);
-            else Object.assign(mark, { item: e.item, at: view.time });
-            this.mess(e.item, e.x, e.y + 0.9, e.z, vx, vz, e.blocked ? 0.35 : 1);
+            else Object.assign(mark, { item: looks, at: view.time });
+            this.mess(looks, e.x, e.y + 0.9, e.z, vx, vz, e.blocked ? 0.35 : 1);
             if (e.by) this.of(e.by).cheer = view.time;
             if (e.item === "juicer") this.slam = 0;
             if (["mine", "juicer", "fruit"].includes(e.item)) { view.splash(e.x, e.z, e.item === "mine" ? 1.7 : 1.0); this.spread(e.x, e.z, e.item === "mine" ? 5 : 3); }
             if (e.racer === race.player && !e.blocked) view.chase.kick({ mine: 1, juicer: 1, reamer: 0.8, banana: 0.6, fruit: 0.6 }[e.item] ?? 0.3);
         }
         if (e.type === "plop") {
-            this.mess(e.item, e.x, e.y + 0.1, e.z, 0, 0, 0.7);
+            this.mess(looks, e.x, e.y + 0.1, e.z, 0, 0, 0.7);
             if (!e.dry && e.item !== "seeds") { view.splash(e.x, e.z, e.item === "fruit" ? 1.1 : 0.5); this.spread(e.x, e.z, e.item === "fruit" ? 3.4 : 2); }
         }
         if (e.type === "dodge") { view.splash(e.x, e.z, 1.4); this.spread(e.x, e.z, 3); }
         if (e.type === "crate") {
             const y = view.sea.height(e.x, e.z, view.time);
-            for (const item of ["fruit", "seeds", "mine"]) this.mess(item, e.x, y + 0.5, e.z, c.vx ?? 0, c.vz ?? 0, 0.22);
+            for (const item of ["fruit", "seeds", "mine"]) this.mess(looksOf(item, race), e.x, y + 0.5, e.z, c.vx ?? 0, c.vz ?? 0, 0.22);
             view.splash(e.x, e.z, 0.7);
         }
         if (e.type === "throw" && e.item === "seeds") for (let i = 0; i < 6; i++) this.juice.drop(c.x + Math.sin(c.yaw) * 0.5, c.y + 1.3, c.z + Math.cos(c.yaw) * 0.5, c.vx + either() * 1.6 + Math.sin(c.yaw) * 5, 1 + Math.random() * 2, c.vz + either() * 1.6 + Math.cos(c.yaw) * 5, 0.03 + Math.random() * 0.04, 0, 0.5);
@@ -202,13 +206,16 @@ export class Larder {
         if (mark.item && mark.item !== "net" && mark.item !== "banana" && since < STUCK && Math.random() < dt * (calm ? 4 : 14)) this.juice.drop(c.x + either() * 0.3, c.y + 1.3 + Math.random() * 0.4, c.z + either() * 0.3, c.vx * 0.8 + either(), 0.6 + Math.random(), c.vz * 0.8 + either(), 0.03 + Math.random() * 0.04, MESS[mark.item][0][0]);
     }
 
-    /** Rings on the water: where a pineapple is about to land, what a mine draws in, and what has just fallen. */
+    /** Rings on the water: where something lobbed is about to land, what a mine draws in, and what has just fallen. */
     fringe(froth, near) {
         const { items, tick } = this;
         for (const { x, z, wide, length, left } of this.rings) if (left > 0) { const k = 1 - left / length; froth.ring(x, z, 0, { a: wide * (0.25 + 0.75 * Math.sqrt(k)) }, { wide: 0.7, strong: Math.min(1, left * 2.2), seed: x % 1 }); }
         if (!items || tick === undefined) return;
         for (const thing of items.things) {
             const { ex: x, ez: z, item } = thing, k = (tick - thing.born) / thing.span;
+            // It closes on him, and is tight round the hull when it is time to hop.
+            const prey = item === "reamer" && items.rider(thing.to), left = thing.born + thing.span - tick;
+            if (prey && left > 0 && left < WARNING) { const at = prey.shown ?? prey.craft; if (near(at.x, at.z)) froth.ring(at.x, at.z, 0, { a: 1.3 + 4.2 * Math.max(0, left - 20) / WARNING }, { wide: left < 34 ? 0.8 : 0.45, strong: left < 34 ? 1 : 0.75, seed: 0.3 }); }
             if (k < 0 || x === undefined || !near(x, z)) continue;
             if (item === "fruit" && k < 1) froth.ring(x, z, 0, { a: 1.5 + (1 - k) * 2.2 }, { wide: 0.45, strong: 0.5 + k * 0.5, seed: thing.id * 0.13 });
             if ((item === "mine" || item === "banana") && k > 1) froth.ring(x, z, 0, { a: item === "mine" ? 0.66 : 0.75 }, { wide: 0.45, seed: thing.id * 0.13 });
@@ -270,14 +277,14 @@ export class Larder {
             return;
         }
         const thrown = item === "net" ? 0.35 + at.k * 0.65 : 1;
-        this.put("item-" + item, m4.compose(pos.set(x, y, z), quat.setFromEuler(euler), item === "net" ? size.set(grown * thrown, grown * (1.2 - at.k * 0.6), grown * thrown) : size.setScalar(grown)));
+        this.put("item-" + looksOf(item, items.race), m4.compose(pos.set(x, y, z), quat.setFromEuler(euler), item === "net" ? size.set(grown * thrown, grown * (1.2 - at.k * 0.6), grown * thrown) : size.setScalar(grown)));
     }
 
     /** What a rider has in his hand, over him and on him. */
     wear(racer, mark, time, seen) {
         const rider = this.view.rider(racer), { food, craft: c } = racer, since = time - mark.at;
         if (!rider?.deke || !rider.root.visible || !this.view.racers.includes(rider) || !seen(rider.root.position.x, rider.root.position.y, rider.root.position.z, 3)) return;
-        const { deke } = rider, kind = food.held || food.using, item = ITEMS[kind], [wind = 0, shots = 1, gap = 0] = HANDS[food.using] ?? [];
+        const { deke } = rider, kind = food.held || food.using, item = looksOf(ITEMS[kind], this.items.race), [wind = 0, shots = 1, gap = 0] = HANDS[food.using] ?? [];
         rider.hold.updateWorldMatrix(true, false);
         deke.root.updateMatrixWorld();
         const { matrixWorld } = deke.root;
@@ -292,7 +299,7 @@ export class Larder {
         const fade = clamp01((STUCK - since) * 3);
         deke.whereabouts(deke.joints.head, hand);
         // A crown of his own, a bit too big.
-        if (mark.item === "fruit") on("worn-fruit", hand.x, hand.y + 0.50, hand.z, 0.1, since * 0.8, Math.sin(time * 9) * 0.10, 1.15 * fade);
+        if (mark.item === "fruit" || mark.item === "tomato") on("worn-" + mark.item, hand.x, hand.y + 0.50, hand.z, 0.1, since * 0.8, Math.sin(time * 9) * 0.10, 1.15 * fade);
         if (mark.item === "seeds") for (let i = 0; i < 8; i++) { const a = scatter(i, 3) * 1.5, h = 0.18 + scatter(i, 9) * 0.22; on("seed", hand.x + Math.sin(a) * 0.36, hand.y + h, hand.z + Math.cos(a) * 0.34, 0.6, a, 0.5 * i, 0.62 * fade); }
     }
 

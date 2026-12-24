@@ -7,6 +7,8 @@ import { Mind } from "./ai.js";
 
 /** By number, as they go over the wire. The juicer stands on the course; nobody holds it. */
 export const ITEMS = [null, "seeds", "fruit", "banana", "net", "mine", "reamer", "juicer"];
+/** What it looks like and is called: the vegetables lob a tomato, which does just what a pineapple does. */
+export const looksOf = (item, race) => item === "fruit" && race.botanical ? "tomato" : item;
 const [, SEEDS, FRUIT, BANANA, NET, MINE, REAMER, JUICER] = ITEMS.keys();
 
 /** Seconds from the press until it leaves him, how many times, and how far apart. */

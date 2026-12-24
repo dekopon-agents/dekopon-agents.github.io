@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Driver, RIVALS } from "../../game/zest/sim/ai.js";
 import { STEP, speedOf } from "../../game/zest/sim/craft.js";
-import { GRACE, ITEMS, JUICE, NETTED, WARNING, kitchen, read, write } from "../../game/zest/sim/items.js";
+import { GRACE, ITEMS, JUICE, NETTED, WARNING, kitchen, looksOf, read, write } from "../../game/zest/sim/items.js";
 import { Race } from "../../game/zest/sim/race.js";
 import { wrap } from "../../game/zest/sim/route.js";
 import { World } from "../../game/zest/sim/world.js";
@@ -239,6 +239,20 @@ test("in whole races nobody is hit twice within three seconds, and everybody get
         }
         assert.ok(race.racers.every(r => r.finish !== null) && struck > 0, id);
     }
+});
+
+test("in botanical mode a tomato is lobbed, and only the look of it is different", () => {
+    assert.equal(looksOf("fruit", { botanical: true }), "tomato");
+    assert.equal(looksOf("fruit", { botanical: false }), "fruit");
+    assert.equal(looksOf("banana", { botanical: true }), "banana");
+    const [plain, green] = [false, true].map(botanical => {
+        const race = new Race(sea, { mode: "free", botanical, seed: 9 }), told = [];
+        for (let i = 0; i < 400; i++) { if (i === 200) race.player.food.held = FRUIT; race.step({ ...follow().steer(race.player, race.world), item: i === 210 }); told.push(...race.drain().map(e => e.type)); }
+        const { x, z } = race.player.craft;
+        return { x, z, told };
+    });
+    assert.ok(plain.told.includes("throw"));
+    assert.deepEqual(green, plain);
 });
 
 test("a throw survives the trip, and only a throw does", () => {
