@@ -101,6 +101,11 @@ test("a double tap is one hop, even in a slow frame, and in the air it waits for
     assert.equal(input.read(0.016).hop, false);
     tap(0);
     assert.equal(frames(12, 0.016).filter(Boolean).length > 0, true);
+    // Taken away before a frame saw it, for a call or a swipe that was the phone's: it wasn't meant.
+    input.touch.flying = false;
+    tap(0);
+    heard.touchcancel({ touches: [] });
+    assert.deepEqual(frames(12, 0.016).filter(Boolean), []);
 });
 
 test("a call lets go of everything", () => {
