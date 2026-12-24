@@ -60,7 +60,7 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await page.keyboard.press("Escape");
     await expect.poll(() => screen(page)).toBe("title");
     // Pickups wait for the first race.
-    expect(loaded.filter(url => url.endsWith("/pickups.glb"))).toEqual([]);
+    expect(loaded.filter(url => /\/pickups\.glb$|\/life\//.test(url))).toEqual([]);
     await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
     // Night is a tick beside the courses, and what he chose is kept.
     const night = page.getByRole("checkbox", { name: "After dark" }), dark = () => page.evaluate(() => window.game.app.save.data.settings.dark);
@@ -68,6 +68,11 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     expect(await dark()).toBe(true);
     await night.press("Space");
     expect(await dark()).toBe(false);
+    // So is who races. The vegetables are only fetched for a race with them in it.
+    const patch = page.getByRole("checkbox", { name: "Botanical" });
+    await patch.press("Space");
+    expect(await page.evaluate(() => window.game.app.save.data.settings.botanical)).toBe(true);
+    await patch.press("Space");
     await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
     await expect(page.locator("#sea")).toBeFocused();
@@ -330,7 +335,18 @@ test("the host moves a race to another course at once, on a server that can, and
     await page.getByLabel("Your name").fill("Pip");
     await page.getByRole("button", { name: "Join" }).click();
     await expect(page.locator(".crew-list li")).toHaveCount(2, { timeout: 100000 });
+    // Who races and who watches is the host's to say, on a server that passes it on.
+    const patch = page.getByRole("checkbox", { name: "Botanical" }), plain = { course: "sunny-side-up", laps: 1, catch_up: true }, green = '{"botanical":true}';
     room.tell({ host: 1 });
+    await expect(page.getByLabel("Course")).toBeVisible();
+    await expect(patch).toHaveCount(0);
+    room.tell({ setup: { ...plain, more: "" } });
+    await patch.click();
+    await expect.poll(() => room.said.find(m => m.t === "setup")?.more).toBe(green);
+    room.tell({ world: 9, setup: { ...plain, more: green } });
+    await expect(patch).toBeChecked();
+    await expect.poll(() => page.evaluate(() => { const { race, view } = window.game; return [race.botanical, view.crowded]; }), { timeout: 60000 }).toEqual([true, true]);
+    room.tell({ setup: plain });
     room.start();
     await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
     // This server is from before, and would hang up.

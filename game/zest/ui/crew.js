@@ -4,6 +4,7 @@ import { ORDINAL, SEATS, clock, h, points } from "./dom.js";
 import { COURSES } from "../courses/index.js";
 import { NAME } from "../name.js";
 import { RULES, TICKS } from "../net/wire.js";
+import { readOptions, writeOptions } from "../net/options.js";
 import { STEP } from "../sim/craft.js";
 
 const LAPS = [1, 2, 3, 5];
@@ -189,13 +190,14 @@ export class Crew {
 
     /** What is raced next: the host picks, the others see. */
     setup({ setup: now }) {
-        const { room } = this.friends, course = COURSES.find(c => c.id === now.course);
-        if (!room.hosting) return h("p.crew-setup", (course?.name ?? "A new course") + ", " + now.laps + (now.laps === 1 ? " lap" : " laps"));
+        const { room } = this.friends, course = COURSES.find(c => c.id === now.course), options = readOptions(now.more);
+        if (!room.hosting) return h("p.crew-setup", (course?.name ?? "A new course") + ", " + now.laps + (now.laps === 1 ? " lap" : " laps") + (options.botanical ? ", botanical" : ""));
         const say = more => room.say("setup", { ...now, ...more });
         const pick = (id, label, options, value, change) => h("select", { "data-id": id, "aria-label": label, onchange: e => { change(e.target.value); this.app.game.canvas.focus({ preventScroll: true }); } }, options.map(([v, text]) => h("option", { value: String(v), selected: v === value }, text)));
         return h("div.crew-setup", pick("course", "Course", COURSES.map(c => [c.id, c.name]), now.course, id => say({ course: id })),
             pick("laps", "Laps", [...new Set([...LAPS, now.laps])].map(n => [n, n + (n === 1 ? " lap" : " laps")]), now.laps, n => say({ laps: Number(n) })),
-            h("label", { title: "Whoever is behind rides a little faster" }, h("input", { type: "checkbox", "data-id": "catch-up", checked: now.catch_up, onchange: e => say({ catch_up: e.target.checked }) }), "Help whoever is last"));
+            h("label", { title: "Whoever is behind rides a little faster" }, h("input", { type: "checkbox", "data-id": "catch-up", checked: now.catch_up, onchange: e => say({ catch_up: e.target.checked }) }), "Help whoever is last"),
+            room.newer && h("label", { title: "Tomatoes are fruit too" }, h("input", { type: "checkbox", "data-id": "botanical", checked: options.botanical, onchange: e => say({ more: writeOptions({ ...options, botanical: e.target.checked }) }) }), "Botanical"));
     }
 
     foot({ players, race }, word) {

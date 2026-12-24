@@ -54,5 +54,5 @@ elif what in craft.CRAFT:
     bpy.data.objects["floor"].hide_render = True
     shoot(out / f"{what}.png", target=(0.0, 0.03, 0.56), yaw=47, height=1.6, distance=3.35, size=(700, 700), samples=48, lens=61)
 else:
-    previews = importlib.import_module("props").PREVIEWS | importlib.import_module("cast").PREVIEWS
+    previews = importlib.import_module("props").PREVIEWS | importlib.import_module("cast").PREVIEWS | importlib.import_module("animals").PREVIEWS | importlib.import_module("patch").PREVIEWS
     previews[what](out)

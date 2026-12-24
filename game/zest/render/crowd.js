@@ -25,7 +25,7 @@ function paintsOf(gltf) {
     return made;
 }
 
-const KINDS = ["pineapple", "strawberry", "banana", "grape", "watermelon", "lemon", "lime", "orange", "coconut"];
+const KINDS = ["pineapple", "strawberry", "banana", "grape", "watermelon", "lemon", "lime", "orange", "coconut", "tomato", "eggplant", "bell-pepper", "yellow-pepper", "pumpkin"];
 
 /** The fans on the sand, all in one mesh. Each keeps their own beat. */
 export class Crowd {
