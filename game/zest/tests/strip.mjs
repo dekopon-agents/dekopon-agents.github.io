@@ -7,8 +7,8 @@ import path from "node:path";
 import { serve } from "./serve.mjs";
 
 /** Racing round until just past s, with the pilot at the bars and then a combo as good as they get. */
-const leap = (course, s, more = {}) => ({ frames: 12, apart: 9, wait: 16, ...more, setup: async (game, { course, s, botanical, small }) => {
-    game.botanical = Boolean(botanical);
+const leap = (course, s, more = {}) => ({ frames: 12, apart: 9, wait: 16, ...more, setup: async (game, { course, s, animal, small }) => {
+    if (animal) window.course(course).animal = animal;
     await game.start(course, { mode: "tour" });
     const { race } = game, { player } = race;
     game.autopilot = window.pilot(race);
@@ -16,6 +16,7 @@ const leap = (course, s, more = {}) => ({ frames: 12, apart: 9, wait: 16, ...mor
     // On an even keel, so that it is the animal that moves.
     Object.assign(game.autopilot.taste, { hops: 0, boost: 0 });
     for (let i = 0; i < 120 && (player.craft.flying || i < 30); i++) game.update(1 / 60);
+    Object.assign(race.leaps, { list: [], waiting: [] });
     player.leapt = -99;
     race.leaps.combo(player, small ? { times: 3, paid: 1500 } : { times: 4, paid: 3000 });
 }, with: { course, s, ...more } });
@@ -37,6 +38,8 @@ const shore = (course, park, more = {}) => ({ frames: 12, apart: park ? 14 : 8, 
 
 const MOMENTS = {
     "flying-fish": leap("sunny-side-up", 470), salmon: leap("cedar-cove", 590), frog: leap("sandbox-shoals", 250), manta: leap("sunset-zest", 250),
+    // It has no course of its own yet, so it borrows one.
+    sailfish: leap("sunny-side-up", 470, { animal: "sailfish" }),
     crabs: shore("sunny-side-up", false), pinch: shore("sunny-side-up", true), "crabs-shoals": shore("sandbox-shoals", false), "pinch-cove": shore("cedar-cove", true),
     fireworks: { ...leap("sunny-side-up", 470), wait: 40, apart: 12 },
     // The vegetables at racing speed, from the start, and one after another from in front.
@@ -45,6 +48,10 @@ const MOMENTS = {
         const rider = game.view.racers[1 + frame % 3].at, { yaw } = rider, side = frame < 3 ? 0.5 : -0.5;
         return { eye: [rider.x + Math.sin(yaw + side) * 4.2, rider.y + 1.5, rider.z + Math.cos(yaw + side) * 4.2], at: [rider.x, rider.y + 1.05, rider.z] };
     } }])),
+    // What the menus and the race have to say about them.
+    menu: { app: true, frames: 1, apart: 10, wait: 30, setup: async game => { game.app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true }; game.app.save.data.settings.botanical = true; await game.app.go("courses", { mode: "tour" }); }, with: {} },
+    said: { app: true, frames: 12, apart: 45, wait: 40, setup: async game => { game.app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true }; game.app.save.data.settings.botanical = true; game.app.panel.replaceChildren(); await game.app.race("sunny-side-up", "tour"); game.autopilot = window.pilot(game.race); }, with: {} },
+    won: { app: true, frames: 2, apart: 60, wait: 60, setup: async game => { game.app.save.data.settings.botanical = true; game.app.panel.replaceChildren(); await game.app.race("sandbox-shoals", "tour"); game.autopilot = window.pilot(game.race); for (let i = 0; i < 60 * 240 && game.app.screen !== "results"; i++) { game.update(1 / 60); if (i % 600 === 0) await new Promise(r => setTimeout(r)); } }, with: {} },
     party: { frames: 3, apart: 20, wait: 30, setup: async game => { game.botanical = true; await game.start("sunny-side-up", { mode: "tour" }); }, with: {}, from: (game, frame) => {
         const spots = game.view.fanSpots, near = s => spots.filter(o => Math.hypot(o.x - s.x, o.z - s.z) < 6), s = spots.reduce((best, s) => near(s).length > near(best).length ? s : best), all = near(s);
         const x = all.reduce((sum, o) => sum + o.x, 0) / all.length, z = all.reduce((sum, o) => sum + o.z, 0) / all.length, y = game.race.world.terrain.height(x, z), yaw = (s.yaw ?? 0) + (frame - 1) * 0.4;
@@ -64,7 +71,7 @@ for (const name of names.split(",")) {
     page.on("response", r => { if (r.status() >= 400) console.log(name, r.status(), r.url()); });
     page.setDefaultTimeout(180000);
     try {
-        await dress(page, {});
+        await dress(page, { app: moment.app });
         await page.goto(base + "/play/zest-coast/");
         await page.waitForFunction(() => window.game || window.failed, null, { timeout: 180000 });
         await page.evaluate(async ([setup, given, wait, dark, calm]) => {

@@ -18,7 +18,7 @@ const ROWS = 32;
 const KINDS = {
     peel: { coat: [1, 0.2], bump: 1.45, warm: 1, shine: 0.1, lit: c => c.r > 0.5 ? ["#ff7a00", 0.075, 0.30] : c.r > c.g * 2 ? ["#ff8600", 0.52, 0.05] : ["#ff7a00", 0.015, 0.06] },
     // The skin of a tomato or an aubergine: as shiny, but nothing orange shines through it.
-    rind: { coat: [1, 0.2], bump: 1.45, own: 0.12, shine: 0.3, lit: () => ["#ffffff", 0, 0.05] },
+    rind: { coat: [1, 0.2], bump: 1.45, own: 0.20, shine: 0.3, lit: () => ["#ffffff", 0, 0.05] },
     fruit: { coat: [0.22, 0.30], shine: 0.7 },
     hair: { coat: [0.25, 0.4], own: 0.10 },
     leaf: { coat: [0.35, 0.3], own: 0.16, lit: () => ["#6fae0c", 0.10, 0] },

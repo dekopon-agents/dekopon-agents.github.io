@@ -2,10 +2,12 @@
 export { start } from "../main.js";
 import * as poses from "../render/poses.js";
 import * as story from "./story.js";
+import { course } from "../courses/index.js";
 import { Driver } from "../sim/ai.js";
 import { PRESETS, cleanOutfit } from "../sim/wardrobe.js";
 
 window.poses = { ...poses, story };
+window.course = course;
 window.plain = cleanOutfit({});
 window.presets = PRESETS;
 window.dressed = cleanOutfit;
