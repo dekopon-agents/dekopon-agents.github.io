@@ -189,6 +189,7 @@ export class Friends {
     async turn(state) {
         const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
+        game.botanical = readOptions((racing ? on : state.setup).more).botanical;
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
@@ -266,9 +267,9 @@ export class Friends {
         const able = state.players.filter(p => p.rules === RULES || p.seat === room.seat), entered = racing ? on.riders.flatMap(r => able.find(p => p.seat === r.seat) ?? []) : able;
         const rest = able.filter(p => !entered.includes(p)), mine = entered.some(p => p.seat === room.seat);
         const riders = [...entered.map(p => this.rider(p)), ...rest.map(p => ({ ...this.rider(p), loose: true }))];
-        const race = game.race = new Race(game.view.world, racing
-            ? { mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
-            : { mode: "free", riders, tick, start: 0 });
+        const { botanical } = game, race = game.race = new Race(game.view.world, racing
+            ? { botanical, mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
+            : { botanical, mode: "free", riders, tick, start: 0 });
         // Off the end of a race everybody rides on from where they are.
         const on2 = before && !moved && !racing;
         if (on2) for (const racer of race.racers) {

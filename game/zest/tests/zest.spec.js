@@ -60,7 +60,7 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await page.keyboard.press("Escape");
     await expect.poll(() => screen(page)).toBe("title");
     // Pickups wait for the first race.
-    expect(loaded.filter(url => url.endsWith("/pickups.glb"))).toEqual([]);
+    expect(loaded.filter(url => /\/pickups\.glb$|\/life\//.test(url))).toEqual([]);
     await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
     // Night is a tick beside the courses, and what he chose is kept.
     const night = page.getByRole("checkbox", { name: "After dark" }), dark = () => page.evaluate(() => window.game.app.save.data.settings.dark);
@@ -68,6 +68,11 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     expect(await dark()).toBe(true);
     await night.press("Space");
     expect(await dark()).toBe(false);
+    // So is who races. The vegetables are only fetched for a race with them in it.
+    const patch = page.getByRole("checkbox", { name: "Botanical" });
+    await patch.press("Space");
+    expect(await page.evaluate(() => window.game.app.save.data.settings.botanical)).toBe(true);
+    await patch.press("Space");
     await page.getByRole("button", { name: /^Sunny Side Up/ }).press("Enter");
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
     await expect(page.locator("#sea")).toBeFocused();

@@ -33,7 +33,7 @@ export const clock = seconds => {
 
 export const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 export const PLACE = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a" };
+const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fbf2a", roma: "#f0331d", aubie: "#a65ee0", bell: "#36c23a", gourdon: "#ff7a1c" };
 /** One for each friend, by seat. */
 export const SEATS = ["#ff9229", "#ffd62e", "#ff5470", "#9be04a", "#b69aff", "#5fd3ff", "#ff9be6", "#ffffff"];
 export const colorOf = racer => SEATS[racer.seat] ?? COLORS[racer.who];

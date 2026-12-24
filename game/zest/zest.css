@@ -60,9 +60,11 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .narrow { width: 23rem; }
 .pick { width: min(66rem, calc(100vw - 1.6rem)); }
 .pick-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1.2rem; }
-.after-dark { display: flex; align-items: center; gap: .55rem; padding: .3rem 1rem .35rem .7rem; font-weight: 600; background: var(--paper); border: .15rem solid var(--line); border-radius: 999px; cursor: pointer; }
-.after-dark:has(:checked) { color: #dce8ff; background: #1d3470; border-color: #4a6fa5; }
-.after-dark input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--orange); }
+.pick-ticks { display: flex; flex-wrap: wrap; gap: .3rem .6rem; }
+.pick-ticks label { display: flex; align-items: center; gap: .55rem; padding: .3rem 1rem .35rem .7rem; font-weight: 600; background: var(--paper); border: .15rem solid var(--line); border-radius: 999px; cursor: pointer; }
+.pick-ticks .dark:has(:checked) { color: #dce8ff; background: #1d3470; border-color: #4a6fa5; }
+.pick-ticks .botanical:has(:checked) { color: #fff; background: #6a2f9e; border-color: #3f8f3a; }
+.pick-ticks input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--orange); }
 .courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: .9rem; }
 .course { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 0; overflow: hidden; text-align: left; background: var(--paper); border: .22rem solid var(--line); border-radius: 1.3rem; }
 .course:not(:disabled):hover, .course:focus-visible { border-color: var(--orange); }
