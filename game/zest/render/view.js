@@ -235,11 +235,11 @@ export class View {
     }
 
     /** Draw everything there is until none of it is new, while nobody is looking: readied all at once it would freeze the page, and in the race it would freeze him. */
-    async unveil() {
+    async unveil(hidden = true) {
         const { world, stage } = this, { ready } = stage, was = [], from = performance.now();
         await breath();
-        // Also what is out of sight, or comes up later in the race: spray, sparks and fireworks have nothing to draw yet, but can be made ready.
-        stage.scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+        // Also what is out of sight (except in the wardrobe, where that is a whole course), or comes up later in the race: spray, sparks and fireworks have nothing to draw yet, but can be made ready.
+        if (hidden) stage.scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
         const { gentle } = ready;
         Object.assign(ready, { gentle: true, pace: VEILED, until: -Infinity });
         try {

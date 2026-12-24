@@ -154,6 +154,7 @@ export class Game {
         this.model ??= new RacerView(view, "deke");
         await this.model.wear(outfit);
         view.show(this.model);
+        if (!this.manual) await view.unveil(false);
         this.turn = { yaw: 0, speed: 0, to: null, zoom: 0.8, high: 0.74, want: 1, wantHigh: 0.74, craft: 0 };
         this.state = "garage";
     }
