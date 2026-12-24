@@ -248,6 +248,19 @@ test.describe("on a phone that prefers less motion", () => {
         const c = await page.evaluate(() => { const { yaw, vx, vz } = window.game.race.player.craft; return { yaw, speed: Math.hypot(vx, vz) }; });
         expect(c.speed).toBeGreaterThan(5);
         expect(Math.abs(c.yaw - yaw)).toBeGreaterThan(0.2);
+        // What he holds is on the button that throws it, clear of the others and of the screen's edge.
+        await page.evaluate(() => { const { food } = window.game.race.player; food.held = 3; food.using = 0; });
+        await step(page, 0.05);
+        await expect(page.locator(".touch-item img")).toHaveAttribute("src", /item-banana/);
+        const boxes = await page.locator(".touch-side button").evaluateAll(buttons => buttons.filter(b => b.offsetParent).map(b => { const { left, right, top, bottom } = b.getBoundingClientRect(); return { left, right, top, bottom }; }));
+        for (const [i, a] of boxes.entries()) {
+            expect(a.left >= 0 && a.top >= 0 && a.right <= 844 && a.bottom <= 390).toBe(true);
+            for (const b of boxes.slice(i + 1)) expect(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).toBe(false);
+        }
+        const button = await page.locator(".touch-item").boundingBox();
+        await page.evaluate(({ x, y }) => document.querySelector(".touch-item").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 13, clientX: x + 20, clientY: y + 20 })), button);
+        await step(page, 0.5);
+        expect(await page.evaluate(() => window.game.race.items.things.filter(t => t.item === "banana").length)).toBe(1);
     });
 });
 
@@ -367,6 +380,13 @@ test("the host moves a race to another course at once, on a server that can, and
     await expect(news).toContainText("<img src=x> switched to");
     await expect(news.locator("img")).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => window.game.race.world.course.id), { timeout: 100000 }).toBe("sunny-side-up");
+    // Only the host says whether things are thrown, and it leaves his other choices alone.
+    const fight = page.getByLabel("Food fight");
+    await expect(fight).toHaveCount(0);
+    room.tell({ host: 1 });
+    await expect(fight).toBeChecked();
+    await fight.uncheck();
+    await expect.poll(() => room.said.find(m => m.t === "setup")).toEqual({ t: "setup", ...setup, more: '{"night":true,"items":false}' });
 });
 
 test("the sea the craft rides is the sea on screen", async ({ page }) => {
