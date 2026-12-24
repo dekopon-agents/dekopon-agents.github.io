@@ -44,6 +44,8 @@ export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((su
 
 /** Lets the page catch its breath between two pieces of work. */
 const breath = () => new Promise(done => setTimeout(done));
+/** Until something has been put on screen, or a moment later on a page nobody can see. */
+const frame = () => new Promise(done => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 100); });
 
 export class View {
     constructor(canvas, options = {}) {
@@ -238,10 +240,13 @@ export class View {
         await breath();
         // Also what is out of sight, or comes up later in the race.
         this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
-        while (fresh.length && this.world === world) {
-            for (const o of fresh.splice(0, 8)) o.visible = true;
+        // First what isn't of the place, such as the sea in its new light. Then as many at once as go by unnoticed.
+        for (let many = 0; fresh.length && this.world === world;) {
+            const began = performance.now();
+            for (const o of fresh.splice(0, many)) o.visible = true;
             this.stage.render();
-            await breath();
+            await frame();
+            many = performance.now() - began > 40 ? 1 : Math.min(many + 1, 8);
         }
         for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
