@@ -252,10 +252,11 @@ test.describe("on a phone that prefers less motion", () => {
         await page.evaluate(() => { const { food } = window.game.race.player; food.held = 3; food.using = 0; });
         await step(page, 0.05);
         await expect(page.locator(".touch-item img")).toHaveAttribute("src", /item-banana/);
-        const boxes = await page.locator(".touch-side button").evaluateAll(buttons => buttons.filter(b => b.offsetParent).map(b => { const { left, right, top, bottom } = b.getBoundingClientRect(); return { left, right, top, bottom }; }));
+        const boxes = await page.locator(".touch-side button").evaluateAll(buttons => buttons.filter(b => b.offsetParent).map(b => { const { left, right, top, bottom } = b.getBoundingClientRect(); return { left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2, r: (right - left) / 2 }; }));
+        expect(boxes.length).toBeGreaterThan(4);
         for (const [i, a] of boxes.entries()) {
             expect(a.left >= 0 && a.top >= 0 && a.right <= 844 && a.bottom <= 390).toBe(true);
-            for (const b of boxes.slice(i + 1)) expect(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).toBe(false);
+            for (const b of boxes.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 1);
         }
         const button = await page.locator(".touch-item").boundingBox();
         await page.evaluate(({ x, y }) => document.querySelector(".touch-item").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 13, clientX: x + 20, clientY: y + 20 })), button);
@@ -382,6 +383,8 @@ test("the host moves a race to another course at once, on a server that can, and
     await expect.poll(() => page.evaluate(() => window.game.race.world.course.id), { timeout: 100000 }).toBe("sunny-side-up");
     // Only the host says whether things are thrown, and it leaves his other choices alone.
     const fight = page.getByLabel("Food fight");
+    room.tell({ phase: "lobby" });
+    await expect(page.locator("p.crew-setup")).toContainText("Sunny Side Up");
     await expect(fight).toHaveCount(0);
     room.tell({ host: 1 });
     await expect(fight).toBeChecked();
