@@ -8,6 +8,7 @@ import { Crabs } from "./crabs.js";
 import { Leaps } from "./leap.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
+import { TOW, TRAILING, help, tow, wait } from "./pack.js";
 
 export const COUNTDOWN = 3;
 export const DOWN = 1.25;
@@ -46,7 +47,7 @@ export class Race {
         this.clock = 0;
         if (riders) {
             // The tick the last lap's surprise begins: null until it is known, undefined when there is no race on.
-            Object.assign(this, { start, lastLap, catchUp, lead: 0, standing: [] });
+            Object.assign(this, { start, lastLap, catchUp, lead: 0, second: 0, standing: [] });
             this.at(tick);
         }
         this.events = [];
@@ -73,7 +74,7 @@ export class Race {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, bucket: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
-            leap: null, bonus: 0, cut: false, ...more
+            leap: null, bonus: 0, cut: false, tow: 0, towedBy: null, ...more
         };
         this.racers.push(racer);
         return racer;
@@ -133,6 +134,8 @@ export class Race {
         this.finale?.step();
         if (go && this.time - STEP < 0) this.emit("go");
         else if (!go && Math.ceil(-this.time) !== Math.ceil(-(this.time - STEP))) this.emit("count", null, { left: Math.ceil(-this.time) });
+        // Alone against the clock or the scorecard there is nobody to follow.
+        if (go && (this.friends || this.mode === "tour")) for (const racer of this.racers) tow(racer, this.racers);
         for (const racer of this.racers) {
             const c = racer.craft;
             if (racer.guest) { this.follow(racer, t); continue; }
@@ -214,8 +217,9 @@ export class Race {
             const gap = this.player.travelled - racer.travelled;
             if (racer.driver.taste.swift < 1) swift *= 1 + Math.max(-0.05, Math.min(0.05, gap / 600));
         }
-        // Friends who are behind get up to as much, and nobody is held back.
-        if (this.catchUp && !racer.loose) swift *= 1 + Math.max(0, Math.min(0.05, (this.lead - racer.travelled) / 600));
+        // Rivals leave each other's wake alone, or the pack would run away from him.
+        if (!racer.driver || racer.driver.taste.swift === 1) swift *= 1 + TOW.most * racer.tow;
+        if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) : 1 - wait(this.lead - this.second);
         const { x, z } = racer.craft;
         if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
             swift *= 0.6;
@@ -225,6 +229,9 @@ export class Race {
         racer.inZone = false;
         return swift;
     }
+
+    /** So far behind his friends that a mishap costs him no engine: it would only put him further back. */
+    trails(racer) { return this.catchUp && !racer.loose && this.lead - racer.travelled > TRAILING; }
 
     happened(racer, type, data = {}) {
         const c = racer.craft;
@@ -281,7 +288,7 @@ export class Race {
         c.boosting = false;
         racer.chain = [];
         racer.wipeouts++;
-        if (racer.bucket) racer.bucket = false; else c.level = Math.max(0, c.level - 1);
+        if (racer.bucket) racer.bucket = false; else if (!this.trails(racer)) c.level = Math.max(0, c.level - 1);
         racer.leap = null;
         this.emit("wipeout", racer, { why, sandy });
     }
@@ -396,7 +403,7 @@ export class Race {
             this.emit("buoy-hit", racer, { buoy });
             if (this.shielded(racer)) continue;
             c.spinout = 0.95;
-            c.level = 0;
+            if (!this.trails(racer)) c.level = 0;
             racer.streak = 0;
             c.vx *= 0.45; c.vz *= 0.45;
         }
@@ -562,7 +569,7 @@ export class Race {
             this.emit("buoy", racer, { buoy, level: c.level, streak: racer.streak });
         } else {
             // Hitting one has cost him enough already.
-            if (racer.touched !== buoy.id) { c.level = Math.max(0, c.level - 1); c.cough = COUGH.time; }
+            if (racer.touched !== buoy.id) { if (!this.trails(racer)) c.level = Math.max(0, c.level - 1); c.cough = COUGH.time; }
             racer.buoysMissed++;
             racer.streak = 0;
             racer.sectorClean = false;
@@ -645,7 +652,9 @@ export class Race {
             racer.closing = list[i].closing = 0;
             i = Math.max(0, i - 2);
         }
-        this.lead = Math.max(...list.map(r => r.travelled));
+        this.lead = this.second = -Infinity;
+        for (const { travelled } of list) if (travelled > this.lead) { this.second = this.lead; this.lead = travelled; } else this.second = Math.max(this.second, travelled);
+        if (list.length < 2) this.second = this.lead;
         return list;
     }
 

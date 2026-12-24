@@ -5,7 +5,7 @@ import { wrap } from "./route.js";
 
 export const STEP = 1 / 60;
 export const HANDLING = {
-    speed: 18.2, perLevel: 0.9, boost: 6.5, reverse: 5, push: 14, brake: 17, coast: 0.55,
+    speed: 18.2, perLevel: 0.9, most: 33, boost: 6.5, reverse: 5, push: 14, brake: 17, coast: 0.55,
     turn: 1.85, grip: 3.3, hop: 4.4, gravity: 9.2, pop: 1.14, highest: 11
 };
 export const LEVELS = 5;
@@ -57,6 +57,8 @@ const foot = {};
 export function ride(c, input, world, t, emit, swift = 1) {
     const dt = STEP, H = HANDLING;
     const { sea } = world;
+    // Whoever is given more speed also gets to it, and over a mishap, sooner.
+    const keen = Math.max(0, swift - 1);
     const helpless = c.down > 0 || c.spinout > 0;
     const steer = helpless ? 0 : clamp(input.steer, -1, 1);
     const throttle = helpless ? 0 : clamp(input.throttle, 0, 1);
@@ -67,7 +69,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
     c.throttle += (throttle - c.throttle) * Math.min(1, dt * 8);
     c.hopRest = Math.max(0, c.hopRest - dt);
     c.wobble = Math.max(0, c.wobble - dt);
-    c.cough = Math.max(0, c.cough - dt);
+    c.cough = Math.max(0, c.cough - dt * (1 + keen * 5));
     c.landing = Math.max(0, c.landing - dt * 2.5);
 
     c.boosting = !helpless && input.boost && c.meter > 0 && (c.boosting || c.meter > 0.08) && !c.trick;
@@ -82,9 +84,9 @@ export function ride(c, input, world, t, emit, swift = 1) {
     const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.5 * world.packed(c.x, c.z));
     c.shallow = c.flying ? 0 : beached;
 
-    const top = topSpeed(c) * swift * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1);
+    const top = Math.min(H.most, topSpeed(c) * swift) * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1);
     if (!c.flying) {
-        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0), pull = c.cough ? push / 2 : push;
+        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0), pull = (c.cough ? push / 2 : push) * (1 + keen * 2.5);
         if (along < top) along += pull * Math.max(0, 1 - along / top) * dt;
         else along += (top - along) * 1.3 * dt;
         if (brake) along = along > 0.4 ? Math.max(0, along - H.brake * brake * dt) : Math.max(-H.reverse, along - 7 * brake * dt);
@@ -100,7 +102,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
     const bite = clamp(pace / 5.5, 0.22, 1) * (1 - 0.24 * clamp(pace / 26, 0, 1));
     const want = -c.steer * H.turn * bite * (1 + brake * 0.55) * (along < -0.5 ? -1 : 1) * (c.flying ? 0.42 : 1);
     if (c.spinout > 0) {
-        c.spinout = Math.max(0, c.spinout - dt);
+        c.spinout = Math.max(0, c.spinout - dt * (1 + keen * 3));
         c.spin += (c.spinout * 9 - c.spin) * Math.min(1, dt * 8);
     } else c.spin += (want - c.spin) * Math.min(1, dt * (c.flying ? 4 : 8));
     c.yaw = wrap(c.yaw + c.spin * dt);
