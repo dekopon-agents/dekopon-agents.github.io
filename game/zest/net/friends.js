@@ -1,7 +1,7 @@
 // Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
 import { Room, switched } from "./room.js";
 import { readOptions } from "./options.js";
-import { post, read } from "./guests.js";
+import { post } from "./guests.js";
 import { Missed } from "./missed.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
@@ -343,7 +343,6 @@ export class Friends {
             behind = 0;
         }
         this.behind = Math.max(0, behind);
-        read(race, whole);
         this.missed.run(race, whole, () => autopilot ? autopilot.steer(race.player, race.world, race.clock, race.finale) : act, () => {
             const { pressed } = race.player;
             if (pressed.hop) this.hopAt = race.tick;

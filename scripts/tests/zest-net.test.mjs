@@ -248,3 +248,23 @@ test("a machine that stood still makes up for it over a few frames, on the cours
     for (let i = 0; i < 300; i++) { const { took } = frame(Math.floor(due)); due += Math.max(16, took + 10) * 60 / 1000; }
     assert.ok(due - race.tick < 15, "behind by " + (due - race.tick));
 });
+
+test("old word of seven friends at once is played out over a few frames, whoever waited longest first", () => {
+    const race = screens("sunny-side-up")[0], guests = race.racers.filter(r => r.guest);
+    let now = 0;
+    const missed = new Missed(() => now), { step, carry } = race;
+    race.step = function (...args) { now += 0.1; return step.apply(race, args); };
+    const frame = () => { const from = now; missed.run(race, race.tick + 1, () => REST); return now - from; };
+    for (let i = 0; i < 300; i++) frame();
+    // From here on a tick of one friend takes a twentieth of a millisecond, and the line gives up what it held back.
+    race.carry = function (...args) { now += 0.05; return carry.apply(race, args); };
+    const tick = race.tick - 200;
+    for (const [i, friend] of guests.entries()) { friend.net = { ...friend.net, tick: tick - 100 + i, off: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }, act: REST }; post(friend, { tick, body: pack(friend.craft, { act: REST }) }); }
+    const heard = () => guests.filter(g => g.net.tick === tick).length;
+    let most = frame();
+    assert.ok(heard() >= 1 && heard() < 7, heard() + " in the first frame");
+    assert.equal(guests[0].net.tick, tick);
+    for (let i = 0; i < 7; i++) most = Math.max(most, frame());
+    assert.equal(heard(), 7);
+    assert.ok(most < 20, "a frame of " + most.toFixed(1));
+});
