@@ -2,7 +2,7 @@
 export { start } from "./stage.js";
 import { QUALITY } from "../render/stage.js";
 
-const { course, states, seconds, points, frames, without, set, quality, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const { course, states, seconds, points, frames, without, pair, set, quality, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body) });
 
@@ -10,7 +10,7 @@ const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body)
 const PARTS = {
     water: v => [v.water.mesh], breaker: v => [v.breaker.mesh], land: v => [v.land?.mesh], scenery: v => [v.scenery?.group], crowd: v => [v.crowd?.group],
     racers: v => v.racers.map(r => r.root), rivals: v => v.racers.slice(1).map(r => r.root), spray: v => v.spray.meshes ?? [v.spray.painted.mesh, v.spray.drops.mesh], clouds: v => [v.sky.clouds],
-    floating: v => [...v.buoys, ...v.pickups, ...v.floats].map(x => x.swarm.group)
+    floating: v => [...v.buoys, ...v.pickups, ...v.floats].map(x => x.swarm.group), larder: v => v.larder ? [v.larder.group] : []
 };
 const OFF = { occlusion: { occlusion: false }, bloom: { bloom: false }, shadow: { shadow: 0 }, msaa: { samples: 0 }, refraction: { refraction: false } };
 Object.assign(QUALITY[quality], ...without.filter(name => OFF[name]).map(name => OFF[name]), set);
@@ -150,6 +150,24 @@ async function main() {
         const wall = await run(n), gpu = clock.works ? await clock.end(n) : null;
         return { gpu: gpu?.busy ?? null, split: gpu?.split, wall: round(wall) };
     }
+    /** One still moment drawn with and without a part, by turns, since the clock of a GPU wanders more between two runs than most parts cost. */
+    async function weigh(part, turns = 24, n = 6) {
+        const draw = async on => {
+            const parts = on ? [] : PARTS[part](game.view).filter(o => o?.visible);
+            for (const o of parts) o.visible = false;
+            for (let i = 0; i < 3; i++) game.render();
+            await settled();
+            clock.begin();
+            for (let i = 0; i < n; i++) { game.render(); if (i % 3 === 2) await settled(); }
+            const { busy } = await clock.end(n);
+            for (const o of parts) o.visible = true;
+            return busy;
+        };
+        const pairs = [];
+        for (let i = 0; i < turns; i++) { const first = i % 2 === 0, a = await draw(first), b = await draw(!first); pairs.push(first ? [a, b] : [b, a]); }
+        const more = pairs.map(([on, off]) => (on / off - 1) * 100);
+        return { with: at(pairs.map(p => p[0]), 0.5), without: at(pairs.map(p => p[1]), 0.5), percent: [0.25, 0.5, 0.75].map(p => at(more, p)) };
+    }
     const merge = list => {
         const mean = pick => list.every(x => pick(x) !== null && pick(x) !== undefined) ? round(list.reduce((sum, x) => sum + pick(x), 0) / list.length) : null;
         const names = [...new Set(list.flatMap(x => Object.keys(x.split ?? {})))];
@@ -158,12 +176,36 @@ async function main() {
     const ahead = async (long, stop = () => false) => { game.manual = true; for (let t = 0; t < long && !stop(); t += 1 / 60) { game.update(1 / 60); if (Math.round(t * 60) % 120 === 0) await wait(0); } };
     const ride = async () => { app.panel.replaceChildren(); await app.race(course, "tour"); game.autopilot = window.pilot(game.race); };
 
+    /** Eight friends in full kit, and with items all of them throwing whatever they can. Hits show but change nothing, so both ways are the same race. */
+    const crowd = async items => {
+        await ride();
+        const riders = window.presets.slice(0, 8).map(({ outfit }, seat) => ({ seat, name: "Rider", outfit: window.dressed(outfit), mine: seat === 0 }));
+        await game.start(course, { riders, items });
+        const { race } = game, pilots = race.racers.map((_, i) => window.pilot(race, {}, i + 3)), food = race.items;
+        if (food) food.hit = (racer, { kind, from, id }) => {
+            if (food.safe(racer)) return false;
+            Object.assign(racer.food, { safe: 3, struck: { kind, from, id, tick: food.tick, blocked: false } });
+            food.tellHit(racer);
+            return true;
+        };
+        game.autopilot = { steer: (racer, ...more) => {
+            race.racers.forEach((r, i) => {
+                if (r.food && !r.food.held && !r.food.using) r.food.held = 1 + (race.tick + i) % 6;
+                r.hints = null;
+                r.act = { ...pilots[i].steer(r, ...more), item: race.tick % 40 < 3 };
+            });
+            return race.player.act;
+        } };
+    };
+
     app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true };
     app.audio.wake();
     app.panel.replaceChildren();
     const enter = {
         title: () => app.go("title"),
         race: ride,
+        eight: () => crowd(false),
+        food: () => crowd(true),
         pause: async () => { await ride(); await ahead(14); app.pause(); },
         wardrobe: () => app.go("wardrobe"),
         results: async () => { await ride(); await ahead(200, () => app.screen === "results"); }
@@ -183,13 +225,13 @@ async function main() {
             continue;
         }
         await enter[state]();
-        const loop = seconds ? await watch(seconds * 1000) : null, shots = [];
-        if (state === "race") {
-            await ride();
+        const loop = seconds ? await watch(seconds * 1000) : null, shots = [], weighed = [];
+        if (["race", "eight", "food"].includes(state)) {
+            await enter[state]();
             let now = 0;
-            for (const t of points) { await ahead(t - now); now = t; shots.push(await press()); }
+            for (const t of points) { await ahead(t - now); now = t; shots.push(await press()); if (pair && clock.works) weighed.push(await weigh(pair)); }
         } else for (let i = 0; i < 3; i++) shots.push(await press());
-        await say({ state, loop, full: { ...merge(shots), ...totals() }, seen: document.visibilityState });
+        await say({ state, loop, full: { ...merge(shots), ...totals() }, weighed, seen: document.visibilityState });
     }
     await say({ done: true });
 }
