@@ -1,8 +1,12 @@
 import * as THREE from "three/webgpu";
 import { mx_noise_float, positionWorld, screenUV, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { Stage } from "./stage.js";
-import { DAY, DUSK, GOLDEN, STUDIO, Sky } from "./sky.js";
-import { SeaNodes, WATERS, Water } from "./water.js";
+import { STUDIO, Sky } from "./sky.js";
+import { SeaNodes, Water } from "./water.js";
+import { lookOf, skyOf, waterOf } from "./look.js";
+import { Lights, strung } from "./lights.js";
+import { torch } from "./night.js";
+import { Weather } from "./weather.js";
 import { Breaker } from "./breaker.js";
 import { Wake } from "./wake.js";
 import { Sparks, Spray } from "./spray.js";
@@ -11,24 +15,18 @@ import { Drip } from "./emit.js";
 import { Crowd } from "./crowd.js";
 import { Froth, feet } from "./froth.js";
 import { piers } from "./pier.js";
-import { Land, dress, shoreline } from "./land.js";
+import { Land, Soil, dress, shoreline, standIn } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
 import { staged } from "./finale.js";
 import { Larder } from "./items.js";
+import { Life, wild } from "./life.js";
 import { Markers, pointer } from "./markers.js";
 import { noise } from "../sim/terrain.js";
+import { shape } from "../sim/raise.js";
 import { ARCH } from "../sim/world.js";
+import { CROWDS, PAINT, castOf } from "../sim/casts.js";
 
-export const SKIES = { DAY, GOLDEN, DUSK, STUDIO };
-/** Rivals ride the hero's hull in their own colours. */
-// Who comes down to the water for the results: across, toward the camera, size.
-const PARTY = [["banana", -1.7, -1.3, 1.35], ["grape", -1.42, 0.35, 0.95], ["strawberry", -0.66, 2.0, 0.66], ["watermelon", 2.2, -0.3, 0.95], ["lime", 1.42, 2.3, 0.74], ["pineapple", 3.2, -1.6, 1.25]];
-const RIVAL_PAINT = {
-    pip: { primary: "#f3ecff", secondary: "#7a52c7", accent: "#ffd23f", decal: "#ffc928" },
-    berry: { primary: "#ffe9ee", secondary: "#d93a63", accent: "#ff8fa8", decal: "#ff5a72" },
-    limey: { primary: "#f7ffe0", secondary: "#5d9e1f", accent: "#d8f06a", decal: "#a7d63a" }
-};
 const BED = 512;
 /** Fruit further off than this belongs to another part of the lap, and would lead him the wrong way. */
 const LURE = 85;
@@ -39,22 +37,30 @@ const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck",
 const ROOTED = ["cedar-arch", "start-banner"];
 /** Froth further off than this is too small to see, and how far under the surface a thing that floats is drawn. */
 const FRINGE = 65, DIP = 0.12;
-const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), screen = new THREE.Vector2();
+const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), screen = new THREE.Vector2(), ahead = new THREE.Vector3(), color = new THREE.Color();
 
 /** Everything on screen. The rules live in sim/ and never look in here. */
 /** Whitecaps belong on crests, so the shader needs to know how big this sea runs. */
 export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((sum, s) => sum + (s.height ?? 0) / 2, 0) * 1.55);
+
+/** Lets the page catch its breath between two pieces of work. */
+const breath = () => new Promise(done => setTimeout(done));
 
 export class View {
     constructor(canvas, options = {}) {
         this.stage = new Stage(canvas, options.quality ?? "high", options);
         this.quality = this.stage.quality;
         this.calm = false;
+        /** Whether courses are shown after dark. */
+        this.dark = false;
+        /** Whether the vegetables are out instead of the fruit. */
+        this.botanical = false;
         this.time = 0;
         this.racers = [];
         this.cast = new Map();
         this.sight = new Sight();
         this.torn = new Drip();
+        this.coming = new Map();
         this.watch = new THREE.Vector3();
     }
 
@@ -68,6 +74,8 @@ export class View {
         const names = { water: {}, wall: {}, foam: {}, caustics: {}, lip: color, spray: flat, sheet: {}, sand: color, seabed: color, grass: color, rock: color, canopy: color };
         const maps = this.maps = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([name, options]) => [name, await paint(name, options)])));
         this.sheets = {};
+        /** Pictures a course can ask for by name. Only these two come with the game. */
+        this.pictures = { sand: maps.sand, seabed: maps.seabed };
         await this.painted("day");
         const { scene } = stage;
         this.sky = new Sky(scene);
@@ -85,8 +93,11 @@ export class View {
         this.breaker = new Breaker({ nodes: this.nodes, sky: this.sky, maps, colors: this.water.colors });
         this.spray = new Spray({ sheet: maps.spray, map: maps.sheet, foam: maps.foam, nodes: this.nodes, wake: this.wake, colors: this.water.colors, scale: this.quality.spray });
         this.froth = new Froth({ maps, nodes: this.nodes, wake: this.wake, colors: this.water.colors });
+        this.soil = new Soil({ maps, time: this.nodes.time, level: this.nodes.level });
+        this.weather = new Weather(this.nodes.time, this.quality.spray);
+        this.lights = new Lights(this.nodes.time);
         this.place = new THREE.Group();
-        scene.add(this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place);
+        scene.add(this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, this.weather.mesh, this.lights.mesh);
         this.spray.add(scene);
         this.sparks = new Sparks();
         this.marker = pointer();
@@ -97,19 +108,67 @@ export class View {
     }
 
     /** Load a set of painted clouds. */
-    async painted(name) { return this.sheets[name] ??= await this.stage.texture("clouds-" + name, { color: true, repeat: false }); }
+    async painted(name) { return this.sheets[name] ??= await this.asked("clouds-" + name, { color: true, repeat: false }); }
+
+    /** One of a course's own pictures. */
+    async picture(name, options = { color: true }) { return this.pictures[name] ??= await this.asked(name, options); }
+
+    /** Two who want the same picture wait for one download. One that failed is asked for again next time. */
+    asked(name, options) {
+        const { coming } = this;
+        if (!coming.has(name)) coming.set(name, this.stage.texture(name, options).finally(() => coming.delete(name)));
+        return coming.get(name);
+    }
+
+    /** Everything a look needs from the server. */
+    async fetch({ sky, ground, backdrop }) {
+        await Promise.all([this.painted(sky.clouds), this.picture(ground.shore), this.picture(ground.floor), backdrop && this.picture("far/" + backdrop.picture, { color: true, repeat: false })]);
+    }
 
     setLook(sky, water, tall = 1) {
-        const look = typeof sky === "string" ? SKIES[sky] : sky;
+        const look = skyOf(sky);
         this.sky.apply(look, this.sheets, this.stage.renderer);
-        this.water.apply(typeof water === "string" ? WATERS[water] : water, tall);
+        this.water.apply(waterOf(water), tall);
+        this.sky.backdrop.tint.value.set(look.far);
         this.stage.haze(this.sky, look);
     }
 
-    /** The course's own sky and water. */
+    /** The course's own look, by day or after dark. */
     relight() {
-        const { course } = this.world;
-        this.setLook(course.sky, course.water, tall(course));
+        const { world, look: { sky, water, ground, backdrop, weather, lights } } = this;
+        this.setLook(sky, water, tall(world.course));
+        this.soil.apply(ground, this.pictures, water.light);
+        this.sky.backdrop.apply(backdrop, backdrop && this.pictures["far/" + backdrop.picture], sky.far);
+        this.weather.apply(weather, this.look.dark ? 0.5 : 1);
+        this.props.snow.value = ground.snow;
+        this.props.snowColor.value.set(ground.snowColor);
+        for (const key of ["leaf", "stone"]) { const { r, g, b } = color.set(ground[key] ?? "#000000"); this.props[key].value.set(r, g, b, ground[key] ? 0.85 : 0); }
+        if (lights) this.lights.lay(strung(world, lights)); else this.lights.clear();
+    }
+
+    /** Day to night or back, for the course that is out there already. */
+    async nightfall() {
+        if (this.look.dark === this.dark) return;
+        const look = lookOf(this.world.course, this.dark);
+        await this.fetch(look);
+        this.look = look;
+        this.relight();
+    }
+
+    /** The other cast's fans on the same sand, for the course that is out there already. */
+    async turnout() {
+        const { world, botanical } = this;
+        if (this.crowded === botanical) return;
+        const fans = await this.stage.model(CROWDS[castOf(this)].file).catch(() => null);
+        if (this.world !== world || this.botanical !== botanical || this.crowded === botanical) return;
+        this.crowd?.dispose();
+        this.gather(fans);
+    }
+
+    gather(fans) {
+        this.crowded = this.botanical;
+        this.crowd = fans && this.fanSpots.length ? new Crowd(fans, this.fanSpots) : null;
+        if (this.crowd) this.place.add(this.crowd.group);
     }
 
     /** Swap the sea under everything. */
@@ -119,27 +178,43 @@ export class View {
         this.chop = sea.waves.swells.reduce((sum, s) => sum + s.amp * (2 - s.mean), 0);
     }
 
+    /** Everything a course is made of, from the server and ready to stand. Resolves to its fans, or null. */
+    async prepare(course, dark = this.dark, stocked = true, botanical = this.botanical) {
+        const kits = new Set(course.kits ?? ["course", "beach", "land"]);
+        for (const kit of ["pickups", "food"]) if (stocked) kits.add(kit); else kits.delete(kit);
+        if (stocked) void this.wildlife(course);
+        const [fans] = await Promise.all([this.stage.model(CROWDS[castOf({ botanical })].file).catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
+        return fans;
+    }
+
+    /** A race goes on without any that won't load. */
+    wildlife(course) { return Promise.all(wild(course).map(file => this.stage.model(file).catch(() => null))); }
+
     /** Build a course's ground, plants, buoys, pickups and fans. stocked: false leaves out what only a race needs, until stock(). */
     async enter(world, { stocked = true } = {}) {
         this.leave();
         this.world = null;
         const { course, terrain } = world, { props, place } = this;
-        const { clouds } = SKIES[course.sky] ?? course.sky;
-        const [fans] = await Promise.all([world.fans.length ? this.stage.model("cast/fans").catch(() => null) : null, this.painted(clouds), props.load(...(course.kits ?? ["course", "pickups", "beach", "land"]).filter(kit => stocked || kit !== "pickups"))]);
+        const look = lookOf(course, this.dark);
+        const fans = await this.prepare(course, this.dark, stocked);
         this.world = world;
-        const half = this.bed.image.data;
-        for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(terrain.grid[i]);
+        this.look = look;
+        const { ground, bed } = world.shape ?? shape(terrain, this.quality.land);
+        this.bed.image.data = bed;
         this.bed.needsUpdate = true;
         this.nodes.bed.box.value.set(-terrain.size / 2, -terrain.size / 2, terrain.size, terrain.size);
         this.setSea(world.sea);
         this.relight();
-        this.land = new Land({ terrain, maps: this.maps, time: this.nodes.time, level: this.nodes.level, look: course.ground ?? {}, step: this.quality.land });
-        const { placed, put } = dress(world, { density: this.quality.density });
+        this.land = new Land(ground, this.soil);
+        await breath();
+        const { placed, put } = dress(world, { density: this.quality.density, instead: look.ground.instead });
         this.crowds(world, put, fans);
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
         const start = world.route.at(0);
         placed.push({ name: "start-banner", matrix: new THREE.Matrix4().makeRotationY(start.yaw + Math.PI).setPosition(start.x, 0, start.z) });
         this.placed = placed;
+        await breath();
+        this.whole = stocked;
         this.scenery = new Scenery(props, placed, { reach: this.quality.reach });
         place.add(this.land.mesh, this.scenery.group);
         this.root(placed);
@@ -150,10 +225,25 @@ export class View {
         for (const { swarm } of this.buoys) place.add(swarm.group);
         place.add(this.marker, this.markers.group);
         this.stocked = false;
+        await breath();
         if (stocked) await this.stock();
         this.fresh = true;
         this.wake.clear();
         this.spray.clear();
+    }
+
+    /** Draw what was just built a few things at a time, while nobody is looking: readied all at once they would freeze the page. */
+    async unveil() {
+        const { world } = this, was = [], fresh = [];
+        await breath();
+        // Also what is out of sight, or comes up later in the race.
+        this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
+        while (fresh.length && this.world === world) {
+            for (const o of fresh.splice(0, 8)) o.visible = true;
+            this.stage.render();
+            await breath();
+        }
+        for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
 
     /** Froth round whatever of this stands in the sea, and stone from the arches down to the bed. things: [{ name, matrix }] */
@@ -245,18 +335,23 @@ export class View {
     async stock() {
         const { world, props, place } = this;
         if (this.stocked) return;
-        await props.load("pickups", "food");
+        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups", "food")]);
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
-        this.scenery.group.removeFromParent();
-        this.scenery.dispose();
-        this.scenery = new Scenery(props, this.placed, { reach: this.quality.reach });
-        place.add(this.scenery.group);
+        // Some of what stands on a course comes with the pickups.
+        if (!this.whole) {
+            this.scenery.group.removeFromParent();
+            this.scenery.dispose();
+            this.scenery = new Scenery(props, this.placed, { reach: this.quality.reach });
+            place.add(this.scenery.group);
+        }
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);
         this.larder = new Larder(this);
         place.add(this.larder.group);
+        this.life = new Life(this, world, wildlife);
+        place.add(this.life.group);
         this.finale = staged(this, world);
         if (this.finale) place.add(this.finale.group);
         this.fresh = true;
@@ -283,12 +378,14 @@ export class View {
             this.sky.setShadow(20);
         }
         this.inside = on;
-        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
+        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, sky.backdrop.mesh, this.weather.mesh, this.lights.mesh, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
         if (!on && this.world) this.relight();
     }
 
     set(look) {
-        this.sky.apply(look, this.sheets, this.stage.renderer);
+        const sky = skyOf(look);
+        this.sky.apply(sky, this.sheets, this.stage.renderer);
+        this.stage.haze(this.sky, sky);
         this.sky.setShadow(2.6);
     }
 
@@ -355,8 +452,9 @@ export class View {
         // across is to the right as the camera sees it, near is toward the camera.
         const spot = (across, near, deep = 0.3) => { const px = x + inZ * across + inX * near, pz = z - inX * across + inZ * near; return { x: px, z: pz, y: Math.max(terrain.height(px, pz), -deep) }; };
         const set = this.trophy = new THREE.Group();
-        const put = (name, across, near, { yaw = 0, size = 1, up = 0 } = {}) => {
-            if (!props.has(name)) return;
+        const put = (asked, across, near, { yaw = 0, size = 1, up = 0 } = {}) => {
+            const name = standIn(this.look.ground.instead, asked);
+            if (!name || !props.has(name)) return;
             const prop = props.single(name), at = spot(across, near);
             prop.position.set(at.x, at.y + up, at.z);
             prop.rotation.y = toLand + yaw * Math.PI / 180;
@@ -369,7 +467,7 @@ export class View {
         put("palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 });
         for (const across of [-9.4, -4.4, 3.4, 8.4]) put("bunting-pole", across, -3.2, { up: -0.2 });
         for (const across of [-9.4, 3.4]) put("bunting", across, -3.2, { up: 2.95 });
-        const friends = PARTY.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
+        const friends = CROWDS[castOf(this)].party.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
         if (this.friends = this.crowd && new Crowd(this.crowd.model, friends)) set.add(this.friends.group);
         this.stage.scene.add(set);
         return { x, z, yaw: toLand + 0.9, sun: toLand * 180 / Math.PI + 180, camera: { yaw: -51.5, back: 4.45, up: 0.07, high: 0.74, side: 0.46, fov: 35 } };
@@ -428,8 +526,7 @@ export class View {
             }
         }
         this.fanSpots = people;
-        this.crowd = fans && people.length ? new Crowd(fans, people) : null;
-        if (this.crowd) this.place.add(this.crowd.group);
+        this.gather(fans);
     }
 
     leave() {
@@ -441,13 +538,13 @@ export class View {
         this.larder = null;
         this.markers?.dispose();
         this.finale?.dispose?.();
-        this.finale = null;
+        this.life?.dispose();
+        this.finale = this.life = null;
         this.scenery?.dispose();
         this.scenery = null;
         this.land?.mesh.geometry.dispose();
-        this.land?.mesh.material.dispose();
         this.place.clear();
-        for (const stone of this.stones ?? []) { stone.geometry.dispose(); stone.material.dispose(); }
+        for (const stone of this.stones ?? []) stone.geometry.dispose();
         this.stones = [];
         this.rooted = [];
         this.stage.scene.remove(...this.racers.map(r => r.root));
@@ -467,7 +564,7 @@ export class View {
             else if (!known) {
                 const [body, craft] = await Promise.all([this.stage.model("cast/" + racer.who).catch(() => this.stage.model("deke")), this.stage.model("craft/zest-runner")]);
                 view.seat(body);
-                view.mount(craft, RIVAL_PAINT[racer.who]);
+                view.mount(craft, PAINT[racer.who]);
             }
             this.cast.set(racer.who, view);
             view.jump(racer.craft);
@@ -576,8 +673,18 @@ export class View {
         if (this.dug > 0 && (this.dug -= dt) <= 0) this.crater.removeFromParent();
         this.sky.follow(focus, camera);
         this.water.update(camera, this.sky);
+        this.weather.update(dt);
+        if (this.lights.points.length) this.lit(focus);
         this.breaker.update(sea.waves);
         for (let due = this.torn.due(dt * 60); due > 0; due--) this.breaker.shed(this.spray, sea, time, camera, 2.2 * this.quality.spray * (this.calm ? 0.4 : 1));
+    }
+
+    /** The player's beam, and the lamps nearest ahead of the camera. */
+    lit(focus) {
+        const { own, camera } = this, yaw = own?.root.rotation.y ?? 0;
+        torch.at.value.set(focus.x, focus.y + 0.6, focus.z);
+        torch.toward.value.set(Math.sin(yaw), 0, Math.cos(yaw));
+        this.lights.update(camera.position, camera.getWorldDirection(ahead));
     }
 
     /** Froth round everything that floats or stands near the camera. */
@@ -622,7 +729,8 @@ export class View {
         }
         this.finale?.update(dt, race, focus);
         this.larder?.update(dt, race);
-        if (this.party) this.friends?.update(dt, 1);
+        this.life?.update(dt, race, focus);
+        if (this.party) this.friends?.update(0, 1);
         this.markers.update(dt, race);
     }
 

@@ -2,7 +2,7 @@
 export { start } from "./stage.js";
 import { QUALITY } from "../render/stage.js";
 
-const { course, states, seconds, points, frames, without, pair, set, quality, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const { course, states, seconds, points, frames, without, pair, set, quality, dark = false, show = false, botanical = false, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body) });
 
@@ -10,6 +10,7 @@ const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body)
 const PARTS = {
     water: v => [v.water.mesh], breaker: v => [v.breaker.mesh], land: v => [v.land?.mesh], scenery: v => [v.scenery?.group], crowd: v => [v.crowd?.group],
     racers: v => v.racers.map(r => r.root), rivals: v => v.racers.slice(1).map(r => r.root), spray: v => v.spray.meshes ?? [v.spray.painted.mesh, v.spray.drops.mesh], clouds: v => [v.sky.clouds],
+    life: v => [v.life?.group],
     floating: v => [...v.buoys, ...v.pickups, ...v.floats].map(x => x.swarm.group), larder: v => v.larder ? [v.larder.group] : []
 };
 const OFF = { occlusion: { occlusion: false }, bloom: { bloom: false }, shadow: { shadow: 0 }, msaa: { samples: 0 }, refraction: { refraction: false } };
@@ -200,7 +201,17 @@ async function main() {
         } };
     };
 
+    /** The most there can be to see at once: an animal in the air beside him, sparklers and fireworks. */
+    const spectacle = async () => {
+        const { race } = game, { leaps, player } = race;
+        player.leapt = -Infinity;
+        leaps.combo(player, { times: 4, paid: 3000 });
+        await ahead(3, () => leaps.list.length);
+        await ahead(0.5);
+    };
+
     app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true };
+    Object.assign(app.save.data.settings, { dark, botanical });
     app.audio.wake();
     app.panel.replaceChildren();
     const enter = {
@@ -228,12 +239,18 @@ async function main() {
         }
         await enter[state]();
         const loop = seconds ? await watch(seconds * 1000) : null, shots = [], weighed = [];
+        let late;
         if (["race", "eight", "food"].includes(state)) {
             await enter[state]();
             let now = 0;
-            for (const t of points) { await ahead(t - now); now = t; shots.push(await press()); if (pair && clock.works) weighed.push(await weigh(pair)); }
+            // At the start line first: whatever is drawn there was made ready before the race.
+            await press(3);
+            const { programs } = renderer.info.memory;
+            for (const t of points) { await ahead(t - now); now = t; if (show) await spectacle(); shots.push(await press()); if (pair && clock.works) weighed.push(await weigh(pair)); }
+            // Shaders that were first needed in the middle of it.
+            late = renderer.info.memory.programs - programs;
         } else for (let i = 0; i < 3; i++) shots.push(await press());
-        await say({ state, loop, full: { ...merge(shots), ...totals() }, weighed, seen: document.visibilityState });
+        await say({ state, loop, full: { ...merge(shots), ...totals(), late }, weighed, seen: document.visibilityState });
     }
     await say({ done: true });
 }

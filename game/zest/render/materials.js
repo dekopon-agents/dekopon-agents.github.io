@@ -17,6 +17,8 @@ const ROWS = 32;
 // own: how much of its own colour it gives off; warm: 1 for fruit skin; shine: specular strength.
 const KINDS = {
     peel: { coat: [1, 0.2], bump: 1.45, warm: 1, shine: 0.1, lit: c => c.r > 0.5 ? ["#ff7a00", 0.075, 0.30] : c.r > c.g * 2 ? ["#ff8600", 0.52, 0.05] : ["#ff7a00", 0.015, 0.06] },
+    // The skin of a tomato or an aubergine: as shiny, but nothing orange shines through it.
+    rind: { coat: [1, 0.2], bump: 1.45, own: 0.20, shine: 0.3, lit: () => ["#ffffff", 0, 0.05] },
     fruit: { coat: [0.22, 0.30], shine: 0.7 },
     hair: { coat: [0.25, 0.4], own: 0.10 },
     leaf: { coat: [0.35, 0.3], own: 0.16, lit: () => ["#6fae0c", 0.10, 0] },
@@ -82,6 +84,9 @@ export function build(parts, maps) {
     m.envNode = mix(warmLight, vec3(dot(warmLight, vec3(0.2126, 0.7152, 0.0722))).mul(mix(vec3(1.30, 1.02, 0.64), vec3(1.18, 1.16, 0.50), lemon)), warm);
     const lit = table.lit.element(at);
     let glow = lit.rgb.mul(more.x).add(base.mul(burnish).mul(more.y.add(warm.mul(more.z.oneMinus()).mul(0.14)).add(lemon.mul(0.05))));
+    // Glass shows itself at its edge. A dome too clear to see also needs the window it mirrors; on a flat lens that only breaks up.
+    const clarity = varying(table.shown.element(row.add(0.5).toInt()).y);
+    let sheen = pow(dot(normalView, positionViewDirection).abs().oneMinus(), 2.5).mul(0.75);
     if (detail.full) {
         glow = glow.add(lit.rgb.mul(lit.a).mul(pow(saturate(dot(normalView, positionViewDirection)).oneMinus(), 2)));
         m.clearcoatNode = skin.z.mul(caked.oneMinus());
@@ -90,13 +95,14 @@ export function build(parts, maps) {
         m.specularIntensityNode = more.w;
         // Varnish wants a bright window to mirror, which a real sky has no room for.
         const pane = smoothstep(0.84, 0.93, dot(mirrored, vec3(-0.30, 0.80, 0.52)));
+        sheen = max(sheen, pane.mul(smoothstep(0.10, 0.16, clarity).oneMinus()).mul(0.45));
         glow = glow.add(vec3(1, 0.98, 0.94).mul(pane.mul(smoothstep(0.35, 0.8, skin.z)).mul(table.shown.element(at).w).mul(caked.oneMinus()).mul(0.42)));
     }
     m.emissiveNode = glow;
     if (parts.some(part => part.clear)) {
         m.transparent = true;
         m.depthWrite = false;
-        m.opacityNode = varying(table.shown.element(row.add(0.5).toInt()).y).mul(maps.map ? mix(float(1), texture(maps.map).a, mapped) : 1);
+        m.opacityNode = max(clarity.mul(maps.map ? mix(float(1), texture(maps.map).a, mapped) : 1), sheen.mul(skin.z));
     }
     // Hidden rows fold away to nothing.
     m.place = p => p.mul(table.shown.element(row.add(0.5).toInt()).x);

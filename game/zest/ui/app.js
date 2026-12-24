@@ -216,6 +216,9 @@ export class App {
         this.mode = mode;
         this.feats.clear();
         this.show("loading", null);
+        this.game.dark = this.save.data.settings.dark;
+        this.game.botanical = this.save.data.settings.botanical;
+        this.game.prepare(id).catch(() => {});
         const loaded = await this.behind(async () => {
             const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
             await this.game.start(id, { mode, ghost });

@@ -13,7 +13,7 @@ export const FEATS = {
     "stunt-10000": "Score 10,000 in Stunt Session"
 };
 
-const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h" });
+const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h", dark: false, botanical: false });
 export const fresh = () => ({ version: VERSION, name: "", outfit: cleanOutfit({}), bought: [], feats: [], points: 0, medals: {}, best: {}, laps: {}, attack: {}, stunt: {}, golden: {}, ghosts: {}, lines: { ...LINES }, seen: {}, paid: [], settings: settings() });
 
 /** Which layout of each course the saved times were set on. A new layout starts them again. */
@@ -46,6 +46,8 @@ export function tidy(raw) {
     if (["medium", "low"].includes(s.tier)) out.settings.tier = s.tier;
     if (s.slow === true) out.settings.slow = true;
     if (typeof s.calm === "boolean") out.settings.calm = s.calm;
+    if (s.dark === true) out.settings.dark = true;
+    if (s.botanical === true) out.settings.botanical = true;
     if (s.keys && typeof s.keys === "object") out.settings.keys = Object.fromEntries(Object.entries(s.keys).filter(([, list]) => Array.isArray(list) && list.every(code => typeof code === "string")).map(([k, list]) => [k, list.slice(0, 3)]));
     out.outfit = cleanOutfit(raw.outfit, out);
     return out;

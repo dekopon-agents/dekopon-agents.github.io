@@ -12,6 +12,7 @@ from scipy.ndimage import map_coordinates
 from kit import *
 import deke
 from deke import settled
+from propkit import lofted
 
 # Paintings are stored square whatever they show: the unwrap in bake takes its proportions from them.
 PAINT = Path(__file__).resolve().parent / "paint"
@@ -1774,30 +1775,74 @@ def wrap_v(obj, m):
     layer.data.foreach_set("uv", quads.ravel())
 
 
+def laughing_bill(center, r, axes, skull, orange, bones):
+    """An open bill in one skin, from the cheeks out over the lips and back down the throat. In head radii."""
+    right, up, face = axes
+
+    def front(x, z):
+        """How far forward the head comes there."""
+        near, far = np.zeros(len(x)), np.full(len(x), 1.5)
+        for _ in range(24):
+            y = (near + far) / 2
+            inside = skull((center + (np.outer(x, right) + np.outer(y, face) + np.outer(z, up)) * r).astype(np.float32)) < 0
+            near, far = np.where(inside, y, near), np.where(inside, far, y)
+        return near
+
+    def mouth(turn):
+        c, s = np.cos(turn), np.sin(turn)
+        upper, a = s > 0, np.abs(s)
+        wide = 0.76 * np.sign(c) * np.abs(c) ** 0.80
+        reach = np.where(upper, 0.98, 0.74) * a ** 0.85
+        lift = np.where(upper, 0.34 * a ** 1.3 + 0.066 * np.sin(2.6 * a), -0.40 * a ** 0.9)
+        away = np.stack([0.45 * c, 0 * c, np.where(upper, 1.0, -1.0) * a ** 0.5], 1)
+        away /= np.maximum(np.linalg.norm(away, axis=1, keepdims=True), 1e-6)
+        lip = np.stack([wide, np.minimum(-0.70 - reach, -0.06 - front(wide, -0.18 + lift)), -0.18 + lift], 1)
+        root = np.stack([wide * 0.75, np.full(len(c), -0.54), -0.18 + np.where(upper, 0.31, -0.27) * a], 1)
+        ahead = np.array([0, -0.10, 0])
+
+        def lining(k):
+            """The back of the mouth, kept just in front of the head."""
+            x, z = wide * k, -0.18 + lift * k
+            return np.stack([x, -0.09 - front(x, z), z], 1)
+        gum = np.stack([wide * 0.84, np.minimum(-0.70 - reach * 0.74, -0.09 - front(wide * 0.84, -0.18 + lift * 0.80)), -0.18 + lift * 0.80], 1)
+        return np.array([root, (lip + root) / 2 + away * 0.057, lip + away * 0.115, lip + away * 0.080 + ahead, lip - away * 0.057 + ahead, gum, lining(0.72), lining(0.30)])
+
+    throat = material("rubber:throat", "#7c1f22", mottled(0.88, 12), rough=0.6)
+
+    def build(name, grid, first):
+        """Rows from the first on are the inside of the mouth: no varnish, so its folds can't glitter."""
+        out = lofted(name, grid, orange, lambda c: np.stack([c[:, 0], 0 * c[:, 1] - 0.9, (c[:, 2] + 0.18) * 3], 1), caps=(None, grid[-1].mean(0)))
+        out.data.materials.append(throat)
+        out.data.polygons.foreach_set("material_index", (np.arange(len(out.data.polygons)) >= first * grid.shape[1]).astype(np.int32))
+        bend([out], lambda p: center + (np.outer(p[:, 0], right) - np.outer(p[:, 1], face) + np.outer(p[:, 2], up)) * r)
+        return out
+    rows = mouth(np.arange(200) * TAU / 200)
+    fine = curve(rows.reshape(len(rows), -1), 14 * (len(rows) - 1) + 1).reshape(-1, *rows.shape[1:])
+    high = build("bill", fine, 14 * 4)
+    low = mouth(np.concatenate([np.linspace(0, math.pi, 13)[:-1], np.linspace(math.pi, TAU, 11)[:-1]]))
+    return high, (build("bill.low", low, 4),), bones
+
+
 def duck_face(center, r, face, yellow, orange, ink, bones, happy=True, budgets=(700, 620)):
-    """Head, laughing bill and eyes of a rubber duck looking along face."""
+    """Head, bill and eyes of a rubber duck looking along face: laughing, or with its bill shut."""
     right, up, out = basis(face)
     at = lambda x, y, z: center + (right * x + up * y + out * z) * r
     pieces = []
     skull = union(sphere(tuple(center), r), ellipsoid(tuple(at(0, -0.34, 0.22)), (r * 0.90, r * 0.90, r * 0.66)), k=r * 0.3)
     pieces.append((sculpt("head", skull, (tuple(center - r * 1.4), tuple(center + r * 1.4)), r / 26, yellow), budgets[0], bones))
 
-    def jaw(p, hinge, tip, wide, long_, thick):
-        """A spoon that starts at the hinge and swings to the tip; coordinates in head radii."""
-        q = (p - center.astype(np.float32)) / r
-        x, y, z = q @ vec(*right), q @ vec(*up), q @ vec(*out)
-        t = np.clip((z - 0.55) / long_, 0, 1.2)
-        level = hinge + (tip - hinge) * t ** 1.3 + (0.20 if tip > hinge else -0.10) * np.maximum(t - 0.7, 0) + (0.16 if tip > hinge else 0.24) * x ** 2
-        e = np.sqrt((x / (wide * (1.12 - 0.30 * t))) ** 2 + ((z - 0.55) / long_) ** 2)
-        d = np.stack([(e - 1) * min(wide, long_), np.abs(y - level) - thick * 0.5], -1)
-        return (length(np.maximum(d + 0.06, 0)) + np.minimum(d.max(-1) + 0.06, 0) - 0.06) * r * 0.75
-    upper = lambda p: jaw(p, -0.08, -0.02, 0.56, 0.98, 0.17)
-    lower = lambda p: jaw(p, -0.22, -0.50, 0.46, 0.80, 0.14)
-    reach = (tuple(center - r * 1.9), tuple(center + r * 1.9))
-    pieces.append((sculpt("bill", union(upper, lower, k=r * 0.05), reach, r / 24, orange), budgets[1], bones))
-    mouth = material("mouth:duck", "#b8301c", rough=0.5)
-    tongue = lambda p: jaw(p, -0.17, -0.40, 0.33, 0.60, 0.10)
-    pieces.append((sculpt("tongue", tongue, reach, r / 18, mouth), 110, bones))
+    if happy:
+        pieces.append(laughing_bill(center, r, (right, up, out), skull, orange, bones))
+        lick = cut(ellipsoid((0, 1.06, -0.40), (0.40, 0.33, 0.125)), cone((0, 1.50, -0.24), (0, 0.85, -0.24), 0.05, 0.05), k=0.05)
+        mouth = material("gloss:tongue", "#f0604c", rough=0.3, coat=0.4)
+        local = lambda p: (p - center.astype(np.float32)) / r @ np.stack([right, out, up], 1).astype(np.float32)
+        pieces.append((sculpt("tongue", lambda p: lick(local(p)) * r, (tuple(center - r * 1.9), tuple(center + r * 1.9)), r / 40, mouth), 90, bones))
+    else:
+        beak = lambda p: smin(ellipsoid((0, 0.98, -0.12), (0.44, 0.50, 0.15))(p), ellipsoid((0, 0.90, -0.29), (0.31, 0.36, 0.12))(p), 0.02)
+        # The corners turn up, so it smiles.
+        local = lambda p: (p - center.astype(np.float32)) / r @ np.stack([right, out, up], 1).astype(np.float32)
+        smiling = lambda p: beak(local(p) - np.stack([0 * p[..., 0], 0 * p[..., 0], 0.55 * local(p)[..., 0] ** 2], -1)) * r * 0.8
+        pieces.append((sculpt("bill", smiling, (tuple(center - r * 1.9), tuple(center + r * 1.9)), r / 40, orange), budgets[1], bones))
     for sign in (1, -1):
         if happy:
             a = np.linspace(math.radians(20), math.radians(160), 14)
@@ -1923,7 +1968,108 @@ def neck_goggles():
     return pieces
 
 
+def lab_goggles():
+    """Splash goggles, pushed up: one wide window lying back on his forehead."""
+    pane = Outline([(0.0, 0.044), (0.090, 0.050), (0.165, 0.042), (0.200, 0.004), (0.184, -0.042), (0.120, -0.058), (0.056, -0.050), (0.0, -0.034),
+                    (-0.056, -0.050), (-0.120, -0.058), (-0.184, -0.042), (-0.200, 0.004), (-0.165, 0.042), (-0.090, 0.050)], 260, margin=0.09)
+    seat = vec(0, 0, 1.318)
+    hit, normal = surface(HEAD, [(0.0, -0.8, seat[2])], (0, 1, 0))
+    out = normal[0].astype(float)
+    up = np.cross(out, [1.0, 0, 0]) * -1
+    up *= np.sign(up[2])
+    turn = np.stack([np.array([1.0, 0, 0]), up, out]).astype(np.float32)
+    middle = (hit[0] + out * 0.050).astype(np.float32)
+    local = lambda p: (p - middle) @ turn.T
+    # Bowed both ways: on a flat pane the varnish's hard highlight breaks up.
+    front = lambda q: -1.05 * q[..., 0] ** 2 - 2.0 * q[..., 1] ** 2
+    shape = lambda q: pane(q[..., 0], q[..., 1])
+    frame = material("rubber:primary", "#35c3a4", mottled(0.88, 9), rough=0.42, coat=0.25)
+    black = material("rubber:strap", "#2a3036", mottled(0.85, 9), rough=0.6)
+    clear_ = glass("lens:clear", "#d4f0ee", 0.24, detail=glint, rough=0.05, coat=1.0)
+    box = (tuple(middle - vec(0.30, 0.24, 0.20)), tuple(middle + vec(0.30, 0.28, 0.20)))
+
+    def skirt(p):
+        q = local(p)
+        s, depth = shape(q), front(q) - q[..., 2]
+        lip = np.stack([np.abs(s - 0.010) - 0.013 + 0.006, np.abs(depth) - 0.012 + 0.006], -1)
+        lip = length(np.maximum(lip, 0)) + np.minimum(lip.max(-1), 0) - 0.006
+        wall = both(lambda _: np.abs(s - 0.008 - 0.10 * np.clip(depth, 0, 0.10)) - 0.0070, lambda _: np.abs(depth - 0.055) - 0.060, k=0.004)(q)
+        lug = both(lambda _: np.abs(q[..., 1]) - 0.026, lambda _: np.abs(np.abs(q[..., 0]) - 0.226) - 0.020, lambda _: np.abs(depth - 0.014) - 0.010, k=0.006)(q)
+        return np.maximum(smin(smin(lip, wall, 0.008), lug, 0.010), 0.002 - HEAD(p))
+    pieces = [(sculpt("frame", skirt, box, 0.0036, frame), 2600, ["head"])]
+    window = sculpt("glass", lambda p: np.maximum(shape(local(p)) - 0.003, np.abs(front(local(p)) - local(p)[..., 2]) - 0.003), box, 0.0036, clear_)
+    thin = reduce(window, 420)
+    modify(thin, "WEIGHTED_NORMAL", weight=100)
+    pieces.append((window, (thin,), ["head"]))
+    vents = []
+    for x in (-0.085, 0.0, 0.085):
+        y = float(np.interp(abs(x), (0, 0.09), (0.044, 0.050))) + 0.020
+        spot = np.array([x, y, front(np.array([[x, 0, 0]]))[0] - 0.040])
+        vents.append(sculpt("vent", ellipsoid(tuple(middle + spot @ turn), (0.015, 0.010, 0.012)), (tuple(middle + spot @ turn - 0.02), tuple(middle + spot @ turn + 0.02)), 0.0018, black))
+    pieces.append((join("vents", vents), 150, ["head"]))
+    lug = [middle + np.array([s * 0.236, 0, front(np.array([[0.236, 0, 0]]))[0] - 0.014]) @ turn for s in (1, -1)]
+    a = np.linspace(math.radians(74), math.radians(286), 200)
+    low = 1.150
+    path = np.stack([0.36 * np.sin(a), -0.32 * np.cos(a), low + (seat[2] - low) * (0.5 + 0.5 * np.cos(a)) ** 1.0], 1)
+    path = clear(snap(HEAD, path.astype(np.float32), 10), 0.006).astype(float)
+    normals = gradient(HEAD, path.astype(np.float32)).astype(float)
+    path, normals = np.concatenate([lug[:1], path, lug[1:]]), np.concatenate([normals[:1], normals, normals[-1:]])
+    make = lambda picks, sides, name: outward(sweep(name, path[picks], 0.0190, black, sides=sides, flat=0.32, normals=normals[picks]))
+    pieces.append((make(np.arange(len(path)), 16, "band"), (make(np.linspace(0, len(path) - 1, 23).round().astype(int), 6, "band.low"),), ["head"]))
+    return pieces
+
+
+def bubble_helmet():
+    """A fishbowl with a rubber collar on top, so his leaf gets some air."""
+    middle, r = np.array([0, 0, 1.086]), 0.456
+    ring_z, neck = 0.780, 0.072
+    first, last = math.asin(neck / r), math.pi - math.acos((middle[2] - ring_z) / r)
+
+    def bowl(u, v):
+        a, t = u * TAU, first + (last - first) * v
+        return np.stack([r * np.sin(t) * np.sin(a), -r * np.sin(t) * np.cos(a), r * np.cos(t)], -1) + middle
+    clear_ = glass("lens:bowl", "#c4ebf3", 0.10, rough=0.04, coat=1.0)
+    pieces = [cover("bowl", bowl, (120, 60), (36, 18), 0.001, clear_, ["head"], inside=False, low_rim=0)]
+    base = material("gloss:primary", "#f4f5f1", mottled(0.93, 9), rough=0.30, coat=0.6)
+    rubber = material("rubber:secondary", "#ff7a1c", mottled(0.88, 12), rough=0.5, coat=0.2)
+    steel = material("metal:clamp", "#d8dbde", mottled(0.90, 14), rough=0.28, metal=0.7)
+    a = np.linspace(0, TAU, 160, endpoint=False)
+    hoop = lambda radius, z: np.stack([radius * np.sin(a), -radius * np.cos(a), np.full(160, z)], 1)
+    foot = r * math.sin(last)
+
+    def turned_ring(name, profile, mat, high=160, low=30):
+        """A closed profile of (radius, height) swept round him."""
+        def build(count, line, label):
+            t = np.linspace(0, TAU, count, endpoint=False)
+            grid = np.stack([np.stack([x * np.sin(t), -x * np.cos(t), np.full(count, z)], -1) for x, z in line])
+            return outward(lattice(label, grid, mat, loop_u=True, loop_v=True))
+        fine = curve(profile, 40, closed=True)
+        return build(high, fine, name), (build(low, np.asarray(profile), name + ".low"),), ["head"]
+    # Dished underneath, but open in the middle: collars, scarves and flowers come up through it.
+    pieces.append(turned_ring("base", [(0.262, ring_z - 0.060), (foot - 0.050, ring_z - 0.056), (foot + 0.014, ring_z - 0.036), (foot + 0.032, ring_z - 0.010), (foot + 0.022, ring_z + 0.012), (foot - 0.004, ring_z + 0.022), (foot - 0.030, ring_z - 0.006), (0.262, ring_z - 0.046)], base))
+    pieces.append(turned_ring("seal", [(foot + 0.008, ring_z + 0.010), (foot + 0.024, ring_z + 0.012), (foot + 0.022, ring_z + 0.030), (foot + 0.004, ring_z + 0.032)], rubber))
+    top = middle[2] + r * math.cos(first)
+    pieces.append(turned_ring("gasket", [(neck + 0.026, top - 0.014), (neck + 0.012, top + 0.004), (neck + 0.004, top + 0.026), (neck - 0.010, top + 0.028), (neck - 0.014, top + 0.004), (neck - 0.004, top - 0.016)], rubber, 120, 20))
+    band = turned_ring("clamp", [(neck + 0.004, top + 0.006), (neck + 0.0155, top + 0.005), (neck + 0.0125, top + 0.018), (neck + 0.002, top + 0.018)], steel, 120, 20)
+    screw = np.array([-(neck + 0.016) * math.sin(0.6), -(neck + 0.016) * math.cos(0.6), top + 0.012])
+    pieces.append(band)
+    pieces.append((sculpt("screw", union(ellipsoid(tuple(screw), (0.014, 0.010, 0.010)), cone(tuple(screw), tuple(screw + (-0.020, 0.010, 0)), 0.006, 0.006), k=0.003), (tuple(screw - 0.035), tuple(screw + 0.035)), 0.0020, steel), 70, ["head"]))
+    # Two latches hold the ring to the suit.
+    for sign in (1, -1):
+        spot = np.array([sign * (foot + 0.026) * math.sin(0.95), -(foot + 0.026) * math.cos(0.95), ring_z - 0.006])
+        pieces.append((sculpt("latch", box_round(spot, sign), (tuple(spot - 0.05), tuple(spot + 0.05)), 0.0026, rubber), 110, ["head"]))
+    return pieces
+
+
+def box_round(spot, sign):
+    turn = rotation(z=sign * math.degrees(0.95)).astype(np.float32)
+    shape = box((0, 0, 0), (0.024, 0.013, 0.020), 0.007)
+    return lambda p: shape((p - spot.astype(np.float32)) @ turn)
+
+
 TARGETS = {
+    "bubble-helmet": lambda: publish("bubble-helmet", bubble_helmet(), 512, (24, 12)),
+    "lab-goggles": lambda: publish("lab-goggles", lab_goggles(), 512, (20, 14)),
     "leaf-cap": lambda: publish("leaf-cap", leaf_cap(), 512, (24, 22)),
     "propeller-beanie": lambda: publish("propeller-beanie", propeller_beanie(), 512, (24, 14)),
     "snorkel": lambda: publish("snorkel", snorkel(), 512, (-30, 10)),

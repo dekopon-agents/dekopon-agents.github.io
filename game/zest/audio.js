@@ -250,6 +250,30 @@ export class Audio {
                 near: () => this.notes([79, 84, 79, 84], 0.09, { type: "triangle", gain: 0.24 }),
                 paid: () => { this.notes([72, 76, 79, 84, 88, 91, 96], 0.07, { type: "square", gain: 0.15 }); this.notes([48, 55, 60], 0.14, { type: "triangle", gain: 0.4 }); this.cue("cheer"); }
             })[data.stage]?.(),
+            pinch: () => {
+                // Snap, and what he says about it.
+                for (const delay of [0, 0.05]) this.hiss(0.035, { from: 5200, to: 2600, gain: 0.55, delay, q: 1.2 });
+                this.tone(69, 0.13, { type: "sawtooth", gain: 0.10, slide: 13, delay: 0.07 });
+                this.tone(82, 0.30, { type: "sawtooth", gain: 0.11, slide: -11, delay: 0.19 });
+                this.tone(82, 0.32, { type: "triangle", gain: 0.24, slide: -11, delay: 0.19 });
+            },
+            show: () => {
+                for (let i = 0; i < 26; i++) this.hiss(0.03 + Math.random() * 0.04, { from: 5200 + Math.random() * 3000, to: 3600, gain: 0.05 + Math.random() * 0.10, delay: Math.random() ** 0.8 * 1.6, q: 2 });
+                if (data.grand) for (let i = 0; i < 5; i++) {
+                    const up = 0.15 + i * 0.32, bang = up + 1.35;
+                    this.tone(74 + i * 2, 1.1, { type: "sine", gain: 0.045, slide: 22, delay: up });
+                    this.hiss(0.9, { from: 420, to: 90, gain: 0.55, delay: bang, q: 0.6 });
+                    this.tone(36, 0.4, { type: "sine", gain: 0.34, slide: -12, delay: bang });
+                    this.hiss(0.8, { from: 5200, to: 3000, gain: 0.07, delay: bang + 0.25, q: 2 });
+                }
+            },
+            leap: () => {
+                // Up through the surface, a word from whoever it is, and down again.
+                this.hiss(0.6, { from: 380, to: 2600, gain: 0.38 });
+                this.hiss(0.7, { from: 1900, to: 220, gain: 0.46, delay: data.air * 0.93 });
+                this.tone(44, 0.28, { type: "sine", gain: 0.34, slide: -11, delay: data.air * 0.93 });
+                this.say(data.voice, 0.42);
+            },
             secret: () => { this.notes([64, 71, 76, 83, 88], 0.16, { type: "sine", gain: 0.26 }); this.squeak(); },
             finish: () => this.notes([72, 76, 79, 84, 79, 84, 88], 0.11, { type: "square", gain: 0.15 }),
             cheer: () => { for (let i = 0; i < 5; i++) this.hiss(1.3, { from: 700 + i * 260, to: 900 + i * 200, gain: 0.10, delay: i * 0.06, q: 3 }); },
@@ -271,6 +295,16 @@ export class Audio {
         this.hiss(0.10, { from: 3200, to: 700, gain: 0.55, delay, q: 0.6 });
         this.tone(50, 0.22, { type: "sine", gain: 0.45, slide: -17, delay });
         this.hiss(0.45, { from: 1100, to: 260, gain: 0.3, delay: delay + 0.06, q: 1.5 });
+    }
+
+    /** What the animals have to say. */
+    say(voice, delay) {
+        ({
+            ribbit: () => { for (const at of [0, 0.26]) for (let i = 0; i < 6; i++) this.tone(50 + i * 1.4 + at * 12, 0.035, { type: "square", gain: 0.13, slide: 6, delay: delay + at + i * 0.028 }); },
+            whale: () => { this.tone(57, 0.55, { type: "sine", gain: 0.30, slide: 9, delay }); this.tone(66, 0.65, { type: "sine", gain: 0.28, slide: -6, delay: delay + 0.45 }); this.tone(69, 0.45, { type: "triangle", gain: 0.05, slide: 9, delay }); },
+            flutter: () => { for (let i = 0; i < 9; i++) this.hiss(0.05, { from: 1500 + i % 3 * 500, to: 900, gain: 0.15, delay: delay + i * 0.075, q: 1.6 }); this.notes([88, 91, 88, 93], 0.10, { type: "sine", gain: 0.11, delay }); },
+            slap: () => { for (let i = 0; i < 4; i++) { this.hiss(0.05, { from: 1300, to: 420, gain: 0.32, delay: delay + i * 0.14 }); this.tone(62 + i * 3, 0.10, { type: "triangle", gain: 0.15, slide: 7, delay: delay + i * 0.14 }); } }
+        })[voice]?.();
     }
 
     squeak() {

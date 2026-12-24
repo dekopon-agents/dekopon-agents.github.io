@@ -225,6 +225,9 @@ test("bad saves and blocked storage never stop the game", () => {
     }
     const rigged = tidy({ version: 1, points: -5, medals: { "sunny-side-up": "platinum", nowhere: "gold" }, best: { "sunny-side-up": "fast" }, outfit: { head: "propeller-beanie", torso: "<b>" } });
     assert.deepEqual([rigged.points, rigged.medals, rigged.best, rigged.outfit.head], [0, {}, {}, "none"]);
+    // Nothing but a plain yes makes it night, or brings on the vegetables.
+    assert.deepEqual([undefined, "true", true].map(botanical => tidy({ version: 1, settings: { botanical } }).settings.botanical), [false, false, true]);
+    assert.deepEqual([undefined, "true", 1, true].map(dark => tidy({ version: 1, settings: { dark } }).settings.dark), [false, false, false, true]);
     const shut = new Save({ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } });
     shut.data.points = 50;
     assert.equal(shut.commit(), false);

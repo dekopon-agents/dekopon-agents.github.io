@@ -1,8 +1,11 @@
 import { COUGH, LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
 import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
-import { Driver, RIVALS } from "./ai.js";
+import { Driver } from "./ai.js";
+import { castOf, field } from "./casts.js";
 import { Finale } from "./finale.js";
+import { Crabs } from "./crabs.js";
+import { Leaps } from "./leap.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
 import { Items } from "./items.js";
@@ -34,11 +37,12 @@ const PASS = { by: 1, after: 0.3 };
  * one is out on the water without being in the race. Time is then the shared tick, and start is the tick of Go.
  */
 export class Race {
-    constructor(world, { mode = "tour", rivals = ["pip", "berry", "limey"], laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false, items = true } = {}) {
+    constructor(world, { mode = "tour", botanical = false, laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false, items = true } = {}) {
         this.world = world;
         this.mode = mode;
         this.laps = laps;
         this.friends = Boolean(riders);
+        this.botanical = botanical;
         this.time = -COUNTDOWN;
         this.clock = 0;
         if (riders) {
@@ -56,11 +60,13 @@ export class Race {
         if (riders) riders.forEach((rider, i) => this.admit(rider, i, player));
         else {
             this.add("deke", player, { name: "Deke" });
-            if (mode === "tour") rivals.forEach((who, i) => this.add(who, new Driver(RIVALS[who], seed * 31 + i * 7 + 1), { name: RIVALS[who].name }));
+            if (mode === "tour") field(world.course, castOf(this)).forEach(({ who, taste }, i) => this.add(who, new Driver(taste, seed * 31 + i * 7 + 1), { name: taste.name }));
             this.player = this.racers[0];
             // Two rows behind the line, the player last on the grid.
             [...this.racers.slice(1), this.player].forEach((racer, i) => this.line(racer, i));
         }
+        this.crabs = new Crabs(this);
+        this.leaps = new Leaps(this);
         this.left = mode === "stunt" ? 90 : mode === "attack" ? world.course.clock?.start ?? 30 : Infinity;
         this.done = false;
     }
@@ -167,6 +173,8 @@ export class Race {
         this.bob(t);
         this.rank();
         this.explore();
+        this.crabs.step();
+        this.leaps.step();
         if (go && this.left !== Infinity && !this.done) {
             this.left -= STEP;
             if (this.left <= 0) {
@@ -266,6 +274,7 @@ export class Race {
         const times = Math.min(5, new Set(racer.chain).size);
         if (paid > racer.best) { racer.best = paid; racer.bestChain = [...racer.chain]; }
         this.emit("combo", racer, { tricks: done, chain: [...racer.chain], times, paid });
+        this.leaps.combo(racer, { times, paid });
     }
 
     wipeout(racer, why) {

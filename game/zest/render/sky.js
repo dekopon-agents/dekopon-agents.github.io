@@ -1,6 +1,9 @@
 import * as THREE from "three/webgpu";
+import { Backdrop } from "./backdrop.js";
+import { SKIES } from "./look.js";
 import { warmLight } from "./materials.js";
-import { Fn, attribute, cameraPosition, clamp, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { dark } from "./night.js";
+import { Fn, attribute, cameraPosition, dot, float, floor, fract, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 
 /** Three's own filter scatters its samples by pixel, which leaves dots along every soft edge. These seven stay put. */
 const softShadow = Fn(({ depthTexture, shadowCoord, shadow }) => {
@@ -10,24 +13,7 @@ const softShadow = Fn(({ depthTexture, shadowCoord, shadow }) => {
     return sum.div(8);
 });
 
-export const DAY = {
-    zenith: "#2b86f2", middle: "#63b4fb", horizon: "#cdebfc", glow: "#fff1c9", sun: "#fff1d2", sunPower: 3.5,
-    toward: 38, up: 40, disc: 0.2, warmth: 0.25, clouds: "day", cloudTint: "#ffffff", ambient: 0.84, ground: "#7fc0b8"
-};
-export const GOLDEN = {
-    zenith: "#2f88f0", middle: "#5cadf6", horizon: "#d6dde2", glow: "#ffce7a", sun: "#fff0cf", sunPower: 3.9,
-    toward: 158, up: 4.2, light: { toward: -38, up: 44 }, disc: 1.0, warmth: 1.0, clouds: "dusk", cloudTint: "#fff4e4", ambient: 0.84, ground: "#86bfae"
-};
-export const DUSK = {
-    zenith: "#6a69bd", middle: "#d08fb0", horizon: "#ffb56b", glow: "#ff9a3d", sun: "#ffbe7c", sunPower: 3.9,
-    toward: 14, up: 8, light: { toward: -62, up: 24 }, disc: 0.80, big: 0.0010, core: "#ffd23a", drifts: 22, warmth: 1.0, clouds: "dusk", cloudTint: "#ffffff", ambient: 0.62, ground: "#8f7f92", haze: 0.0048, mist: "#6d5f86"
-};
-
-/** Even, warm light for the wardrobe screen and the turnaround boards. */
-export const STUDIO = {
-    zenith: "#fffaf4", middle: "#fbf4ec", horizon: "#f3e9df", glow: "#ffffff", sun: "#fff8ee", sunPower: 2.1,
-    toward: -32, up: 42, disc: 0, warmth: 0, clouds: "day", cloudTint: "#ffffff", ambient: 0.50, ground: "#dccdbf"
-};
+export const { DAY, GOLDEN, DUSK, STUDIO } = SKIES;
 
 const direction = (toward, up) => {
     const a = toward * Math.PI / 180, b = up * Math.PI / 180;
@@ -40,7 +26,7 @@ export class Sky {
         const color = () => uniform(new THREE.Color());
         this.uniforms = {
             zenith: color(), middle: color(), horizon: color(), glow: color(), core: color(),
-            sun: uniform(new THREE.Vector3(0, 1, 0)), disc: uniform(1), big: uniform(0.0002), warmth: uniform(1)
+            sun: uniform(new THREE.Vector3(0, 1, 0)), disc: uniform(1), big: uniform(0.0002), warmth: uniform(1), stars: uniform(0)
         };
         const u = this.uniforms;
 
@@ -60,7 +46,10 @@ export class Sky {
             return smoothstep(u.big.mul(1.3), u.big.mul(0.9), float(1).sub(toSun)).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
         });
         const look = normalize(normalWorldGeometry);
-        scene.backgroundNode = vec4(this.color(look).add(u.core.mul(this.sunDisc(look))), 1);
+        // One star to a square of a grid laid over the dome, in most squares too faint to see.
+        const over = look.xz.div(look.y.max(0).add(0.42)).mul(46), square = floor(over), chance = fract(sin(dot(square, vec2(127.1, 311.7))).mul(43758.5453)), place = vec2(fract(chance.mul(57.3)), fract(chance.mul(91.7))).sub(0.5).mul(0.7);
+        const star = smoothstep(fract(chance.mul(13.7)).mul(0.055).add(0.035), 0.0, length(fract(over).sub(0.5).sub(place))).mul(smoothstep(0.62, 0.95, chance)).mul(smoothstep(0.03, 0.30, look.y)).mul(u.stars);
+        scene.backgroundNode = vec4(this.color(look).add(u.core.mul(this.sunDisc(look))).add(vec3(0.85, 0.92, 1).mul(star)), 1);
 
         this.light = new THREE.DirectionalLight(0xffffff, 3);
         this.light.castShadow = true;
@@ -72,7 +61,9 @@ export class Sky {
         this.setShadow(9);
         scene.add(this.light, this.light.target);
         this.clouds = new THREE.Group();
-        scene.add(this.clouds);
+        this.backdrop = new Backdrop(this);
+        scene.add(this.clouds, this.backdrop.mesh);
+        this.room = this.studio();
     }
 
     setShadow(reach) {
@@ -89,35 +80,48 @@ export class Sky {
         this.uniforms.disc.value = look.disc;
         this.uniforms.big.value = look.big ?? 0.0002;
         this.uniforms.warmth.value = look.warmth;
+        this.uniforms.stars.value = look.stars;
+        dark.value = look.stars ? 1 : 0;
         const lamp = look.light ?? look;
         this.sunward = direction(lamp.toward, lamp.up);
         this.light.color.set(look.sun);
         this.light.intensity = look.sunPower;
-        this.placeClouds(sheets[look.clouds] ?? sheets.day, new THREE.Color(look.cloudTint), look);
+        this.placeClouds(sheets[look.clouds] ?? sheets.day, look);
         this.bakeEnvironment(renderer, look);
     }
 
-    /** A ring of painted cutouts far behind everything, with drifts of long flat ones above and wisps low in between. */
-    placeClouds(sheet, tint, { drifts = 0, wisps = 0 }) {
-        for (const old of this.clouds.children) { old.geometry.dispose(); old.material.dispose(); }
-        this.clouds.clear();
+    /** One material for every sky, so that changing the weather builds nothing new. */
+    cloudy(sheet) {
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
         material.forceSinglePass = true;
-        const cell = attribute("cell", "vec2");
-        const sample = texture(sheet, uv().mul(0.5).add(cell));
+        const sample = this.sheet = texture(sheet, uv().mul(0.5).add(attribute("cell", "vec2"))), tint = this.tint = uniform(new THREE.Color()), cover = this.cover = uniform(0.97);
         const ray = normalize(positionWorld.sub(cameraPosition));
         const haze = smoothstep(0.16, 0.0, ray.y).mul(0.55);
         // Undersides catch the glow; tops keep the paint.
         const warm = mix(vec3(1.0, 0.66, 0.44), vec3(1), smoothstep(0.25, 0.85, dot(sample.rgb, vec3(0.333))));
-        material.colorNode = mix(sample.rgb.mul(vec3(tint.r, tint.g, tint.b)).mul(mix(vec3(1), warm, this.uniforms.warmth.mul(0.85))).mul(1.10), this.color(ray), haze);
-        material.opacityNode = sample.a.mul(0.97);
+        material.colorNode = mix(sample.rgb.mul(tint).mul(mix(vec3(1), warm, this.uniforms.warmth.mul(0.85))).mul(1.10), this.color(ray), haze);
+        material.opacityNode = sample.a.mul(cover);
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+        mesh.renderOrder = -5;
+        mesh.frustumCulled = false;
+        this.clouds.add(mesh);
+        return mesh;
+    }
+
+    /** A ring of painted cutouts far behind everything, with drifts of long flat ones above and wisps low in between. */
+    placeClouds(sheet, { banks, drifts, wisps, cover, cloudTint }) {
+        const mesh = this.sheets ??= this.cloudy(sheet), laid = [banks, drifts, wisps].join();
+        this.sheet.value = sheet;
+        this.tint.value.set(cloudTint);
+        this.cover.value = cover;
+        if (this.laid === laid) return;
+        this.laid = laid;
         let seed = 7;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const plane = [];
-        const count = 26;
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < banks; i++) {
             const kind = [0, 3, 2, 0, 1, 3, 2][i % 7];
-            const around = (i + random() * 0.7) / count * Math.PI * 2;
+            const around = (i + random() * 0.7) / banks * Math.PI * 2;
             const wide = (kind === 1 ? 210 : 330) * (0.55 + random() * 0.85);
             plane.push({ kind, around, wide, y: 40 + random() ** 2.2 * 240 * (kind === 3 ? 1.2 : 0.7) });
         }
@@ -145,30 +149,30 @@ export class Sky {
         geometry.setAttribute("uv", new THREE.Float32BufferAttribute(at, 2));
         geometry.setAttribute("cell", new THREE.Float32BufferAttribute(cells, 2));
         geometry.setIndex(index);
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.renderOrder = -5;
-        mesh.frustumCulled = false;
-        this.clouds.add(mesh);
+        mesh.geometry.dispose();
+        mesh.geometry = geometry;
+        mesh.visible = plane.length > 0;
+    }
+
+    /** The bare sky as a scene of its own, for baking the light it gives. */
+    studio() {
+        const scene = new THREE.Scene(), material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }), ground = uniform(new THREE.Color()), lamp = uniform(new THREE.Vector3(0, 1, 0)), bright = uniform(1);
+        const ray = normalize(positionWorld), soft = pow(saturate(dot(ray, lamp)), 60).mul(9);
+        material.colorNode = mix(ground.mul(0.75), this.color(ray), smoothstep(-0.12, 0.06, ray.y)).add(vec3(1, 0.93, 0.8).mul(soft).mul(bright));
+        scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), material));
+        return { scene, ground, lamp, bright };
     }
 
     bakeEnvironment(renderer, look) {
-        const room = new THREE.Scene();
-        const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-        const ray = normalize(positionWorld);
-        const ground = new THREE.Color(look.ground);
-        const lamp = uniform(this.sunward);
-        const soft = pow(saturate(dot(ray, lamp)), 60).mul(9);
-        material.colorNode = mix(vec3(ground.r, ground.g, ground.b).mul(0.75), this.color(ray), smoothstep(-0.12, 0.06, ray.y)).add(vec3(1, 0.93, 0.8).mul(soft));
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), material);
-        room.add(ball);
-        const generator = new THREE.PMREMGenerator(renderer);
-        this.target = generator.fromScene(room, 0.02, 0.1, 100, { renderTarget: this.target ?? null });
+        const { scene, ground, lamp, bright } = this.room;
+        ground.value.set(look.ground);
+        lamp.value.copy(this.sunward);
+        bright.value = look.stars ? 0.12 : 1;
+        this.generator ??= new THREE.PMREMGenerator(renderer);
+        this.target = this.generator.fromScene(scene, 0.02, 0.1, 100, { renderTarget: this.target ?? null });
         this.scene.environment = this.target.texture;
         warmLight.value = this.target.texture;
         this.scene.environmentIntensity = look.ambient;
-        generator.dispose();
-        ball.geometry.dispose();
-        material.dispose();
     }
 
     /** Keep the shadow box and clouds with the action. */
@@ -176,5 +180,6 @@ export class Sky {
         this.light.target.position.copy(point);
         this.light.position.copy(point).addScaledVector(this.sunward, 60);
         this.clouds.position.set(camera.position.x, 0, camera.position.z);
+        this.backdrop.follow(camera);
     }
 }

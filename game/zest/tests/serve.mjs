@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { build } from "esbuild";
+import { inlineWorker } from "../../../scripts/inline-worker.mjs";
 import { oneThree } from "../../../scripts/one-three.mjs";
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json" };
@@ -33,7 +34,7 @@ export async function serve({ quality = "high", webgl = false, self = null } = {
         } catch { response.writeHead(404); response.end(); }
     }).listen(0);
     await new Promise(resolve => server.once("listening", resolve));
-    const { outputFiles: [bundle] } = await build({ entryPoints: [self?.entry ?? "game/zest/tests/stage.js"], bundle: true, write: false, format: "esm", target: "es2022", plugins: [oneThree] });
+    const { outputFiles: [bundle] } = await build({ entryPoints: [self?.entry ?? "game/zest/tests/stage.js"], bundle: true, write: false, format: "esm", target: "es2022", plugins: [oneThree, inlineWorker] });
     /** app: with menus and saves; otherwise just the scene. */
     async function dress(page, { app = false } = {}) {
         const options = { bare: !app, manual: true, webgl, quality };

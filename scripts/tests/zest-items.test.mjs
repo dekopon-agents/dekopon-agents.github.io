@@ -21,7 +21,8 @@ const follow = (right = 0) => ({ taste: { swift: 1 }, steer(racer, { route }) { 
  * course. They all just follow the line, and nobody but the first throws.
  */
 function open(places = [[12, 0]], { mode = "tour", at = 560 } = {}) {
-    const race = new Race(sea, { mode, rivals: ["pip", "berry", "limey"].slice(0, places.length) }), { route } = race.world;
+    const race = new Race(sea, { mode }), { route } = race.world;
+    race.racers.length = places.length + 1;
     race.items.crates = [];
     race.items.juicer = null;
     race.items.think = () => null;
