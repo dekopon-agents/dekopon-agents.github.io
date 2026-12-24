@@ -1,6 +1,6 @@
 // Arcade handling on real wave heights. No three.js, no randomness: the same inputs always give the
 // same ride, which is what lets ghosts and tests replay.
-import { LEAN, PLUNGE, buoyancy, enter, haul, hold, nearing, settled, sway } from "./plunge.js";
+import { LEAN, LURCH, PLUNGE, buoyancy, enter, haul, hold, jarred, lurch, nearing, settled, sway } from "./plunge.js";
 import { wrap } from "./route.js";
 
 export const STEP = 1 / 60;
@@ -21,6 +21,8 @@ export function newCraft(place = {}) {
         hopRest: 0, wobble: 0, cough: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
         // The landing he is still in the water from: how much of one, how deep, how well met, and its swing. See plunge.js.
         plunge: 0, hard: 0, deep: 0, grade: 1, tip: 0, rock: 0, leant: 0, waiting: false,
+        // How hard a wave has just stopped him, for whoever draws it.
+        lurch: 0,
         // How far a trick has turned him, on top of the hull's own attitude.
         flip: 0, twist: 0, barrel: 0,
         ...place
@@ -71,6 +73,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
     c.wobble = Math.max(0, c.wobble - dt);
     c.cough = Math.max(0, c.cough - dt * (1 + keen * 5));
     c.landing = Math.max(0, c.landing - dt * 2.5);
+    c.lurch = Math.max(0, c.lurch - dt * 1.6);
 
     c.boosting = !helpless && input.boost && c.meter > 0 && (c.boosting || c.meter > 0.08) && !c.trick;
     if (c.boosting) c.meter = Math.max(0, c.meter - dt * 0.36);
@@ -140,7 +143,13 @@ export function ride(c, input, world, t, emit, swift = 1) {
         c.air += dt;
         c.peak = Math.max(c.peak, c.y - float);
     } else {
-        const deep = float - c.y, ordinary = deep * 130 - (c.vy - surface) * 17;
+        const deep = float - c.y;
+        // A face too steep for his speed pushes him under before the hull can rise to it.
+        if (deep > LURCH.deep && c.plunge < 0.05 && along > LURCH.slow && !c.lurch && under(c, world, t) > PLUNGE.spare) {
+            const force = jarred({ rising: surface, load: Math.min(1, (deep - LURCH.deep) / LURCH.sunk + 0.3), grade: 0.5, eased: c.throttle < 0.4 || brake > 0 });
+            if (force) { lurch(c, force); emit("lurch", { force }); }
+        }
+        const ordinary = deep * 130 - (c.vy - surface) * 17;
         c.vy += clamp(c.plunge ? buoyancy(c, deep, surface - c.vy, ordinary) : ordinary, -H.gravity * 1.25, 90) * dt;
         if (c.plunge) haul(c, deep, c.vy > surface, dt);
         // Asked for while he is under, a hop waits for him to come up.
@@ -204,6 +213,8 @@ function land(c, water, surface, room, brake, emit) {
     c.leant = brake ? LEAN.grace : 0;
     c.vy = surface - enter(c, hit, off, drift, room);
     c.landing = clamp(hit / 9, 0, 1);
+    const force = jarred({ rising: surface, load: Math.min(1, c.hard + 0.25) * Math.min(1, c.hard * 8), grade: c.grade, eased: brake > 0 && !c.trick });
+    if (force) { lurch(c, force); emit("lurch", { force }); }
     const bad = unfinished > 0.34 || crooked || (steep > 1.2 && hit > 5);
     const rough = !bad && (unfinished > 0.10 || drift > 0.75);
     if (air > 0.35 || hit > 3) emit("land", { hit, air, clean: !bad && !rough && c.grade >= 0.5, hopped: c.hopped, bad, peak: c.peak, grade: c.grade, plunge: c.plunge });
