@@ -365,7 +365,7 @@ export class App {
         const { race } = this.game;
         this.hud.update(race, dt);
         this.recorder?.add(race);
-        this.audio.ride(race.player.craft, race.clock);
+        this.audio.ride(race.player.craft, race.clock, race.player.tow);
         this.friends?.crew.update();
         if (this.screen === "race" && this.input.took("pause")) return this.pause();
         if (this.over) {
