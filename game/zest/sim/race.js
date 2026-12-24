@@ -183,7 +183,7 @@ export class Race {
     /** One tick of somebody else's ride. Only they can say what became of it, so nothing is judged, won or lost here. */
     follow(racer, t) {
         const { route } = this.world;
-        this.carry(racer, this.time >= 0 ? racer.act : NOBODY, t, (type, data) => { if (type === "land") this.emit(type, racer, data); });
+        this.carry(racer, this.time >= 0 ? racer.act : NOBODY, t, (type, data) => { if (type === "land" || type === "lurch") this.emit(type, racer, data); });
         const { s } = route.nearest(racer.craft.x, racer.craft.z, racer.s, this.found ??= {});
         racer.travelled += route.ahead(racer.s, s);
         racer.s = s;

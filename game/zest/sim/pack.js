@@ -6,11 +6,11 @@ import { wrap } from "./route.js";
 /** Metres behind a hull where its wake starts to pull, pulls best and lets go; how wide it is there; the most it adds to top speed. */
 export const TOW = { from: 2.2, near: 5, far: 14, to: 32, wide: 1.7, spread: 0.07, most: 0.11, pace: 9, build: 1.6, fade: 2.2 };
 /** Metres behind the front, and what top speed gains there. In between it is a straight line. */
-const HELP = [[3, 0], [20, 0.16], [50, 0.28], [100, 0.38], [180, 0.42]];
+const HELP = [[2, 0], [15, 0.17], [40, 0.29], [90, 0.41], [180, 0.45]];
 /** Metres behind from where a mishap costs no engine. */
 export const TRAILING = 25;
 /** The front eases off by as much as this once the next is so far back. */
-const WAIT = { from: 8, to: 55, most: 0.12 };
+const WAIT = { from: 5, to: 40, most: 0.12 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

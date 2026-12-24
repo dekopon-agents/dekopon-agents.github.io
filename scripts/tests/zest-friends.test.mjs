@@ -51,7 +51,7 @@ test("a guest is carried along and never judged", () => {
     }
     assert.ok(guest.travelled > screen.world.route.length, "rode " + guest.travelled);
     assert.deepEqual([guest.lap, guest.gate, guest.score, guest.finish, guest.segments, guest.buoysMissed], [0, 0, 0, null, 0, 0]);
-    assert.deepEqual([...new Set(told)], ["land"]);
+    assert.deepEqual([...new Set(told)].sort(), ["land", "lurch"]);
 });
 
 test("a pass between friends takes a metre or a moment", () => {
