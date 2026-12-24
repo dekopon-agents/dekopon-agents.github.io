@@ -71,9 +71,9 @@ test("a wave to surf depends on nothing but the clock", () => {
 
 test("whoever stays on the face is faster than whoever keeps beside it", () => {
     for (const place of SURFED) {
-        const beside = clock => { const driver = new Driver({ ...PILOT, wide: 34 }, 3); return alone(place, clock, race => driver.steer(race.player, place.world, race.clock)); };
-        const on = clock => { const driver = new Driver(PILOT, 3); return alone(place, clock, race => driver.steer(race.player, place.world, race.clock)); };
-        const ridden = MOMENTS(place).map(on), missed = MOMENTS(place).map(beside);
+        // The rivals' own way of finding the face, aimed at it or at the flat between two waves.
+        const go = wide => clock => { const driver = new Driver({ ...PILOT }, 3); return alone(place, clock, race => { driver.taste.wide = race.player.s > place.from ? wide : 0; return driver.steer(race.player, place.world, race.clock); }); };
+        const ridden = MOMENTS(place).map(go(0)), missed = MOMENTS(place).map(go(-45));
         assert.ok(mean(ridden.map(r => r.share)) > 0.8, "on it " + mean(ridden.map(r => r.share)));
         assert.ok(mean(ridden.map(r => r.time)) < mean(missed.map(r => r.time)) * 0.92, mean(ridden.map(r => r.time)) + " against " + mean(missed.map(r => r.time)));
     }

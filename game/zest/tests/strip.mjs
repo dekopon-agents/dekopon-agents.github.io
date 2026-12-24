@@ -48,6 +48,19 @@ const MOMENTS = {
     "surf-hang": surf("hang-tangerine", 330),
     // Every other tick of a whole ride, to make a film of: ffmpeg -framerate 30 -pattern_type glob -i 'surf-hang-film-*.png' -pix_fmt yuv420p film.mp4
     "surf-hang-film": surf("hang-tangerine", 290, { frames: 480, apart: 2 }),
+    // The same with a late thumb that is hard over or not there at all, coming to the wave at another moment.
+    "surf-hang-thumb": { ...surf("hang-tangerine", 262), frames: 480, apart: 2, setup: async (game, { course, s }) => {
+        await game.start(course, { mode: "tour" });
+        const { race } = game, { player } = race, late = [];
+        game.autopilot = window.pilot(race);
+        for (let i = 0; i < 60 * 60 && !(race.time > 1 && player.s > s && player.s < s + 40); i++) game.update(1 / 60);
+        game.autopilot = { steer: ({ s, offset, craft: c }, { route, sea }, t) => {
+            const pace = Math.max(8, Math.hypot(c.vx, c.vz)), ahead = 8 + pace * 0.6, best = s > 335 ? sea.ridden(route.at(s + ahead, 0), t + ahead / pace, offset) : null;
+            const aim = route.at(s + ahead, best === null ? 0 : Math.max(-24, Math.min(24, best))), off = Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw, want = -3 * Math.atan2(Math.sin(off), Math.cos(off));
+            late.push(Math.abs(want) < 0.25 ? 0 : Math.sign(want));
+            return { throttle: 1, brake: 0, steer: late.length > 15 ? late.at(-16) : 0, hop: false, boost: false };
+        } };
+    } },
     "surf-hang-high": surf("hang-tangerine", 330, { frames: 4, apart: 120, from: game => { const { x, z } = game.race.player.craft; return { eye: [x + 30, 42, z - 55], at: [x - 25, 0, z] }; } }),
     "surf-hang-side": surf("hang-tangerine", 400, { frames: 4, apart: 60, from: game => { const { x, y, z } = game.race.player.craft; return { eye: [x - 14, y + 1.2, z - 9], at: [x, y + 0.6, z] }; } }),
     "flying-fish": leap("sunny-side-up", 470), salmon: leap("cedar-cove", 590), frog: leap("sandbox-shoals", 250), manta: leap("sunset-zest", 250),
