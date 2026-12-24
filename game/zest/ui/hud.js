@@ -1,5 +1,6 @@
 import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js";
 import { LABELS } from "../sim/tricks.js";
+import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 
 
@@ -112,6 +113,17 @@ export class Hud {
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
         this.dots = new Map();
+        this.told = new Set();
+        const first = race.racers.find(r => LINES[r.who]);
+        if (first) this.hint(first.name + ": “" + LINES[first.who][0] + "”");
+    }
+
+    /** Whoever he has just passed, or was passed by, has something to say about it, once. */
+    remark(race, place, line) {
+        const rival = race.racers.find(r => r.place === place), said = rival?.who + line;
+        if (!LINES[rival?.who] || this.told.has(said)) return;
+        this.told.add(said);
+        this.pop("“" + LINES[rival.who][line] + "”", rival.name);
     }
 
     end() { this.root.hidden = true; }
@@ -317,6 +329,7 @@ export class Hud {
         if (e.type === "finish") this.shout(race.mode === "tour" && !race.friends ? PLACE[e.place] + "!" : "Finished!", "finish", 2400);
         if (e.type === "zone") this.hint("No-wake zone. Policy is policy.");
         if (e.type === "duck") this.pop("Quack!", e.name + " looked", "good");
+        if (e.type === "pinch") this.pop("Yow!", "Crabs pinch whoever parks", "bad");
         if (e.type === "shield") this.pop("Leaf shield", "Saved you", "good");
         if (e.type === "pickup" && e.kind === "golden-dekopon") {
             const { course } = race.world, pays = race.mode !== "free" && !race.friends, had = app.save.data.golden[course.id]?.includes(race.player.golden.at(-1));
@@ -324,6 +337,8 @@ export class Hud {
         }
         if (e.type === "pickup" && e.kind === "bucket-spade") this.pop("Bucket & spade", "Keeps your engine through a spill", "good");
         if (e.type === "pickup" && e.kind === "leaf-shield") this.pop("Leaf shield", "Takes one knock", "good");
+        if (e.type === "pass") this.remark(race, e.place + 1, 2);
+        if (e.type === "passed") this.remark(race, e.place - 1, 1);
         if (e.type === "pass" || e.type === "lap" || e.type === "finish") this.say.textContent = e.type === "lap" ? "Lap " + e.lap : PLACE[race.player.place];
         // Lessons end when he does the thing: a buoy on the right side, a trick landed.
         if (e.type === "buoy") this.learnt("buoys");

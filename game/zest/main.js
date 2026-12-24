@@ -29,6 +29,8 @@ export class Game {
         this.state = null;
         /** After dark, from the next course entered on. */
         this.dark = false;
+        /** The vegetables instead of the fruit, from then on too. */
+        this.botanical = false;
         this.outfit = cleanOutfit(options.outfit ?? HERO);
         this.wanted = 0;
     }
@@ -53,10 +55,11 @@ export class Game {
         const world = await this.worlds.get(course(id)), moved = this.view.world !== world;
         this.view.indoors(false);
         this.view.dark = this.dark;
+        this.view.botanical = this.botanical;
         if (moved) await this.view.enter(world, how);
         // The results had a sunset of their own.
         else if (this.view.party) this.view.relight();
-        await this.view.nightfall();
+        await Promise.all([this.view.nightfall(), this.view.turnout()]);
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         // The first course has everything else to wait for as well.
@@ -68,13 +71,13 @@ export class Game {
         const { view } = this;
         this.state = "loading";
         const world = await this.enter(id);
-        this.race = new Race(world, options);
+        this.race = new Race(world, { botanical: this.botanical, ...options });
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
         await view.haunt(ghost, this.outfit);
         // The party afterwards is at sunset.
         void view.painted("dusk").catch(() => {});
         view.party = false;
-        view.finale?.clear?.();
+        view.life?.clear();
         view.chase.reset(this.race.player.craft);
         view.place3d(this.race.player.craft);
         this.state = "race";
@@ -83,7 +86,7 @@ export class Game {
     }
 
     /** Fetch what a course is made of and have its ground and water worked out ahead of time, so that entering it is quick. */
-    async prepare(id) { await Promise.all([this.view.prepare(course(id), this.dark), this.worlds.get(course(id))]); }
+    async prepare(id) { await Promise.all([this.view.prepare(course(id), this.dark, true, this.botanical), this.worlds.get(course(id))]); }
 
     /** What a race that was called off had in the air. */
     clear() {
@@ -92,6 +95,7 @@ export class Game {
         race.drain();
         view.spray.clear();
         view.sparks.pool.clear();
+        view.life?.clear();
         for (const thing of [view.duck, view.crater]) if (thing) thing.removeFromParent();
         view.dug = view.roar = 0;
     }
@@ -103,8 +107,11 @@ export class Game {
         const { view } = this;
         this.state = "race";
         view.party = false;
-        view.finale?.clear?.();
+        view.life?.clear();
         void view.haunt(null);
+        // The host may have changed the cast without leaving the course.
+        view.botanical = race.botanical;
+        void view.turnout();
         const all = view.muster(race);
         if (!fresh) return all;
         view.chase.reset(race.player.craft);
@@ -115,7 +122,7 @@ export class Game {
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
         this.state = "loading";
-        this.dark = false;
+        this.dark = this.botanical = false;
         const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
@@ -125,7 +132,7 @@ export class Game {
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
         view.own.jump(c);
         view.party = false;
-        view.finale?.clear?.();
+        view.life?.clear();
         view.place3d(c);
         this.home = { x: spot.x, z: spot.z, yaw: c.yaw };
         this.state = "title";
@@ -218,7 +225,7 @@ export class Game {
             if (mine) { view.chase.kick(Math.min(1, event.hit * 0.09) * (1 - event.plunge * 0.5)); view.chase.thump(Math.min(16, event.hit) * event.plunge); }
         }
         if (event.type === "buoy-hit") event.buoy.kick = 1;
-        if (mine && (event.type === "bump" || event.type === "wipeout")) view.chase.kick(0.8);
+        if (mine && ["bump", "wipeout", "pinch"].includes(event.type)) view.chase.kick(0.8);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
             const rider = view.rider(event.racer);
@@ -227,6 +234,8 @@ export class Game {
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
+        if (event.type === "show") view.life?.show(event.racer, event.grand);
+        if (event.type === "pinch") view.life?.pinched(event);
         if (event.type === "finale" && event.stage === "paid") view.finale?.paid(event.racer);
         this.app?.event(event);
     }
@@ -246,7 +255,7 @@ export class Game {
         for (const r of view.racers) if (r !== view.own) r.root.visible = false;
         view.watch.set(c.x, 0, c.z);
         view.party = true;
-        race.player.gaze = -0.75;
+        Object.assign(race.player, { gaze: -0.75, gazing: null });
         this.idle = -0.001;
         this.state = "party";
     }

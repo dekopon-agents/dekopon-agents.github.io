@@ -1,6 +1,5 @@
 import * as THREE from "three/webgpu";
 import { hoard } from "./night.js";
-import { Sparks } from "./spray.js";
 
 const m4 = new THREE.Matrix4(), size = new THREE.Vector3();
 
@@ -147,61 +146,26 @@ class JumpView {
         this.group = new THREE.Group();
         this.ramp = new Rise(view, world, site.ramp);
         this.beacon = new Beacon(view, site.spot.at(site.ramp.long / 2 + 3), 8);
-        this.fire = new Sparks(1500);
-        this.shells = [];
         this.wait = 0;
-        this.group.add(this.ramp.model, this.beacon.model, this.fire.mesh);
-    }
-
-    /** Up from the water somewhere ahead of him, so there is always one to see. */
-    launch({ x, z, yaw }, far = 95 + Math.random() * 60, aside = (Math.random() - 0.5) * 1.1) {
-        const a = yaw + aside;
-        this.shells.push({ x: x + Math.sin(a) * far, y: 1, z: z + Math.cos(a) * far, vx: (Math.random() - 0.5) * 5, vy: 31 + Math.random() * 11, vz: (Math.random() - 0.5) * 5, fuse: 1.15 + Math.random() * 0.45, colors: PALETTES[Math.floor(Math.random() * PALETTES.length)] });
+        this.group.add(this.ramp.model, this.beacon.model);
     }
 
     update(dt, race, focus) {
-        const { view, site, fire } = this, k = race?.finale?.k ?? 0, { time } = view, { pool } = fire;
+        const { view } = this, k = race?.finale?.k ?? 0, { time } = view;
         this.ramp.update(dt, time, focus);
         this.beacon.update(dt, race?.player.bonus || race?.player.leap ? 0 : k);
         this.wait -= dt;
         if (k > 0.05 && this.wait <= 0 && dt > 0) {
-            this.launch(race.player.craft);
+            view.life.fireworks.launch(race.player.craft);
             this.wait = view.calm ? 1.8 : 0.25 + Math.random() * 0.5;
         }
-        for (const s of this.shells) {
-            s.fuse -= dt;
-            s.vy -= 9.8 * dt;
-            s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-            if (s.fuse > 0) { for (const back of [0, 0.5]) pool.add({ x: s.x - s.vx * dt * back, y: s.y - s.vy * dt * back, z: s.z - s.vz * dt * back, vx: 0, vy: -1, vz: 0, size: 0.5, life: 0.35, drag: 1, fall: 0.2, kind: s.colors[0] }); continue; }
-            for (let i = 0; i < 90; i++) {
-                const up = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, flat = Math.sqrt(1 - up * up), out = (i % 3 ? 33 : 17) * (0.92 + Math.random() * 0.16);
-                pool.add({ x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * flat * out, vy: up * out, vz: Math.sin(a) * flat * out, size: 1.1 + Math.random() * 0.8, life: 1.3 + Math.random() * 0.8, drag: 1.7, fall: 0.22, kind: s.colors[i % s.colors.length], spin: Math.random() * 6, turn: 2 });
-            }
-        }
-        this.shells = this.shells.filter(s => s.fuse > 0);
-        if (this.shells.length) this.lit = 3;
-        if ((this.lit = (this.lit ?? 0) - dt) > 0) fire.update(dt);
-    }
-
-    /** Nothing in the air from the race before. */
-    clear() {
-        this.shells = [];
-        this.fire.pool.clear();
-    }
-
-    dispose() {
-        this.fire.mesh.geometry.dispose();
-        this.fire.mesh.material.dispose();
     }
 
     paid(racer) {
         burst(this.view, racer.craft);
-        for (const aside of [-0.5, -0.25, 0, 0.25, 0.5]) this.launch(racer.craft, 95, aside);
+        for (const aside of [-0.5, -0.25, 0, 0.25, 0.5]) this.view.life.fireworks.launch(racer.craft, 95, aside);
     }
 }
-
-/** Colours that go up together, by their place in the glints' own palette. */
-const PALETTES = [[0, 1, 5], [3, 5, 0], [2, 5, 4], [1, 3], [0, 5]];
 
 /** Paper, glints and a roar for whoever pulled it off. */
 function burst(view, c) {

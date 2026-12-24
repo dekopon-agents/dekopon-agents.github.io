@@ -19,19 +19,13 @@ import { Land, Soil, dress, shoreline, standIn } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
 import { staged } from "./finale.js";
+import { Life, wild } from "./life.js";
 import { Markers, pointer } from "./markers.js";
 import { noise } from "../sim/terrain.js";
 import { shape } from "../sim/raise.js";
 import { ARCH } from "../sim/world.js";
+import { CROWDS, PAINT, castOf } from "../sim/casts.js";
 
-/** Rivals ride the hero's hull in their own colours. */
-// Who comes down to the water for the results: across, toward the camera, size.
-const PARTY = [["banana", -1.7, -1.3, 1.35], ["grape", -1.42, 0.35, 0.95], ["strawberry", -0.66, 2.0, 0.66], ["watermelon", 2.2, -0.3, 0.95], ["lime", 1.42, 2.3, 0.74], ["pineapple", 3.2, -1.6, 1.25]];
-const RIVAL_PAINT = {
-    pip: { primary: "#f3ecff", secondary: "#7a52c7", accent: "#ffd23f", decal: "#ffc928" },
-    berry: { primary: "#ffe9ee", secondary: "#d93a63", accent: "#ff8fa8", decal: "#ff5a72" },
-    limey: { primary: "#f7ffe0", secondary: "#5d9e1f", accent: "#d8f06a", decal: "#a7d63a" }
-};
 const BED = 512;
 /** Fruit further off than this belongs to another part of the lap, and would lead him the wrong way. */
 const LURE = 85;
@@ -58,6 +52,8 @@ export class View {
         this.calm = false;
         /** Whether courses are shown after dark. */
         this.dark = false;
+        /** Whether the vegetables are out instead of the fruit. */
+        this.botanical = false;
         this.time = 0;
         this.racers = [];
         this.cast = new Map();
@@ -158,6 +154,22 @@ export class View {
         this.relight();
     }
 
+    /** The other cast's fans on the same sand, for the course that is out there already. */
+    async turnout() {
+        const { world, botanical } = this;
+        if (this.crowded === botanical) return;
+        const fans = await this.stage.model(CROWDS[castOf(this)].file).catch(() => null);
+        if (this.world !== world || this.botanical !== botanical || this.crowded === botanical) return;
+        this.crowd?.dispose();
+        this.gather(fans);
+    }
+
+    gather(fans) {
+        this.crowded = this.botanical;
+        this.crowd = fans && this.fanSpots.length ? new Crowd(fans, this.fanSpots) : null;
+        if (this.crowd) this.place.add(this.crowd.group);
+    }
+
     /** Swap the sea under everything. */
     setSea(sea) {
         this.sea = sea;
@@ -166,12 +178,16 @@ export class View {
     }
 
     /** Everything a course is made of, from the server and ready to stand. Resolves to its fans, or null. */
-    async prepare(course, dark = this.dark, stocked = true) {
+    async prepare(course, dark = this.dark, stocked = true, botanical = this.botanical) {
         const kits = new Set(course.kits ?? ["course", "beach", "land"]);
         if (stocked) kits.add("pickups"); else kits.delete("pickups");
-        const [fans] = await Promise.all([this.stage.model("cast/fans").catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
+        if (stocked) void this.wildlife(course);
+        const [fans] = await Promise.all([this.stage.model(CROWDS[castOf({ botanical })].file).catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
         return fans;
     }
+
+    /** A race goes on without any that won't load. */
+    wildlife(course) { return Promise.all(wild(course).map(file => this.stage.model(file).catch(() => null))); }
 
     /** Build a course's ground, plants, buoys, pickups and fans. stocked: false leaves out what only a race needs, until stock(). */
     async enter(world, { stocked = true } = {}) {
@@ -318,7 +334,7 @@ export class View {
     async stock() {
         const { world, props, place } = this;
         if (this.stocked) return;
-        await props.load("pickups");
+        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups")]);
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
         // Some of what stands on a course comes with the pickups.
@@ -331,6 +347,8 @@ export class View {
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);
+        this.life = new Life(this, world, wildlife);
+        place.add(this.life.group);
         this.finale = staged(this, world);
         if (this.finale) place.add(this.finale.group);
         this.fresh = true;
@@ -446,7 +464,7 @@ export class View {
         put("palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 });
         for (const across of [-9.4, -4.4, 3.4, 8.4]) put("bunting-pole", across, -3.2, { up: -0.2 });
         for (const across of [-9.4, 3.4]) put("bunting", across, -3.2, { up: 2.95 });
-        const friends = PARTY.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
+        const friends = CROWDS[castOf(this)].party.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
         if (this.friends = this.crowd && new Crowd(this.crowd.model, friends)) set.add(this.friends.group);
         this.stage.scene.add(set);
         return { x, z, yaw: toLand + 0.9, sun: toLand * 180 / Math.PI + 180, camera: { yaw: -51.5, back: 4.45, up: 0.07, high: 0.74, side: 0.46, fov: 35 } };
@@ -505,8 +523,7 @@ export class View {
             }
         }
         this.fanSpots = people;
-        this.crowd = fans && people.length ? new Crowd(fans, people) : null;
-        if (this.crowd) this.place.add(this.crowd.group);
+        this.gather(fans);
     }
 
     leave() {
@@ -516,7 +533,8 @@ export class View {
         this.buoys = this.pickups = this.floats = [];
         this.markers?.dispose();
         this.finale?.dispose?.();
-        this.finale = null;
+        this.life?.dispose();
+        this.finale = this.life = null;
         this.scenery?.dispose();
         this.scenery = null;
         this.land?.mesh.geometry.dispose();
@@ -541,7 +559,7 @@ export class View {
             else if (!known) {
                 const [body, craft] = await Promise.all([this.stage.model("cast/" + racer.who).catch(() => this.stage.model("deke")), this.stage.model("craft/zest-runner")]);
                 view.seat(body);
-                view.mount(craft, RIVAL_PAINT[racer.who]);
+                view.mount(craft, PAINT[racer.who]);
             }
             this.cast.set(racer.who, view);
             view.jump(racer.craft);
@@ -704,6 +722,7 @@ export class View {
             this.crowd.update(dt, this.party || this.roar ? 1 : close < 45 ? 0.6 : 0.25);
         }
         this.finale?.update(dt, race, focus);
+        this.life?.update(dt, race, focus);
         if (this.party) this.friends?.update(0, 1);
         this.markers.update(dt, race);
     }

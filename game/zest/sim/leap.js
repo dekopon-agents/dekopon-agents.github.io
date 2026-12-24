@@ -23,9 +23,9 @@ import { wrap } from "./route.js";
  * voice        what it says, in audio.js
  */
 export const ANIMALS = {
-    "flying-fish": { many: 5, gap: 0.13, air: 1.55, high: 1.7, out: 2.9, ahead: 3.0, long: 5.0, room: 0.9, turn: 0.86, rear: 24, stand: 0, walk: 0, roll: 0, beat: [5.5, 0.9], sway: [2.2, 0.5], big: 1.15, voice: "flutter" },
-    salmon: { many: 3, gap: 0.24, air: 1.45, high: 1.9, out: 2.9, ahead: 3.0, long: 4.0, room: 0.8, turn: 0.90, rear: 38, stand: 0, walk: 0, roll: 1, beat: [4, 0.8], sway: [2.6, 1], big: 1.2, voice: "slap" },
-    frog: { many: 1, gap: 0, air: 1.6, high: 2.1, out: 2.9, ahead: 3.1, long: 3.0, room: 1.1, turn: 0.95, rear: 0, stand: 0, walk: 0, roll: 0, beat: [0, 1], sway: [1.5, 0.8], big: 1.35, voice: "ribbit" },
+    "flying-fish": { many: 5, gap: 0.13, air: 1.6, high: 1.75, out: 2.7, ahead: 3.4, long: 4.0, room: 0.9, turn: 0.86, rear: 24, stand: 0, walk: 0, roll: 0, beat: [5.5, 0.9], sway: [2.2, 0.5], big: 1.55, voice: "flutter" },
+    salmon: { many: 3, gap: 0.24, air: 1.5, high: 2.0, out: 2.8, ahead: 3.2, long: 4.0, room: 0.8, turn: 0.90, rear: 38, stand: 0, walk: 0, roll: 1, beat: [4, 0.8], sway: [2.6, 1], big: 1.45, voice: "slap" },
+    frog: { many: 1, gap: 0, air: 1.6, high: 2.1, out: 3.2, ahead: 3.1, long: 3.0, room: 1.1, turn: 0.95, rear: 0, stand: 0, walk: 0, roll: 0, beat: [0, 1], sway: [1.5, 0.8], big: 1.35, voice: "ribbit" },
     manta: { many: 1, gap: 0, air: 1.95, high: 2.5, out: 4.2, ahead: 4.6, long: 4.0, room: 1.9, turn: 0.95, rear: 88, stand: 90, walk: 0, roll: 0, beat: [1.6, 0.75], sway: [1.0, 1], big: 1.15, voice: "whale" },
     sailfish: { many: 1, gap: 0, air: 2.1, high: 1.5, out: 3.6, ahead: 4.0, long: 5.0, room: 1.3, turn: 0.55, rear: 58, stand: 0, walk: 1, roll: 0, beat: [3, 0.6], sway: [3.4, 0.8], big: 1.15, voice: "slap" }
 };
@@ -44,6 +44,9 @@ const DEEP = 0.9;
 const TAU = Math.PI * 2;
 const smooth = (v, a, b) => { const f = Math.max(0, Math.min(1, (v - a) / (b - a))); return f * f * (3 - 2 * f); };
 const mix = (a, b, f) => a + (b - a) * f;
+
+/** Which way he is seen to go: in a drift that is between his course and his bow. */
+const bound = c => { const way = Math.atan2(c.vx, c.vz); return speedOf(c) > 3 ? way + wrap(c.yaw - way) * 0.5 : c.yaw; };
 
 /** Seconds the whole of it takes. */
 export const lengthOf = ({ many, gap, air }) => air + (many - 1) * gap;
@@ -107,15 +110,15 @@ export class Leaps {
             if (race.clock < from) return true;
             const side = this.side(racer);
             if (!side) return true;
-            const { x, z, vx, vz, yaw } = racer.craft;
-            this.list.push({ racer, x, z, start: race.clock, side, yaw: speedOf(racer.craft) > 3 ? Math.atan2(vx, vz) : yaw });
+            const { x, z } = racer.craft;
+            this.list.push({ racer, x, z, start: race.clock, side, yaw: bound(racer.craft) });
             race.emit("leap", racer, { animal: this.name, voice: kind.voice, air: lengthOf(kind) });
             return false;
         });
         this.list = this.list.filter(leap => {
             const { racer, start } = leap, c = racer.craft;
-            // Beside where he is going, however his bow swings about.
-            if (speedOf(c) > 3) leap.yaw = wrap(leap.yaw + wrap(Math.atan2(c.vx, c.vz) - leap.yaw) * Math.min(1, STEP * 3));
+            // It doesn't swing about as he does.
+            if (speedOf(c) > 3) leap.yaw = wrap(leap.yaw + wrap(bound(c) - leap.yaw) * Math.min(1, STEP * 3));
             // Put back on the course, he leaves it behind.
             const gone = Math.hypot(c.x - leap.x, c.z - leap.z) > 5;
             Object.assign(leap, { x: c.x, z: c.z });
@@ -154,9 +157,13 @@ export class Leaps {
             return follows ? { ...route.at(near.s + d, near.offset * Math.max(0.4, 1 - d / 60)) } : { x: c.x + Math.sin(heading) * d, z: c.z + Math.cos(heading) * d, yaw: heading };
         });
         const others = race.racers.filter(r => r !== racer && Math.hypot(r.craft.x - c.x, r.craft.z - c.z) < 14);
-        const marks = [...world.buoys, ...world.ramps, ...world.arches.map(a => ({ ...a, wide: 7 }))].filter(b => Math.hypot(b.x - c.x, b.z - c.z) < steps * 0.15 * speed + 70);
+        const { buoys, ramps, arches } = world, coming = [0, 1].map(k => buoys[(racer.next + k) % buoys.length]);
+        const marks = [...buoys, ...ramps, ...arches.map(a => ({ ...a, wide: 7 }))].filter(b => Math.hypot(b.x - c.x, b.z - c.z) < steps * 0.15 * speed + 60);
+        // Inside a bend it would be in front of where he is going.
+        const bend = wrap(path[Math.ceil(steps / 2)].yaw - heading);
         const cost = [1, -1].map(side => {
-            let worst = others.reduce((sum, { craft: o }) => { const across = -(o.x - c.x) * Math.cos(heading) + (o.z - c.z) * Math.sin(heading); return sum + (across * side > 0 ? 1 : 0); }, 0);
+            if (bend * -side > 0.6) return Infinity;
+            let worst = Math.max(0, bend * -side) * 2 + others.reduce((sum, { craft: o }) => { const across = -(o.x - c.x) * Math.cos(heading) + (o.z - c.z) * Math.sin(heading); return sum + (across * side > 0 ? 1 : 0); }, 0);
             for (let i = 0; i <= steps; i++) {
                 const { x, z, yaw } = path[i], sin = Math.sin(yaw), cos = Math.cos(yaw), seen = [];
                 for (let k = 0; k < kind.many; k++) { const p = pose(kind, side, k, Math.min(i * 0.15, lengthOf(kind) - 0.01), this.at); if (p) seen.push({ along: p.along, across: p.across }); }
@@ -166,9 +173,10 @@ export class Leaps {
                     const angle = Math.atan2(across, along + BEHIND), away = Math.hypot(across, along + BEHIND), half = Math.asin(Math.min(1, kind.room * kind.big / away)) + CLEAR;
                     for (const b of marks) {
                         const dx = b.x - x, dz = b.z - z, on = dx * sin + dz * cos + BEHIND, off = -dx * cos + dz * sin, far = Math.hypot(on, off);
-                        if (on < 2 || far > 75) continue;
+                        if (on < 2 || far > 55) continue;
                         if (Math.hypot(b.x - px, b.z - pz) < (b.wide ?? 2) / 2 + kind.room + 0.6) return Infinity;
-                        // Only the next few seconds of marks matter to him.
+                        // Only what he is about to ride round has to be read.
+                        if (b.side && !coming.includes(b)) continue;
                         const gap = Math.abs(Math.atan2(off, on) - angle) - half - Math.atan2((b.wide ?? 1.6) / 2, far);
                         if (gap < 0 && far > away) return Infinity;
                         worst += Math.max(0, 0.3 - gap) / steps;
