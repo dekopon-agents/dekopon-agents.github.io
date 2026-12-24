@@ -149,10 +149,11 @@ export class View {
 
     /** The course's own look, by day or after dark. */
     relight() {
-        const { world, look: { sky, water, ground, backdrop, weather, lights } } = this;
+        const { world, look: { sky, water, ground, backdrop, rainbow, weather, lights } } = this;
         this.setLook(sky, water, tall(world.course));
         this.soil.apply(ground, this.pictures, water.light);
         this.sky.backdrop.apply(backdrop, backdrop && this.pictures["far/" + backdrop.picture], sky.far);
+        this.sky.arch(rainbow);
         this.weather.apply(weather, this.look.dark ? 0.5 : 1);
         this.props.snow.value = ground.snow;
         this.props.snowColor.value.set(ground.snowColor);
@@ -402,7 +403,7 @@ export class View {
             this.sky.setShadow(20);
         }
         this.inside = on;
-        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, sky.backdrop.mesh, this.weather.mesh, this.lights.mesh, this.auras.mesh, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
+        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, sky.backdrop.mesh, sky.rainbow?.mesh, this.weather.mesh, this.lights.mesh, this.auras.mesh, ...this.spray.meshes, ...this.racers.map(r => r.root)]) if (o) o.visible = !on;
         if (!on && this.world) this.relight();
     }
 

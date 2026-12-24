@@ -63,6 +63,7 @@ Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/fa
 | `air` | How much sky colour lies over it, 0 to 1 |
 | `away` | How much it slides as you ride, as if it stood this many metres off: 500 slides a lot, 2400 hardly. It changes neither the size nor what stands in front (900) |
 | `still` | How much of that slide is taken: 0 keeps it fixed to the sky, 1 is all of it (0.7) |
+| `from` | The compass direction one copy starts at (0), to put a painted peak where you want it. Give it an even `round` |
 | `toward`, `within`, `ease` | For a card that doesn't go all the way round: the compass direction it stands in, how many degrees to either side of that, and over how many more it sinks behind the horizon |
 
 ## weather

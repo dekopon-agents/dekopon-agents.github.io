@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { Backdrop } from "./backdrop.js";
+import { Rainbow } from "./rainbow.js";
 import { SKIES } from "./look.js";
 import { warmLight } from "./materials.js";
 import { dark } from "./night.js";
@@ -66,6 +67,13 @@ export class Sky {
         this.backdrop = new Backdrop(this);
         scene.add(this.clouds, this.backdrop.mesh);
         this.room = this.studio();
+    }
+
+    /** Put a rainbow up, or take it away. */
+    arch(look) {
+        this.rainbow?.dispose();
+        this.rainbow = look ? new Rainbow(look) : null;
+        if (look) this.scene.add(this.rainbow.mesh);
     }
 
     setShadow(reach) {
@@ -183,5 +191,6 @@ export class Sky {
         this.light.position.copy(point).addScaledVector(this.sunward, 60);
         this.clouds.position.set(camera.position.x, 0, camera.position.z);
         this.backdrop.follow(camera);
+        this.rainbow?.follow(camera);
     }
 }

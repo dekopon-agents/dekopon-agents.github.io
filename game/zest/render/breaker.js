@@ -29,10 +29,11 @@ export class Breaker {
         };
         const shape = Fn(([u, v]) => {
             const aside = u.mul(size.y).mul(0.46), across = aside.add(form.w.mul(front));
-            const strength = smoothstep(form.z.mul(1.033), 1.0, abs(u)).oneMinus().mul(window);
+            const grown = nodes.grown(across), torn = nodes.torn(across);
+            const strength = smoothstep(form.z.mul(1.033), 1.0, abs(u)).oneMinus().mul(window).mul(grown);
             const wander = sin(across.mul(0.21).add(t.mul(0.5))).mul(0.10).add(sin(across.mul(0.63).sub(t.mul(0.9))).mul(0.05));
             // The lip folds back into the crest before the breaker itself runs out.
-            const open = saturate(smoothstep(0.36, 0.68, abs(u)).oneMinus().mul(window).mul(curl).mul(wander.add(0.95)));
+            const open = saturate(smoothstep(0.36, 0.68, abs(u)).oneMinus().mul(window).mul(curl).mul(wander.add(0.95)).mul(grown.mul(grown)).mul(torn.mul(0.75).add(0.25)));
             const h = size.x.mul(strength), long = size.z;
             const leaves = front.add(sin(across.sub(snake.z).mul(snake.y)).mul(snake.x)).add(long.mul(lip.x));
             const root = place.xy.add(place.zw.mul(leaves)).add(vec2(place.w, place.z.negate()).mul(across));
@@ -52,6 +53,7 @@ export class Breaker {
         const uvw = varying(vec3(grid.x.mul(size.y).mul(0.46), grid.y, smoothstep(0.40, 0.56, abs(grid.x)).oneMinus().mul(smoothstep(0.05, 0.3, window))));
         // Where the lip has folded away its loose strands go too.
         const loose = varying(smoothstep(0.26, 0.42, abs(grid.x)).oneMinus());
+        const across = grid.x.mul(size.y).mul(0.46).add(form.w.mul(front)), there = varying(nodes.torn(across).mul(smoothstep(0.35, 0.75, nodes.grown(across))));
         const lipAt = vec2(uvw.x.div(4.6), smoothstep(0.58, 1.0, uvw.y).oneMinus().clamp(0.02, 0.98));
         material.colorNode = Fn(() => {
             const view = normalize(cameraPosition.sub(positionWorld));
@@ -71,7 +73,7 @@ export class Breaker {
             const light = float(0.92).add(saturate(n.y).mul(0.12));
             return mix(mix(body, colors.foam.mul(light), veil), edge.rgb.mul(1.06), edge.a.mul(smoothstep(0.54, 0.60, ragged)));
         })();
-        material.opacityNode = max(smoothstep(0.80, 0.72, uvw.y), texture(maps.lip, lipAt).a.mul(loose)).mul(uvw.z).mul(smoothstep(0.0, 0.24, uvw.y));
+        material.opacityNode = max(smoothstep(0.80, 0.72, uvw.y), texture(maps.lip, lipAt).a.mul(loose)).mul(uvw.z).mul(smoothstep(0.0, 0.24, uvw.y)).mul(there);
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 2;

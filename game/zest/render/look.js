@@ -71,13 +71,15 @@ const FALLING = ["snow", "rain", "dust"];
 
 /** Everything render/ needs to dress a course. dark: raced after dark. */
 export function lookOf(course, dark = false) {
-    const { night = {}, weather = {}, backdrop = null } = course, mist = weather.mist ?? 0;
+    const { night = {}, weather = {}, backdrop = null, rainbow = null } = course, mist = weather.mist ?? 0;
     let sky = skyOf(course.sky), water = waterOf(course.water);
     if (mist) { sky.haze += mist * 0.010; water.haze += mist * 0.008; water.melt = Math.min(0.97, water.melt + mist * 0.15); }
     if (dark) { sky = nightSky(sky, night.sky); water = nightWater(water, night.water); }
     const kind = FALLING.find(name => weather[name]) ?? null;
     return {
         dark, sky, water, ground: { ...GROUND, ...course.ground }, backdrop: backdrop && { mist, ...backdrop },
+        // The moon makes one too, with hardly any colour in it.
+        rainbow: rainbow && { ...rainbow, ...(dark && { much: 0.42, pale: 0.62, ...night.rainbow }) },
         weather: { kind, much: kind ? weather[kind] : 0, color: weather.color ?? { snow: "#ffffff", rain: "#cfe3f2", dust: "#fff0c2" }[kind] ?? "#ffffff", wind: weather.wind ?? [0.6, 0.2] },
         lights: dark ? { kind: "lanterns", color: "#ffb45a", ...night.lights } : null
     };

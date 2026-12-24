@@ -14,6 +14,10 @@ const ROLLER = {
     rise: 24, peel: 0, late: 0,
     // Its crest line snakes: metres to each side, metres from bend to bend along the crest, and how fast the bends run along it.
     snake: 0, bend: 80, slither: 6,
+    // Small where one end of the course meets it: { from, to, least }, in metres along the crest, and the share of its height it starts with.
+    grows: null,
+    // How unevenly it breaks along its crest, 0 to 1. For the eye only.
+    ragged: 0,
     // What it does for whoever stays on it, or null.
     surf: null
 };
@@ -55,6 +59,7 @@ export function pack({ swells = [], roller, shoal = 3.2 } = {}) {
         r.apart = r.every * r.speed;
         r.turn = 2 * Math.PI / r.bend;
         r.surf = r.surf && { ...SURF, ...r.surf };
+        r.grows ??= { from: -2e6, to: -1e6, least: 1 };
     }
     return packed;
 }
@@ -86,7 +91,8 @@ export class Sea {
         const aside = r.snake * Math.sin((across - t * r.slither) * r.turn), behind = along - aside - (t - r.late) * r.speed + r.apart;
         const gap = behind - Math.floor(behind / r.apart) * r.apart - r.apart / 2;
         const front = along - aside - gap, up = 1 - smooth(r.run / 2 - r.rise, r.run / 2, Math.abs(front));
-        return { gap, across, front, up, strength: up * (1 - smooth(r.width * r.full / 2, r.width * 0.5, Math.abs(across - r.peel * front))) };
+        const { from, to, least } = r.grows, grown = least + (1 - least) * smooth(from, to, across);
+        return { gap, across, front, up, strength: up * grown * (1 - smooth(r.width * r.full / 2, r.width * 0.5, Math.abs(across - r.peel * front))) };
     }
 
     /** How good a place on a wave this is to surf: 1 on its best line, some of that on the rest of its face, 0 behind it, at its foot and off its ends. */

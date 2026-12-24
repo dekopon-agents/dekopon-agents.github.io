@@ -20,7 +20,14 @@ export class SeaNodes {
         // snake: metres to each side, turns to the metre, how far along the crest the bends have come. front and window describe the crest nearest the eye.
         this.roller = {
             place: uniform(new THREE.Vector4()), size: uniform(new THREE.Vector4(0, 60, 5, 182)), form: uniform(new THREE.Vector4(9, 0.22, 0.6, 0)), snake: uniform(new THREE.Vector3(0, 1, 0)),
-            run: uniform(182), rise: uniform(24), curl: uniform(1), lip: uniform(new THREE.Vector2(0.3, 1)), front: uniform(0), window: uniform(0)
+            run: uniform(182), rise: uniform(24), curl: uniform(1), grows: uniform(new THREE.Vector3(-2e6, -1e6, 1)), ragged: uniform(0), lip: uniform(new THREE.Vector2(0.3, 1)), front: uniform(0), window: uniform(0)
+        };
+        /** How much of its height a breaker has this far along its crest. */
+        this.grown = across => { const { grows } = this.roller; return mix(grows.z, 1, smoothstep(grows.x, grows.y, across)); };
+        /** Where along its crest it is breaking: 1 where the lip is coming down, 0 where it only feathers. */
+        this.torn = across => {
+            const run = across.sub(this.time.mul(9)), much = sin(run.mul(0.145)).add(sin(run.mul(0.083).add(this.time.mul(0.35))).mul(0.8)).add(sin(across.mul(0.41).add(this.time.mul(0.9))).mul(0.45));
+            return mix(1, smoothstep(-0.55, 0.95, much), this.roller.ragged);
         };
         this.shoal = uniform(3.2);
         this.level = uniform(0);
@@ -44,7 +51,7 @@ export class SeaNodes {
             const gap = behind.sub(floor(behind.div(size.w)).mul(size.w)).sub(size.w.mul(0.5));
             const u = gap.div(size.z);
             const come = along.sub(gap).sub(sin(bend).mul(snake.x)).toVar();
-            const strength = smoothstep(size.y.mul(form.z).mul(0.5), size.y.mul(0.5), across.sub(form.w.mul(come)).abs()).oneMinus().mul(smoothstep(run.mul(0.5).sub(rise), run.mul(0.5), abs(come)).oneMinus());
+            const strength = smoothstep(size.y.mul(form.z).mul(0.5), size.y.mul(0.5), across.sub(form.w.mul(come)).abs()).oneMinus().mul(smoothstep(run.mul(0.5).sub(rise), run.mul(0.5), abs(come)).oneMinus()).mul(this.grown(across));
             const face = u.mul(u).mul(form.x).add(1);
             const hump = u.lessThan(0).select(exp(u.mul(u).mul(form.y.negate())), pow(face, -1.3)).mul(strength);
             const lean = hump.mul(size.x).mul(u).mul(u.lessThan(0).select(form.y.mul(-2), face.reciprocal().mul(form.x).mul(-2.6))).div(size.z).toVar();
@@ -80,6 +87,8 @@ export class SeaNodes {
             this.roller.rise.value = r.rise;
             this.roller.lip.value.set(r.lip, r.throw);
             this.roller.curl.value = r.curl;
+            this.roller.grows.value.set(r.grows.from, r.grows.to, r.grows.least);
+            this.roller.ragged.value = r.ragged;
         } else {
             // Out of sight, or its foam would still cross the course.
             this.roller.place.value.set(0, 1e5, 0, 1);
@@ -319,7 +328,7 @@ export class Water {
             const grain = lace.r.mul(0.65).add(wide.r.mul(0.35));
             const where = streaks.b.mul(0.6).add(chop.b.mul(0.4));
             const caps = smoothstep(0.46, 1.0, height.mul(0.80).add(where.sub(0.5).mul(1.9)).add(steepness.mul(0.45)));
-            const crestFoam = max(caps.mul(0.42).mul(this.still.mul(0.9).oneMinus()), smoothstep(0.80, 0.99, wall).mul(0.85));
+            const crestFoam = max(caps.mul(0.42).mul(this.still.mul(0.9).oneMinus()), smoothstep(0.80, 0.99, wall).mul(0.85).mul(nodes.torn(dot(p.sub(nodes.roller.place.xy), vec2(nodes.roller.place.w, nodes.roller.place.z.negate()))).mul(0.8).add(0.2)));
             // Averaged, so the grid the ground is stored on never shows in the waterline.
             const bedDepth = chart.toVar(), lapped = float(0.14).toVar();
             If(chart.lessThan(3.5), () => {
