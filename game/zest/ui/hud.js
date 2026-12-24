@@ -203,7 +203,7 @@ export class Hud {
     moved() {
         const { throttle, hop } = this.app.gestures;
         for (const id of ["thumbs", "hop"]) this.learnt(id);
-        this.hint(h("b.note", "New controls"), h("br"), throttle + " to go, further to boost, back to brake.", h("br"), hop + " to hop.");
+        this.hint(h("b.note", "New: "), throttle + " to go, further to boost, back to brake.", h("br"), hop + " to hop.");
         this.keep(9000);
     }
 

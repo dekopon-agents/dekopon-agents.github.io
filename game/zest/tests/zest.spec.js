@@ -254,7 +254,7 @@ test.describe("on a phone that prefers less motion", () => {
         expect(await page.evaluate(() => window.game.view.calm)).toBe(true);
         await page.evaluate(() => { const { app } = window.game; app.save.data.seen.drive = true; return app.race("sunny-side-up", "free"); });
         // Whoever learnt the old buttons is told, once.
-        await expect(page.locator(".hud-tip")).toContainText("New controls");
+        await expect(page.locator(".hud-tip")).toContainText("New:");
         expect(await page.evaluate(() => window.game.app.save.data.seen.thumbs)).toBe(true);
         await step(page, 3.2);
         const touch = await hands(page), left = await middle(page, ".touch-pad"), right = await middle(page, ".slide b"), at = (dx, dy) => ({ 1: [left[0] + dx, left[1]], 2: [right[0], right[1] - dy] });
@@ -281,7 +281,7 @@ test.describe("on a phone that prefers less motion", () => {
         await step(page, 0.05);
         expect(await now()).toMatchObject({ at: "rest", throttle: 0, brake: 0, boost: false, steer: 0 });
         await step(page, 1);
-        const hops = () => page.evaluate(() => { const { hud } = window.game.app; if (!hud.counted) { const real = hud.event.bind(hud); hud.counted = 0; hud.event = (e, race) => { if (e.type === "hop") hud.counted++; real(e, race); }; } return hud.counted; });
+        const hops = () => page.evaluate(() => { const { hud } = window.game.app; if (hud.counted === undefined) { const real = hud.event.bind(hud); hud.counted = 0; hud.event = (e, race) => { if (e.type === "hop") hud.counted++; real(e, race); }; } return hud.counted; });
         await hops();
         for (const dx of [30, -30, 25, -40]) { await touch("touchStart", { 1: left }, 60); await touch("touchMove", { 1: [left[0] + dx, left[1]] }, 40); await touch("touchEnd", {}, 40); }
         await step(page, 0.3);
@@ -317,13 +317,14 @@ test.describe("on a phone that prefers less motion", () => {
                 hud.update(race, 0.016);
             }, swapped);
             const boxes = await page.evaluate(() => Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; })));
-            // The middle row is as wide as the screen; what is in it isn't.
-            Object.assign(boxes[".hud-middle"], await page.evaluate(() => { const all = [...document.querySelectorAll(".hud-lost > *")].map(e => e.getBoundingClientRect()); return { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) }; }));
+            // These rows are wider than what is in them.
+            for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]])
+                Object.assign(boxes[row], await page.evaluate(inside => { const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width); return { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) }; }, inside));
             Object.assign(boxes[".hud-big div"], { left: width / 2 - 60, right: width / 2 + 60 });
             const where = width + "x" + height + (swapped ? " swapped" : "");
             for (const [name, a] of Object.entries(boxes)) {
                 expect(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height, name + " is on the screen, " + where).toBe(true);
-                for (const [other, b] of Object.entries(boxes)) if (name < other) expect(a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1, name + " on " + other + ", " + where).toBe(false);
+                for (const [other, b] of Object.entries(boxes)) if (name < other) expect(a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1, [name, "on", other, where, JSON.stringify([a, b])].join(" ")).toBe(false);
             }
             // He is in the middle of the screen, from a third of the way down.
             expect(boxes[".hud-feed"].bottom, where).toBeLessThan(height * 0.42);

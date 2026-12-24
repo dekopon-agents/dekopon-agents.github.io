@@ -185,7 +185,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .pop span { margin-left: .45rem; }
 .pop.good b { color: #d9f58a; } .pop.trick b { color: #ffd76b; } .pop.bad b, .hud-feed .red { color: #ffb3a2; } .pop.gold b, .hud-feed .yellow { color: #ffd23f; }
 /* The count is in the middle while he waits. The few words after it are small, and under the clock. */
-.hud-big { position: absolute; left: 0; right: 0; top: calc(var(--t) + 2.2rem + clamp(1.7rem, 5vmin, 2.9rem)); text-align: center; font-size: clamp(1.4rem, 4vmin, 2.2rem); line-height: 1.1; }
+.hud-big { position: absolute; left: 0; right: 0; top: calc(var(--t) + 2.5rem + clamp(1.7rem, 5vmin, 2.9rem)); text-align: center; font-size: clamp(1.4rem, 4vmin, 2.2rem); line-height: 1.1; }
 .hud-big:has(.count) { top: 34%; font-size: clamp(4.8rem, 22vmin, 13rem); line-height: 1; }
 .hud-big div { animation: show .25s ease-out both; }
 .hud-big .count { color: var(--gold); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .go { color: #c8f06a; } .hud-big .finish { color: var(--gold); }
@@ -203,6 +203,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .touching .hud-gauge { right: auto; left: calc(var(--l) + 12.4rem); width: 6.6rem; }
 /* Under the small buttons. */
 .touching .hud-feed { margin-top: 3.2rem; width: min(15.5rem, 62vw); font-size: .88rem; }
+.touching .hud-feed:has(b.note) { width: min(20rem, 62vw); }
 .touch button, .touch-pad { touch-action: none; pointer-events: auto; }
 .touch button { position: absolute; width: 4.4rem; height: 4.4rem; padding: 1.1rem; background: rgb(255 243 224 / .82); border: .2rem solid var(--teal); border-radius: 50%; }
 .touch button.held { background: var(--gold); transform: scale(.94); }
@@ -445,6 +446,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   /* The clock is where the buttons would be, and the way back is as wide as the gap. */
   .touching .touch-top { top: calc(var(--t) + 5.6rem); }
   .touching .hud-feed { margin-top: 6.9rem; }
+  .touching .hud-compass { width: 6.5rem; }
   .touching .hud-lost { flex-direction: column; gap: 0; font-size: 1.05rem; }
   .touching .hud-lost.on ~ .hud-time { display: none; }
   .veil:not(.on) ~ .news, [data-screen="race"] .ui > .toasts { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 8.7rem); }
