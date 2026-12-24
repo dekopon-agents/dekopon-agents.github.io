@@ -32,10 +32,10 @@ export class World {
         });
         this.finale = setPiece(this);
         for (const ramp of this.ramps) for (const key in RAMP) ramp[key] ??= RAMP[key];
-        // A pair of flags at each quarter of the lap, pulled in where the channel is narrow.
+        // A pair of flags at each quarter of the lap, as far apart as the course is wide, pulled in where the channel is narrow.
         this.adrift = (course.adrift ?? []).map(({ name, s, offset }) => ({ name, ...route.at(s, offset) }));
         for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
-            let offset = 11, at = route.at(s, side * offset);
+            let offset = course.wide ?? 11, at = route.at(s, side * offset);
             while (offset > 7 && this.terrain.height(at.x, at.z) > -0.8) at = route.at(s, side * --offset);
             this.adrift.push({ name: side < 0 ? "checkpoint-left" : "checkpoint-right", ...at });
         }

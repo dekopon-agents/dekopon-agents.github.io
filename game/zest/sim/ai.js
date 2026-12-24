@@ -28,7 +28,7 @@ export class Driver {
         const input = this.input ??= {};
         const speed = speedOf(c);
         const ahead = 7 + speed * 0.62;
-        let offset = taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
+        let offset = (taste.lane ?? 0) + taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
         // Round the buoy coming up before looking past it, or the short cut leads down its wrong side.
         const buoy = world.buoys[racer.next];
         let reach = ahead;
