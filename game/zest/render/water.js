@@ -267,15 +267,17 @@ export class Water {
             const bounce = reflect(view.negate(), calm).toVar();
             const upward = normalize(vec3(bounce.x, max(bounce.y, 0.01), bounce.z)).toVar();
             bounce.y.assign(max(bounce.y, 0).add(0.07));
-            const above = sky.color(normalize(bounce)).toVar();
-            If(this.mirror.greaterThan(0), () => {
-                // Whatever stands near, and the painted land where nothing hides it and it reaches that high.
-                const thing = (reflected ? reflected(positionWorld, upward) : vec4(0)).toVar();
-                If(thing.a.lessThan(0.99).and(upward.y.lessThan(sky.backdrop.top)), () => { const land = sky.backdrop.toward(upward, float(2)).toVar(); above.assign(mix(above, land.rgb, land.a)); });
-                above.assign(mix(above, thing.rgb, thing.a));
+            const grazing = saturate(dot(calm, view)).oneMinus().toVar(), above = vec3(0).toVar(), thing = vec4(0).toVar();
+            // Whatever stands near, but not where he looks so far down into the water that it hardly mirrors.
+            const clearly = smoothstep(0.30, 0.42, grazing);
+            if (reflected) If(this.mirror.greaterThan(0).and(clearly.greaterThan(0)), () => { thing.assign(reflected(positionWorld, upward)); thing.a.mulAssign(clearly); });
+            // The sky, and the painted land where it reaches that high, only where nothing hides them.
+            If(thing.a.lessThan(0.99), () => {
+                above.assign(sky.color(normalize(bounce)));
+                If(this.mirror.greaterThan(0).and(upward.y.lessThan(sky.backdrop.top)), () => { const land = sky.backdrop.toward(upward, float(2)).toVar(); above.assign(mix(above, land.rgb, land.a)); });
             });
+            above.assign(mix(above, thing.rgb, thing.a));
             const mirror = mix(above.mul(mix(vec3(0.80, 0.95, 1.0), vec3(0.64, 0.88, 0.83), this.mirror)), mix(c.crest, c.off, far), this.mirror.oneMinus().mul(0.42));
-            const grazing = saturate(dot(calm, view)).oneMinus().toVar();
             const fresnel = mix(pow(grazing, 4).mul(0.62), pow(grazing, 2.2).mul(0.80).add(0.10), this.mirror).mul(glass.mul(0.95).oneMinus());
             const color = mix(under, mirror, saturate(fresnel)).toVar();
             // Facets leaning away carry dabs of plain sky.
