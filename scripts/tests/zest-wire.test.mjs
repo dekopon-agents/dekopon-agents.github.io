@@ -103,16 +103,47 @@ test("the clock believes the quickest answer, creeps in a race and forgives a sl
     clock.heard(now, now + 1000 + wrong, now + 1035);
     assert.equal(clock.goal, before);
     // Off by 40 ms in a race: a few a second, never a jump.
-    clock.answers = [];
     clock.heard(now, now + wrong + 40, now);
     let was = clock.offset, most = 0;
     for (let i = 0; i < 600; i++) { clock.ease(1000 / 60, true); most = Math.max(most, Math.abs(clock.offset - was)); was = clock.offset; }
     assert.ok(most < 0.1, "a frame moved it " + most);
     // The machine slept for a minute.
-    clock.answers = [];
     clock.heard(now, now + wrong + 60000, now);
     clock.ease(16, true);
     about(clock.offset, wrong + 60000, 1, "after a sleep");
+});
+
+test("the clock holds through a line that stalls, for whoever comes back to the page then too", () => {
+    for (const way of ["up", "down"]) for (const long of [1, 3, 5, 10, 20]) for (const woken of [null, 500, long * 1000 - 200]) {
+        const clock = new Clock(), wrong = 50000, from = 30000, to = from + long * 1000, jobs = [];
+        let now = 0, most = -Infinity, off = 0, stood = 0;
+        const through = (at, this_way) => at + 50 > from && at + 50 < to && this_way === way ? to : at + 50;
+        const ask = () => { const sent = now, there = through(sent, "up"), back = through(there, "down"); jobs.push([back, () => clock.heard(sent, there + wrong, back)]); };
+        for (let i = 0; i < 10; i++) jobs.push([i * 120, ask]);
+        for (let at = 3200; at < 80000; at += 2000) jobs.push([at, ask]);
+        if (woken !== null) for (let i = 0; i < 4; i++) jobs.push([from + woken + i * 60, ask]);
+        for (; now < 80000; now += 1000 / 60) {
+            for (const job of jobs.filter(([at]) => at <= now)) { jobs.splice(jobs.indexOf(job), 1); job[1](); }
+            if (!clock.known) continue;
+            clock.ease(1000 / 60, true);
+            off = Math.max(off, Math.abs(clock.offset - wrong));
+            const at = clock.at(now);
+            if (at < most) stood++;
+            most = Math.max(most, at);
+        }
+        assert.ok(off < 5 && !stood, way + " " + long + " s: off by " + off + ", stood for " + stood + " frames");
+    }
+});
+
+test("a clock that was first set by a slow answer is put right without him standing still", () => {
+    const clock = new Clock();
+    // Three seconds on the way there, none on the way back: a second and a half ahead.
+    clock.heard(0, 3000 + 50000, 3050);
+    let most = clock.at(3050), stood = 0;
+    clock.heard(4000, 4040 + 50000, 4080);
+    for (let now = 4080; now < 64000; now += 1000 / 60) { clock.ease(1000 / 60, true); if (clock.at(now) < most) stood++; most = Math.max(most, clock.at(now)); }
+    assert.equal(stood, 0);
+    about(clock.offset, 50000, 5, "after a minute");
 });
 
 /** A line to a server that is played by the test, on a clock that is moved by hand. */
@@ -189,6 +220,14 @@ test("a dropped line comes back to the same seat after one, two and four seconds
     d.welcome({ seat: 1 });
     assert.deepEqual([d.said()[0].room, d.said()[0].token, d.said()[0].setup], [code, token, undefined]);
     assert.equal(room.in, true);
+    // Whoever looks at the page again doesn't want to wait for the next try.
+    d.last().onclose();
+    d.pass(100);
+    room.wake(true);
+    assert.equal(d.sockets.length, 5);
+    d.welcome({ seat: 1 });
+    d.pass(1000);
+    assert.equal(d.sockets.length, 5);
     // Nothing at all for a while is a drop too, though the socket never said so.
     d.pass(12000);
     assert.notEqual(room.stage, "in");
@@ -196,13 +235,19 @@ test("a dropped line comes back to the same seat after one, two and four seconds
     assert.deepEqual(d.told.at(-1), ["out", "lost"]);
 });
 
-test("no server is said once, and a goodbye is the end of it", () => {
+test("no server is said once, after three tries, and a goodbye is the end of it", () => {
     const nobody = desk();
     nobody.room.join(HELLO);
-    nobody.last().onclose();
-    nobody.pass(60000);
+    for (const wait of [1000, 2000, 60000]) { assert.deepEqual(nobody.told, []); nobody.last().onclose(); nobody.pass(wait); }
     assert.deepEqual(nobody.told, [["out", "unreachable"]]);
-    assert.equal(nobody.sockets.length, 1);
+    assert.equal(nobody.sockets.length, 3);
+    // The second try will do.
+    const lucky = desk();
+    lucky.room.join(HELLO);
+    lucky.last().onclose();
+    lucky.pass(1000);
+    lucky.welcome({ seat: 1 });
+    assert.deepEqual(lucky.told.map(([what]) => what), ["in", "room"]);
     for (const why of ["elsewhere", "full", "no_room", "old_page", "restart"]) {
         const d = desk();
         d.room.join({ ...HELLO, code: "K7M2QX" });

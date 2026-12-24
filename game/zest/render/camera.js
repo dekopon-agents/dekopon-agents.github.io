@@ -18,6 +18,7 @@ export class Chase {
         this.air = 0;
         this.shake = 0;
         this.sag = this.sagging = 0;
+        this.surge = this.surging = 0;
         this.pull = 0;
         this.swing = 0;
         this.way = 1;
@@ -29,13 +30,16 @@ export class Chase {
     /** A landing he sinks into carries the camera down after him, and it comes back up a little late. */
     thump(hit) { if (!this.steady) this.sagging -= Math.max(0, hit - 4) * 0.30; }
 
-    update(dt, p, c, world, t, { rear = false, wide = 1, count = 0 } = {}) {
+    /** He is stopped short and the camera isn't: it runs up behind him and is drawn back. */
+    lurch(force) { if (!this.steady) { this.surging += force * 9; this.sagging -= force * 1.6; } }
+
+    update(dt, p, c, world, t, { rear = false, wide = 1, count = 0, tow = 0 } = {}) {
         const { camera } = this;
         const speed = Math.hypot(c.vx, c.vz);
         const heading = speed > 3 ? p.yaw + turn(Math.atan2(c.vx, c.vz) - p.yaw) * 0.35 : p.yaw;
         this.yaw += turn(heading - this.yaw) * Math.min(1, dt * (c.flying ? 2.2 : 5.2));
         this.air += ((c.flying ? Math.min(1, c.air * 1.8) : 0) - this.air) * Math.min(1, dt * (c.flying ? 3.5 : 2.6));
-        this.pull += ((c.boosting ? 1 : 0) - this.pull) * Math.min(1, dt * 4);
+        this.pull += ((c.boosting ? 1 : tow * 0.6) - this.pull) * Math.min(1, dt * 4);
         this.y += (p.y - this.y) * Math.min(1, dt * (c.flying ? 5 : 6.5));
         // Tricks with real height get seen from the side, low, against the sky.
         const show = c.flying && c.trick && c.peak > 1.1 && !this.steady && !rear ? 1 : 0;
@@ -43,7 +47,7 @@ export class Chase {
         this.swing += (show - this.swing) * Math.min(1, dt * (show ? 3.6 : 4.2));
         // The countdown opens on his face and comes round behind him by Go.
         const f = this.steady ? 1 : Math.min(1, Math.max(0, 1 - (count - 0.45) / 2.55)), open = 1 - f * f * (3 - 2 * f);
-        const back = (4.15 + open * 0.5 + speed * 0.022 + this.air * 0.9 + this.pull * 0.35 + this.swing * 0.4) * wide;
+        const back = (4.15 + open * 0.5 + speed * 0.022 + this.air * 0.9 + this.pull * 0.35 + this.swing * 0.4 - Math.max(-0.6, Math.min(1.3, this.surge))) * wide;
         const high = 1.82 - this.air * 0.55 - this.swing * 0.9 + (wide - 1) * 1.2 - open * 1.05;
         const yaw = this.yaw + (rear ? Math.PI : 0) + this.swing * this.way * 0.8 + open * 2.6;
         eye.set(p.x - Math.sin(yaw) * back, this.y + high, p.z - Math.cos(yaw) * back);
@@ -52,6 +56,8 @@ export class Chase {
             const small = Math.min(left, 0.016);
             this.sagging -= (this.sag * 100 + this.sagging * 9) * small;
             this.sag += this.sagging * small;
+            this.surging -= (this.surge * 60 + this.surging * 9) * small;
+            this.surge += this.surging * small;
         }
         eye.y = Math.max(Math.max(eye.y, floor) + this.sag, floor - 0.25);
         this.shake = Math.max(0, this.shake - dt * 2.6);

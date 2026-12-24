@@ -70,6 +70,19 @@ test("a clean landing gains speed, a flop or a dive loses it", () => {
     }
 });
 
+test("a wave met out of step stops him for a moment, along its back or leaning he flows over it", () => {
+    const lurches = more => drop({ hit: 7, ...more });
+    const face = lurches({ climb: 0.12 }), back = lurches({ climb: -0.12 }), flat = lurches({}), dug = lurches({ climb: 0.12, pitch: DIVE }), leaning = lurches({ climb: 0.12, act: t => ({ ...GO, brake: t === null ? 1 : 0 }) }), slow = lurches({ climb: 0.12, speed: 5 });
+    const jolts = ({ events }) => events.filter(type => type === "lurch").length, least = ({ rows }) => Math.min(...rows.slice(0, 20).map(r => r.speed)), nod = ({ rows }) => Math.max(...rows.map(r => r.pitch)) - Math.min(...rows.map(r => r.pitch));
+    assert.deepEqual([face, dug].map(jolts), [1, 1]);
+    assert.deepEqual([back, flat, slow].map(jolts), [0, 0, 0]);
+    assert.ok(least(dug) < least(back) - 2 && least(face) < least(back) - 0.5, "it costs speed: " + [dug, face, back].map(least));
+    assert.ok(least(leaning) > least(face) + 0.5, "leaning back saves it");
+    assert.ok(nod(dug) > nod(back) + 0.2, "he is thrown about " + [dug, back].map(nod));
+    // A moment only.
+    assert.ok(dug.later > 14.5, "still slow after a second: " + dug.later);
+});
+
 test("hopping along flat water never beats riding", () => {
     const world = sloped(), after = wait => {
         const c = newCraft({ vz: 18, throttle: 1 });

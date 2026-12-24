@@ -95,7 +95,7 @@ function stage() {
     const waiting = [], from = () => new Promise((done, fail) => waiting.push({ done, fail }));
     let building = 0;
     const view = {
-        world: null, inside: false, racers: [], chase: { reset() {} }, life: null, party: false, own: { jump() {} }, race: null,
+        world: null, stage: { ready: {} }, inside: false, racers: [], chase: { reset() {} }, life: null, party: false, own: { jump() {} }, race: null,
         prepare: from, furnish: from, turnout: later, nightfall: later, stock: later, unveil: later, haunt: later, painted: async () => {}, place3d() {}, show() {}, relight() {}, rider: () => null, unboard() {},
         indoors(on) { assert.equal(building, 0); view.inside = on; },
         async enter(world) {

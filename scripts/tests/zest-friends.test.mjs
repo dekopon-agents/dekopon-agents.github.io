@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { build } from "esbuild";
 import { ORDINAL, PLACE, SEATS as COLORS, colorOf } from "../../game/zest/ui/dom.js";
 import { Driver } from "../../game/zest/sim/ai.js";
-import { STEP } from "../../game/zest/sim/craft.js";
+import { STEP, newCraft } from "../../game/zest/sim/craft.js";
+import { tow } from "../../game/zest/sim/pack.js";
 import { Race, SEATS } from "../../game/zest/sim/race.js";
 import { World } from "../../game/zest/sim/world.js";
 import { shares } from "../../game/zest/render/emit.js";
@@ -50,7 +52,7 @@ test("a guest is carried along and never judged", () => {
     }
     assert.ok(guest.travelled > screen.world.route.length, "rode " + guest.travelled);
     assert.deepEqual([guest.lap, guest.gate, guest.score, guest.finish, guest.segments, guest.buoysMissed], [0, 0, 0, null, 0, 0]);
-    assert.deepEqual([...new Set(told)], ["land"]);
+    assert.deepEqual([...new Set(told)].sort(), ["land", "lurch"]);
 });
 
 test("a pass between friends takes a metre or a moment", () => {
@@ -75,14 +77,60 @@ test("a pass between friends takes a metre or a moment", () => {
     assert.deepEqual(places(), [2, 1]);
 });
 
-test("whoever is behind gets a little more speed when the host wants it", () => {
+test("whoever is behind gets more speed and the front waits a little, when the host wants it", () => {
     for (const catchUp of [true, false]) {
-        const screen = race(0, { tick: 1000, catchUp }), [last, first] = screen.racers;
-        first.travelled = 300; last.travelled = 0;
+        const screen = race(0, { tick: 1000, catchUp }), [last, first, ...rest] = screen.racers;
+        first.travelled = 100; last.travelled = 0;
+        for (const r of rest) r.travelled = 40;
         screen.rank();
-        assert.equal(screen.swift(first), 1);
-        assert.equal(screen.swift(last), catchUp ? 1.05 : 1);
+        if (!catchUp) assert.deepEqual([screen.swift(first), screen.swift(last)], [1, 1]);
+        else {
+            assert.ok(screen.swift(first) < 1 && screen.swift(first) > 0.85);
+            assert.ok(screen.swift(last) > 1.2 && screen.swift(last) > screen.swift(rest[0]) && screen.swift(rest[0]) > 1.05);
+            // Side by side nobody is helped or held.
+            for (const r of screen.racers) r.travelled = 100;
+            screen.rank();
+            for (const r of screen.racers) assert.equal(screen.swift(r), 1);
+        }
     }
+});
+
+test("a wake pulls whoever sits in it, beside it or alone he gets nothing, and never against the clock", () => {
+    const sit = (more, right, back) => {
+        const screen = new Race(world("sunny-side-up"), more), [a, b] = [screen.player, screen.racers.find(r => r !== screen.player)];
+        for (let i = 0; i < 60; i++) {
+            for (const [r, x, z] of [[a, right, -back], [b, 0, 0]]) if (r) Object.assign(r.craft, newCraft({ x, z, vz: 18 }));
+            for (const r of screen.racers) tow(r, screen.racers);
+        }
+        return a.tow;
+    };
+    const friends = { riders: riders(0).slice(0, 2), tick: 1000, start: 0, lastLap: null };
+    assert.ok(sit(friends, 0, 8) > 0.9);
+    assert.ok(sit(friends, 6, 8) < 0.05 && sit(friends, 0, 60) === 0 && sit(friends, 0, -8) === 0);
+    for (const mode of ["attack", "stunt"]) {
+        const screen = new Race(world("sunny-side-up"), { mode, player: new Driver(PILOT, 3) });
+        for (let i = 0; i < 60 * 12; i++) { screen.step(null); assert.equal(screen.player.tow, 0); assert.ok(screen.swift(screen.player) <= 1); }
+    }
+});
+
+test("a good rider and a clumsier one stay in sight of each other, and the better one mostly still wins", () => {
+    let near = 0, all = 0, won = 0;
+    for (let n = 0; n < 6; n++) {
+        const screen = new Race(world("sunny-side-up"), { riders: [0, 1].map(seat => ({ seat, name: "R" + seat, mine: seat === 0 })), tick: 1000 + n * 777, lastLap: null, catchUp: true }), [good, poor] = screen.racers;
+        good.guest = poor.guest = false;
+        good.driver = new Driver(PILOT, n + 1);
+        // Slower off every line and on no boost: about an eighth down on his own.
+        poor.driver = new Driver({ ...PILOT, drift: 3, boost: 9, hops: 0, tricks: [], swift: 0.999 }, n + 9);
+        const steer = poor.driver.steer.bind(poor.driver);
+        poor.driver.steer = (...a) => { const act = steer(...a); return screen.tick % 240 < 50 ? { ...act, throttle: 0 } : act; };
+        while (screen.time < 200 && screen.racers.some(r => r.finish === null)) {
+            screen.step(REST);
+            if (screen.time > 5 && screen.racers.every(r => r.finish === null)) { all++; near += Math.abs(good.travelled - poor.travelled) < 100; }
+        }
+        won += good.finish < poor.finish;
+    }
+    assert.ok(near / all > 0.8, "in sight " + near / all);
+    assert.ok(won >= 4, "won " + won);
 });
 
 test("the last lap's surprise comes at its tick for everybody, and late news of it leaves nobody inside it", () => {
@@ -134,4 +182,25 @@ test("friends come and go", () => {
     screen.step(GO);
     assert.deepEqual(screen.racers, [screen.player]);
     assert.equal(screen.player.place, 1);
+});
+
+test("whoever rode on while the line was down keeps every metre, and a page that starts afresh goes on from the last gate", async () => {
+    const { outputFiles: [bundle] } = await build({ entryPoints: ["game/zest/net/friends.js"], bundle: true, write: false, format: "esm", target: "es2022" });
+    const { Friends } = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
+    const back = (screen, told, mine) => { const friends = { race: screen, movedAt: null }; Friends.prototype.restore.call(friends, told, mine); return friends.movedAt; };
+    const told = { lap: 0, at: 40, away: 20 * 60, keep: JSON.stringify({ gate: 1, score: 300, meter: 50, level: 2 }) };
+    const on = race(0, { tick: 1000 });
+    for (let i = 0; i < 60 * 25; i++) on.step(on.player.driver?.steer(on.player, on.world, on.clock) ?? GO);
+    on.player.travelled = Math.max(on.player.travelled, 90);
+    const { x, z } = on.player.craft, { travelled, gate, score } = on.player;
+    assert.equal(back(on, told), null);
+    assert.deepEqual([on.player.craft.x, on.player.craft.z, on.player.travelled, on.player.gate, on.player.score], [x, z, travelled, gate, score]);
+    const afresh = race(0, { tick: 2500 });
+    assert.equal(back(afresh, told), 2500);
+    assert.equal(afresh.player.gate, 1);
+    assert.equal(afresh.player.score, 300);
+    // Home while he was away.
+    const home = race(0, { tick: 5000 });
+    back(home, told, { finish: 4000 });
+    assert.equal(home.player.finish, 3000 * STEP);
 });
