@@ -480,7 +480,14 @@ export async function start({ canvas, progress, bare = false, ...options }) {
     game.stage.loaded = () => progress?.(part += (1 - part) / 10);
     await game.load();
     if (!bare && !options.quality && save.data.settings.quality === "auto") game.stage.sharpest = 1.5;
-    const fit = () => game.stage.resize(canvas.clientWidth, canvas.clientHeight);
+    let upright = null;
+    const fit = () => {
+        const { clientWidth: width, clientHeight: height } = canvas, before = upright;
+        upright = height > width;
+        // Turned over, the glass is another one: where his thumbs landed means nothing on it.
+        if (before !== null && upright !== before) game.app?.input.release();
+        game.stage.resize(width, height);
+    };
     addEventListener("resize", fit);
     fit();
     if (!bare) {
