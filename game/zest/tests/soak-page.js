@@ -151,14 +151,16 @@ async function main() {
         return { gpu: gpu?.busy ?? null, split: gpu?.split, wall: round(wall) };
     }
     /** One still moment drawn with and without a part, by turns, since the clock of a GPU wanders more between two runs than most parts cost. */
-    async function weigh(part, turns = 24, n = 6) {
+    async function weigh(part, turns = 40, n = 6) {
         const draw = async on => {
             const parts = on ? [] : PARTS[part](game.view).filter(o => o?.visible);
             for (const o of parts) o.visible = false;
-            for (let i = 0; i < 3; i++) game.render();
+            // Without a new frame the renderer leaves out every pass it has just drawn.
+            const frame = () => { renderer.updateFrame(1 / 60); game.render(); };
+            for (let i = 0; i < 3; i++) frame();
             await settled();
             clock.begin();
-            for (let i = 0; i < n; i++) { game.render(); if (i % 3 === 2) await settled(); }
+            for (let i = 0; i < n; i++) { frame(); if (i % 3 === 2) await settled(); }
             const { busy } = await clock.end(n);
             for (const o of parts) o.visible = true;
             return busy;
