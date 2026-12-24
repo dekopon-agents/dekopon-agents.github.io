@@ -239,6 +239,7 @@ export class Race {
     happened(racer, type, data = {}) {
         const c = racer.craft;
         if (type === "launch" && data.big) c.tricks.push(BIG_ZEST);
+        if (data.bad && this.items?.sore(racer)) data = { ...data, bad: false };
         // Once time is up nothing more counts, whatever he was in the middle of.
         if (type === "land" && !(this.done && racer === this.player)) {
             racer.air += data.air;
@@ -469,7 +470,8 @@ export class Race {
         const bounce = what === "sand" ? 1.0 : 1.5;
         c.vx += nx * into * bounce; c.vz += nz * into * bounce;
         if (c.down > 0) return;
-        if (into > 9 && what !== "sand") {
+        // The juicer's posts are padded.
+        if (into > 9 && what !== "sand" && what !== "post") {
             if (!this.shielded(racer)) this.wipeout(racer, what);
         } else if (into > 3.5) {
             if (what !== "sand" && !c.spinout && !this.shielded(racer)) c.spinout = 0.6;

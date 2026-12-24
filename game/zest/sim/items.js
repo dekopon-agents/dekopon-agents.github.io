@@ -186,13 +186,20 @@ export class Items {
     /** Nothing can touch him for a moment after a hit. For a guest that is worked out from when he was hit. */
     safe(racer) { return racer.guest ? Boolean(racer.food.struck) && this.tick - racer.food.struck.tick < GRACE * 60 : racer.food.safe > 0; }
 
+    /** He was hit a moment ago. That has cost him enough: he comes down on his seat, however he lands. */
+    sore(racer) { const { struck } = racer.food; return Boolean(struck) && !struck.blocked && this.tick - struck.tick < 120; }
+
     /** One rider's hands, once it is known what he pressed. */
     act(racer) {
         const { food, craft: c, pressed } = racer;
         food.safe = Math.max(0, food.safe - STEP);
         // His screen stood still. Nothing gets him in what is made up for, nor before he has had a look.
         if (this.race.absent && !racer.guest) food.safe = Math.max(food.safe, 1);
-        if (c.netted > 0) c.netted = Math.max(0, c.netted - STEP - (pressed.hop ? TUG : 0));
+        if (c.netted > 0) {
+            c.netted = Math.max(0, c.netted - STEP - (pressed.hop ? TUG : 0));
+            // Tugging at it as fast as he can is no trick.
+            if (c.flying) pressed.hop = pressed.boost = false;
+        }
         if (!this.judged(racer)) {
             food.using = 0;
             // Thrown off, he gets a moment to come back.
@@ -440,7 +447,7 @@ export class Items {
         if (Math.abs(dx) > 12 || Math.abs(dz) > 12) return;
         for (const post of juicer.posts) {
             const px = c.x - post.x, pz = c.z - post.z, d = Math.hypot(px, pz) || 0.01, deep = post.r + 0.6 - d;
-            if (deep > 0 && c.y < 5) this.race.crash(racer, px / d, pz / d, deep, "rock");
+            if (deep > 0 && c.y < 5) this.race.crash(racer, px / d, pz / d, deep, "post");
         }
         const along = dx * juicer.sin + dz * juicer.cos, across = -dx * juicer.cos + dz * juicer.sin;
         if (press.by === null) {

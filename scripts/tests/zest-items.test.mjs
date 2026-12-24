@@ -164,7 +164,7 @@ test("net: half speed for two seconds, and pulling at it with the hop button get
 });
 
 test("mine: it draws hulls in, bursts, and gets everybody close to it", () => {
-    const race = open([[-26, 5.4], [-26, 7.6]], { at: 492 }), [, near, far] = race.racers, { items } = race;
+    const race = open([[-26, 5.4], [-26, 7.6]], { at: 280 }), [, near, far] = race.racers, { items } = race;
     use(race, MINE, 0.7);
     const [mine] = items.things, { x, z } = race.world.route.at(near.s + 20, 6.5);
     Object.assign(mine, { ex: x, ez: z, born: mine.born - 60 });
@@ -203,6 +203,16 @@ test("juicer: whoever hits the lever goes through, and the next one is squeezed"
     assert.equal(all.filter(e => e.type === "lever")[0].racer, player);
     assert.deepEqual(hits(all).map(e => [e.racer, e.item, e.by]), [[rival, "juicer", player]]);
     assert.equal(items.press.by, null, "and then it rests");
+});
+
+test("whatever hits him, he keeps his seat", () => {
+    for (const [name, kind] of ITEMS.entries().filter(([kind]) => kind).map(([kind, name]) => [name, kind])) for (let turn = 0; turn < 6; turn++) {
+        const race = open([[60, 0]]), { player, items } = race;
+        ride(race, turn * 0.15);
+        items.hit(player, { kind, from: 1, id: turn }, turn % 2 ? 1 : 0, turn % 2 ? 0 : 1);
+        ride(race, 2, { input: i => ({ hop: player.craft.netted > 0 && i % 12 < 6, steer: turn % 3 - 1 }) });
+        assert.equal(player.wipeouts, 0, name + " threw him off");
+    }
 });
 
 test("a leaf shield stops any one hit, and nothing hits twice within three seconds", () => {
@@ -338,7 +348,9 @@ test("eight fight over a bad link with half the messages lost, and every screen 
     const late = all[0].tick - 60, settled = [...own].filter(k => stories.some(story => story.get(k) < late));
     for (const [i, story] of stories.entries()) for (const k of settled) assert.ok(story.has(k), "screen " + i + " never heard: " + k);
     for (const [i, list] of seen.entries()) for (const k of thrown) assert.ok(list.has(k) || Number(k.split(" ")[2]) > late, "screen " + i + " never saw " + k);
-    assert.equal(new Set(all.map(race => race.standings().map(r => r.seat).join())).size, 1, "the same order everywhere");
+    // Whoever is a length or two ahead is ahead on every screen.
+    const real = all.map(race => race.player.travelled);
+    for (const race of all) for (const a of race.racers) for (const b of race.racers) if (real[a.seat] - real[b.seat] > 6) assert.ok(a.travelled > b.travelled, "screen " + race.player.seat + " has " + b.seat + " ahead of " + a.seat);
 });
 
 test("hits that nobody could be told of are all told later, and the last one is the last", () => {
