@@ -37,5 +37,7 @@ const COLORS = { deke: "#ff9229", pip: "#ffc928", berry: "#e8335a", limey: "#7fb
 /** One for each friend, by seat. */
 export const SEATS = ["#ff9229", "#ffd62e", "#ff5470", "#9be04a", "#b69aff", "#5fd3ff", "#ff9be6", "#ffffff"];
 export const colorOf = racer => SEATS[racer.seat] ?? COLORS[racer.who];
-export const points = n => Math.round(n).toLocaleString("en-US");
+// Made once: a phone takes a tenth of a second over it, which would be the first frame on the water.
+const grouped = new Intl.NumberFormat("en-US");
+export const points = n => grouped.format(Math.round(n));
 export const card = id => "/assets/zest/cards/" + id + ".webp";

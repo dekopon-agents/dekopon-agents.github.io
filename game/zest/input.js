@@ -39,7 +39,10 @@ export class Input {
         addEventListener("keyup", e => this.key(e, false));
         // A call, another app or a locked screen may never say that the thumbs have gone.
         for (const type of ["blur", "pagehide", "visibilitychange"]) addEventListener(type, () => this.release());
-        for (const type of ["touchend", "touchcancel"]) addEventListener(type, e => { if (!e.touches.length && (this.touch.held || this.slide.held)) this.lift(); });
+        for (const type of ["touchend", "touchcancel"]) addEventListener(type, e => {
+            if (type === "touchcancel") this.forgo();
+            if (!e.touches.length && (this.touch.held || this.slide.held)) this.lift();
+        });
     }
 
     remap(keys) {
@@ -76,6 +79,12 @@ export class Input {
         this.aiming = this.touch.flying ? AIM : 0;
     }
 
+    /** The touch wasn't meant for the game, so neither was a hop that it asked for. */
+    forgo() {
+        this.taps.forget();
+        this.hopping = this.aiming = 0;
+    }
+
     /** No thumb is on the glass. */
     lift() {
         this.slide.up();
@@ -86,8 +95,7 @@ export class Input {
     release() {
         this.down.clear();
         this.pressed.clear();
-        this.taps.forget();
-        this.hopping = 0;
+        this.forgo();
         this.lift();
     }
 

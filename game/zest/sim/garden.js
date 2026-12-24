@@ -1,7 +1,7 @@
 // What grows and lies where on a course. Drawing and collision both read this one list, so what looks
 // solid is solid. No three.js, and nothing here knows about graphics quality.
 import { SHAPES } from "./shapes.js";
-import { noise } from "./terrain.js";
+import { noise, run } from "./terrain.js";
 
 const TAU = Math.PI * 2;
 const CORALS = ["pink", "gold", "plum", "rust"];
@@ -110,7 +110,10 @@ function open(world) {
 }
 
 /** Everything that stands still on a course: { name, x, y, z, turn, size }, with spare (0 to 1) on what may be left out. Same course, same garden. */
-export function garden(world) {
+export const garden = world => run(planting(world));
+
+/** The same, a strip of the land to a step. */
+export function* planting(world) {
     const { terrain, course } = world, placed = [], free = open(world);
     let seed = 91;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -135,7 +138,7 @@ export function garden(world) {
         const thing = seat(terrain, name, x, z, { yaw, size: (typeof size === "number" ? [size, size] : size).map(s => s * style.scale), sink: typeof size === "number" ? sink * size * style.scale : sink });
         if (thing && shore(x, z) && clear(x, z, 2) && lumps(thing).every(l => free(l.x, l.z, l.r))) add(thing);
     };
-    for (let gx = -half; gx < half; gx += cell) for (let gz = -half; gz < half; gz += cell) {
+    for (let gx = -half; gx < half; gx += cell, yield) for (let gz = -half; gz < half; gz += cell) {
         const x = gx + random() * cell, z = gz + random() * cell, pick = random(), more = random();
         const h = terrain.height(x, z);
         if (h < -2.8) continue;

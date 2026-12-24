@@ -113,7 +113,7 @@ export class Hud {
             },
             move: e => { app.input.taps.move(e.clientX, e.clientY); steer(e.clientX - from); },
             up: e => {
-                if (e.type === "pointerup") app.input.taps.up(e.timeStamp); else app.input.taps.forget();
+                if (e.type === "pointerup") app.input.taps.up(e.timeStamp); else if (e.type === "pointercancel") app.input.forgo(); else app.input.taps.forget();
                 app.input.touch.held = false;
                 pad.classList.remove("hop");
                 steer(0);

@@ -293,6 +293,18 @@ test.describe("on a phone that prefers less motion", () => {
         await step(page, 0.3);
         expect(await hops()).toBe(1);
         expect((await now()).steer).toBe(1);
+        // He turns the phone over with both thumbs on it. Where they landed means nothing any more, until they land again.
+        await touch("touchEnd");
+        await touch("touchStart", { 1: left }, 900);
+        await touch("touchStart", at(0, 0));
+        await touch("touchMove", at(50, 60));
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ throttle: 1 });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await touch("touchMove", { 1: [60, 700], 2: [330, 500] });
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "rest", throttle: 0, brake: 0, boost: false, steer: 0 });
         await touch("touchEnd");
     });
 

@@ -52,9 +52,15 @@ function hands(race, racer, tick) {
 /** Keep the newest word of a friend until there is a frame to show it in. They come in heaps after a stall, and only that one is worth playing out. */
 export function post(racer, craft) { if (!(racer.word?.tick >= craft.tick)) racer.word = craft; }
 
-/** Take up what came since the last frame, for a screen that is about to reach a tick. */
-export function read(race, until = race.tick) {
-    for (const racer of race.racers) if (racer.word) { const { word } = racer; racer.word = null; hear(race, racer, word, until); }
+/** Take up what came since the last frame, for a screen that is about to reach a tick. free: whether there is time for another. At least one is heard, whoever has waited longest. */
+export function read(race, until = race.tick, free = () => true) {
+    const told = race.racers.filter(racer => racer.word).sort((a, b) => (a.net?.tick ?? -1) - (b.net?.tick ?? -1));
+    for (const [i, racer] of told.entries()) {
+        if (i && !free()) return;
+        const { word } = racer;
+        racer.word = null;
+        hear(race, racer, word, until);
+    }
 }
 
 /** Word from a friend: { tick, body }. It counts from the tick it was true, so one from a clock ahead of ours waits. until: the tick this screen is about to reach. */

@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { mx_noise_float, positionWorld, screenUV, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { Stage } from "./stage.js";
+import { RIDING, VEILED } from "./ready.js";
 import { STUDIO, Sky } from "./sky.js";
 import { SeaNodes, Water } from "./water.js";
 import { lookOf, skyOf, waterOf } from "./look.js";
@@ -55,6 +56,8 @@ export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((su
 const breath = () => new Promise(done => setTimeout(done));
 /** Until something has been put on screen, or a moment later on a page nobody can see. */
 const frame = () => new Promise(done => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 100); });
+/** Milliseconds he may be kept waiting for the picture to be whole. The rest comes while he rides. */
+const LONGEST = 8000;
 
 export class View {
     constructor(canvas, options = {}) {
@@ -247,21 +250,23 @@ export class View {
         this.spray.clear();
     }
 
-    /** Draw what was just built a few things at a time, while nobody is looking: readied all at once they would freeze the page. */
-    async unveil() {
-        const { world } = this, was = [], fresh = [];
+    /** Draw everything there is until none of it is new, while nobody is looking: readied all at once it would freeze the page, and in the race it would freeze him. */
+    async unveil(hidden = true) {
+        const { world, stage } = this, { ready } = stage, was = [], from = performance.now();
         await breath();
-        // Also what is out of sight, or comes up later in the race.
-        this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
-        // First what isn't of the place, such as the sea in its new light. Then as many at once as go by unnoticed.
-        for (let many = 0; fresh.length && this.world === world;) {
-            const began = performance.now();
-            for (const o of fresh.splice(0, many)) o.visible = true;
-            this.stage.render();
-            await frame();
-            many = performance.now() - began > 40 ? 1 : Math.min(many + 1, 8);
+        // Also what is out of sight (except in the wardrobe, where that is a whole course), or comes up later in the race: spray, sparks and fireworks have nothing to draw yet, but can be made ready.
+        if (hidden) stage.scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+        const { gentle } = ready;
+        Object.assign(ready, { gentle: true, pace: VEILED, until: -Infinity });
+        try {
+            do {
+                stage.render();
+                await frame();
+            } while (ready.missing && ready.busy && this.world === world && performance.now() - from < LONGEST);
+        } finally {
+            Object.assign(ready, { gentle, pace: RIDING });
+            for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
         }
-        for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
 
     /** Froth round whatever of this stands in the sea, and stone from the arches down to the bed. things: [{ name, matrix }] */

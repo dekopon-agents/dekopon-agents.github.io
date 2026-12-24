@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { Latest, Overtaken } from "../../game/zest/latest.js";
-import { parts, raise } from "../../game/zest/sim/raise.js";
+import { parts, raise, raising } from "../../game/zest/sim/raise.js";
 import { chance } from "./zest/fake-link.mjs";
 
 globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -56,6 +56,24 @@ test("the course asked for last is built first, and the others still come", asyn
     const before = work.now.jobs.length;
     assert.equal((await worlds.get(small("c"))).course.id, "c");
     assert.equal(work.now.jobs.length, before, "kept");
+});
+
+test("where the page has to build a course itself it never does much at a time, and the outcome is the same", () => {
+    const course = COURSES[0], steps = raising(course, 2);
+    let count = 0, step;
+    do { step = steps.next(); count++; } while (!step.done);
+    assert.ok(count > 500, count + " steps");
+    assert.deepEqual(step.value, raise(course, 2));
+});
+
+test("a worker that never answers is over before friends stop waiting", async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    office();
+    let end = "still waiting";
+    void outcome(new Worlds(1).get(small("stuck"))).then(how => { end = how; });
+    for (let s = 0; s < 19; s++) t.mock.timers.tick(1000);
+    await later();
+    assert.equal(end, "Error");
 });
 
 test("a course that can't be built harms no other, and is asked for again next time", async () => {

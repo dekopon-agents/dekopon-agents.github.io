@@ -1,11 +1,13 @@
 import source from "worker:./raise-worker.js";
-import { raise } from "./sim/raise.js";
+import { raising } from "./sim/raise.js";
 import { World } from "./sim/world.js";
 
 /** Worlds kept: the one out there and the one before it, which is often the title's or the next. */
 const KEPT = 2;
-/** Milliseconds that a worker has for its answer, and twice as many the second time. Slow phones take several thousand. */
-const PATIENCE = 12000;
+/** Milliseconds that a worker has for its answer, and twice as many the second time. Slow phones take several thousand, and both together stay under the twenty seconds that friends are waited for. */
+const PATIENCE = 6000;
+/** Milliseconds at a time that the page builds for itself where there are no workers. */
+const SLICE = 12;
 
 /** Builds courses beside the game, so that the picture never waits for one. */
 export class Worlds {
@@ -41,9 +43,19 @@ export class Worlds {
         this.job = job;
         if (this.worker === undefined) this.hire();
         // Without a worker it is done here, which only takes longer.
-        if (!this.worker) { this.timer = setTimeout(() => this.finish(() => raise(job.course, this.step))); return; }
+        if (!this.worker) { this.toil(raising(job.course, this.step)); return; }
         this.timer = setTimeout(() => this.late(), PATIENCE * (job.slow + 1));
         this.worker.postMessage({ course: job.course, step: this.step });
+    }
+
+    /** A little now and the rest soon, or the picture would stand still. */
+    toil(steps) {
+        this.timer = setTimeout(() => {
+            const from = performance.now();
+            let step;
+            try { do step = steps.next(); while (!step.done && performance.now() - from < SLICE); } catch (error) { this.finish(() => { throw error; }); return; }
+            if (step.done) this.finish(() => step.value); else this.toil(steps);
+        });
     }
 
     /** What became of the one being built. One that can't be is asked for again next time, and is no other's trouble. */

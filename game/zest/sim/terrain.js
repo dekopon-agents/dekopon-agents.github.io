@@ -41,41 +41,54 @@ function outside(island, x, z) {
     return (k - 1) * Math.min(island.rx, island.rz) * (k > 1 ? 1 : 0.9);
 }
 
+/** Work that is done a step at a time, all at once. */
+export function run(steps) {
+    let step;
+    do step = steps.next(); while (!step.done);
+    return step.value;
+}
+
+/** The heights of the land on a grid, a row to a step. */
+export function* survey({ size = 640, cells = 512, deep = 9, islands = [] }) {
+    const cell = size / (cells - 1), grid = new Float32Array(cells * cells);
+    let top = 0;
+    for (let j = 0; j < cells; j++, yield) for (let i = 0; i < cells; i++) {
+        const x = i * cell - size / 2, z = j * cell - size / 2;
+        let h = -deep + noise(x * 0.03, z * 0.03) * 0.8;
+        for (const island of islands) {
+            const { beach = 9, shelf = 26, height = 0.9, rugged = 0, wobble = 3, inland = 14 } = island;
+            let d = outside(island, x, z);
+            if (d > shelf + 12) continue;
+            d += noise(x * 0.045 + 7, z * 0.045) * wobble + noise(x * 0.13, z * 0.13 + 3) * wobble * 0.3;
+            let land;
+            if (d > 0) {
+                const f = Math.min(1, d / shelf);
+                land = Math.min(height, -deep * (f * 0.55 + f * f * 0.45));
+            } else {
+                // Sand rises gently for the width of the beach, then the hill begins.
+                const sand = 1.5 * smooth(0, beach, -d);
+                const hill = smooth(beach * 0.8, beach * 0.8 + inland, -d);
+                const rocks = rugged ? (noise(x * 0.10, z * 0.10) * 0.6 + noise(x * 0.24 + 5, z * 0.24) * 0.4) * rugged * hill : 0;
+                land = Math.min(sand, height) + Math.max(0, height - 1.5) * hill + rocks;
+            }
+            h = Math.max(h, land);
+        }
+        grid[j * cells + i] = h;
+        top = Math.max(top, h);
+    }
+    return { grid, top };
+}
+
 export class Terrain {
     /** made: the grid and top of the same land, worked out earlier. */
-    constructor({ size = 640, cells = 512, deep = 9, islands = [] }, made = null) {
+    constructor(land, made = run(survey(land))) {
+        const { size = 640, cells = 512, deep = 9 } = land;
         this.size = size;
         this.cells = cells;
         this.cell = size / (cells - 1);
         this.low = -deep;
-        if (made) { this.grid = made.grid; this.top = made.top; return; }
-        this.grid = new Float32Array(cells * cells);
-        let top = 0;
-        for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
-            const x = i * this.cell - size / 2, z = j * this.cell - size / 2;
-            let h = -deep + noise(x * 0.03, z * 0.03) * 0.8;
-            for (const island of islands) {
-                const { beach = 9, shelf = 26, height = 0.9, rugged = 0, wobble = 3, inland = 14 } = island;
-                let d = outside(island, x, z);
-                if (d > shelf + 12) continue;
-                d += noise(x * 0.045 + 7, z * 0.045) * wobble + noise(x * 0.13, z * 0.13 + 3) * wobble * 0.3;
-                let land;
-                if (d > 0) {
-                    const f = Math.min(1, d / shelf);
-                    land = Math.min(height, -deep * (f * 0.55 + f * f * 0.45));
-                } else {
-                    // Sand rises gently for the width of the beach, then the hill begins.
-                    const sand = 1.5 * smooth(0, beach, -d);
-                    const hill = smooth(beach * 0.8, beach * 0.8 + inland, -d);
-                    const rocks = rugged ? (noise(x * 0.10, z * 0.10) * 0.6 + noise(x * 0.24 + 5, z * 0.24) * 0.4) * rugged * hill : 0;
-                    land = Math.min(sand, height) + Math.max(0, height - 1.5) * hill + rocks;
-                }
-                h = Math.max(h, land);
-            }
-            this.grid[j * cells + i] = h;
-            top = Math.max(top, h);
-        }
-        this.top = top;
+        this.grid = made.grid;
+        this.top = made.top;
     }
 
     height(x, z) {
