@@ -22,6 +22,8 @@ export const PLUNGE = {
     // The spring on nose and roll, and what sets it going.
     sway: 9, settle: 0.34, nod: 0.085, whip: 0.42, bow: 0.42
 };
+/** Meeting a wave out of step: the water's own speed upwards where it starts and where it is as bad as it gets, and what it does to him. */
+export const LURCH = { from: 0.5, full: 2.6, met: 0.4, missed: 1.7, eased: 0.35, least: 0.12, cost: 0.24, dig: 2.6, hold: 0.35, deep: 0.10, sunk: 0.13, slow: 8 };
 /** Seconds before he touches that he starts to match the slope, how far he does so by himself, and how long a brake held from the air waits to bite. */
 export const LEAN = { sight: 0.4, alone: 0.45, back: 0.12, grace: 0.25 };
 
@@ -55,6 +57,24 @@ export function enter(c, fall, off, drift, room) {
     c.vx *= lost; c.vz *= lost;
     const kept = hit * (P.keep + P.dig * clamp(-missed, 0, 1) - P.flat * clamp(missed - P.easy, 0, 0.6));
     return light + (kept - light) * c.plunge;
+}
+
+/**
+ * How badly he meets a wave that is coming up at him, 0 to 1. rising is how fast the water under him goes up, load how
+ * hard it takes him. Along the slope he flows over it, best with the nose held up; across it the wave stops him.
+ */
+export function jarred({ rising, load, grade, eased }) {
+    const L = LURCH, force = clamp((rising - L.from) / (L.full - L.from), 0, 1) * load * (L.met + L.missed * (1 - grade)) * (eased ? L.eased : 1);
+    return force < L.least ? 0 : Math.min(1, force);
+}
+
+/** The bow stops and the rest of him doesn't: it digs in, swings back up, and some of his speed is gone. */
+export function lurch(c, force) {
+    const L = LURCH, kept = 1 - L.cost * force;
+    c.vx *= kept; c.vz *= kept;
+    c.plunge = Math.max(c.plunge, Math.min(1, L.hold + force * 0.5));
+    c.tip -= L.dig * force;
+    c.lurch = Math.max(c.lurch, force);
 }
 
 /** The push on a hull this deep, sinking this fast against the water. ordinary is what it would be when riding. */
