@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { Fn, If, Loop, abs, dot, exp, normalize, pow, saturate, smoothstep, uniform, uniformArray, vec3 } from "three/tsl";
+import { Fn, If, Loop, abs, dot, exp, max, saturate, smoothstep, uniform, uniformArray, vec3 } from "three/tsl";
 
 /** How many lamps can light their surroundings at once. The nearest ones do. */
 export const LAMPS = 6;
@@ -25,7 +25,8 @@ export const thrown = Fn(([p]) => {
         sum.assign(vec3(1.0, 0.90, 0.70).mul(smoothstep(wide, wide.mul(0.25), aside).mul(smoothstep(0.2, 4, ahead)).mul(exp(ahead.mul(-0.045)))));
         Loop(LAMPS, ({ i }) => {
             const at = lamps.places.element(i), off = p.sub(at.xyz);
-            sum.addAssign(lamps.colors.element(i).rgb.mul(at.w).mul(exp(dot(off, off).mul(-0.10))));
+            const near = saturate(dot(off, off).mul(-0.033).add(1));
+            sum.addAssign(lamps.colors.element(i).rgb.mul(at.w.mul(near).mul(near).mul(near)));
         });
     });
     If(hoard.power.greaterThan(0), () => {
@@ -40,8 +41,10 @@ export const mirrored = Fn(([p, ray]) => {
     const sum = vec3(0).toVar();
     If(dark.greaterThan(0), () => {
         Loop(LAMPS, ({ i }) => {
-            const at = lamps.places.element(i), to = normalize(at.xyz.sub(p));
-            sum.addAssign(lamps.colors.element(i).rgb.mul(at.w.min(1)).mul(pow(saturate(dot(ray, to)), 140)));
+            // A tight highlight from squares alone: every dot of water asks this of every lamp.
+            const at = lamps.places.element(i), to = at.xyz.sub(p), along = max(dot(ray, to), 0);
+            const near = saturate(along.mul(along).div(dot(to, to)).oneMinus().mul(-23).add(1));
+            sum.addAssign(lamps.colors.element(i).rgb.mul(at.w.min(1).mul(near).mul(near).mul(near)));
         });
     });
     return sum;
