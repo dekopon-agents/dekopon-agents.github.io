@@ -64,5 +64,9 @@ export function readied(renderer, scene) {
     };
     const { _pipelines: pipelines } = renderer, find = pipelines.getForRender;
     pipelines.getForRender = function (thing, promises = null) { return find.call(this, thing, promises ?? left); };
+    // Things share what they are drawn with, and it is counted who uses it. One that goes away before it was ever drawn was never counted,
+    // and must not be taken off: the others would lose it, and from then on no frame would come to its end.
+    const { _bindings: bindings } = renderer, drop = bindings.deleteForRender;
+    bindings.deleteForRender = function (thing) { if (this.get(thing).initialized) drop.call(this, thing); else this.delete(thing); };
     return slices;
 }
