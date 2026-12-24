@@ -335,7 +335,18 @@ test("the host moves a race to another course at once, on a server that can, and
     await page.getByLabel("Your name").fill("Pip");
     await page.getByRole("button", { name: "Join" }).click();
     await expect(page.locator(".crew-list li")).toHaveCount(2, { timeout: 100000 });
+    // Who races and who watches is the host's to say, on a server that passes it on.
+    const patch = page.getByRole("checkbox", { name: "Botanical" }), plain = { course: "sunny-side-up", laps: 1, catch_up: true }, green = '{"botanical":true}';
     room.tell({ host: 1 });
+    await expect(page.getByLabel("Course")).toBeVisible();
+    await expect(patch).toHaveCount(0);
+    room.tell({ setup: { ...plain, more: "" } });
+    await patch.click();
+    await expect.poll(() => room.said.find(m => m.t === "setup")?.more).toBe(green);
+    room.tell({ world: 9, setup: { ...plain, more: green } });
+    await expect(patch).toBeChecked();
+    await expect.poll(() => page.evaluate(() => { const { race, view } = window.game; return [race.botanical, view.crowded]; }), { timeout: 60000 }).toEqual([true, true]);
+    room.tell({ setup: plain });
     room.start();
     await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");
     // This server is from before, and would hang up.
