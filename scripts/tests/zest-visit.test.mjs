@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { Missed } from "../../game/zest/net/missed.js";
 import { STEP } from "../../game/zest/sim/craft.js";
 import { Race } from "../../game/zest/sim/race.js";
 import { World } from "../../game/zest/sim/world.js";
@@ -19,7 +20,7 @@ const pair = [{ seat: 0, name: "Me", mine: true }, { seat: 1, name: "You" }];
 function visit({ tick = 1200, start = 1000, save = { data: fresh(), kept: true, read() {}, commit() {} } } = {}) {
     const said = [], race = new Race(world, { riders: pair, tick, start }), friends = Object.create(Friends.prototype);
     Object.assign(friends, {
-        app: { save, audio: { cue() {} }, later() {} }, game: { race, view: { rider: () => null } }, riding: true, key: "ABCDEF#4", tally: JSON.parse(sessionStorage.getItem("zest.tally")),
+        app: { save, audio: { cue() {} }, later() {} }, game: { race, view: { rider: () => null } }, riding: true, missed: new Missed(), key: "ABCDEF#4", tally: JSON.parse(sessionStorage.getItem("zest.tally")),
         room: { seat: 0, code: "ABCDEF", tick, say: (t, more) => said.push({ t, ...more }), clock: { ease() {} } }
     });
     return { friends, race, said, save };
