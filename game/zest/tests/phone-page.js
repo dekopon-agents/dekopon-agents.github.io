@@ -15,6 +15,11 @@ const tap = (type, name, key) => {
     if (real) type.prototype[name] = function (...args) { const from = performance.now(); try { return real.apply(this, args); } finally { count[key]++; spent.create += performance.now() - from; } };
 };
 const { GPUDevice, WebGL2RenderingContext: GL } = window;
+// The system remembers programs it has made before, whichever page asked. A number that is new every time makes them all new, as they are on a phone after an update.
+if (plan.cold && GPUDevice) {
+    const real = GPUDevice.prototype.createShaderModule, odd = (Math.random() * 1e-6).toExponential(6);
+    GPUDevice.prototype.createShaderModule = function (what) { return real.call(this, { ...what, code: what.code.replace(/(\n\s*)return output;/, "$1output.color = output.color + vec4<f32>( " + odd + " );$1return output;").replace(/(\n\s*)return varyings;/, "$1varyings.builtinClipSpace.x = varyings.builtinClipSpace.x + " + odd + ";$1return varyings;") }); };
+}
 tap(GPUDevice, "createRenderPipeline", "pipelines"); tap(GPUDevice, "createRenderPipelineAsync", "later"); tap(GPUDevice, "createShaderModule", "modules"); tap(GPUDevice, "createTexture", "textures"); tap(GPUDevice, "createBuffer", "buffers");
 tap(GL, "linkProgram", "pipelines"); tap(GL, "compileShader", "modules"); tap(GL, "texStorage2D", "textures"); tap(GL, "createBuffer", "buffers"); tap(GL, "getProgramParameter", "node");
 
@@ -54,7 +59,16 @@ async function main() {
     requestAnimationFrame(beat);
     if (plan.alone) { while (app.screen !== "title") await wait(50); } else { while (!app.friends?.riding) await wait(50); await wait(500); }
     await say({ about: { gpu: backend.isWebGPUBackend ? "webgpu" : "webgl2", level: stage.level, canvas: [game.canvas.width, game.canvas.height], agent: navigator.userAgent.slice(-60) } });
-    if (plan.alone) await app.race(plan.course, "tour"); else { app.friends.ready(true); while (game.race?.mode !== "tour") await wait(10); }
+    const { renderer } = stage, courses = plan.course.split(","), rounds = [];
+    /** What is held on to, in megabytes, and how many of each. */
+    const held = () => { const { geometries, textures, programs, texturesSize, attributesSize, indexAttributesSize } = renderer.info.memory; return { geometries, textures, programs, textureMB: whole(texturesSize / 1048576), bufferMB: whole((attributesSize + indexAttributesSize) / 1048576), scriptMB: performance.memory && whole(performance.memory.usedJSHeapSize / 1048576) }; };
+    if (plan.alone) for (let i = 0; i < plan.rounds - 1; i++) {
+        await app.race(courses[i % courses.length], "tour");
+        await wait(plan.each * 1000);
+        if (i % 3 === 2) { await app.go("title"); await wait(500); await app.go("wardrobe"); await wait(500); }
+        rounds.push({ course: courses[i % courses.length], ...held() });
+    }
+    if (plan.alone) { await app.race(courses[(plan.rounds - 1) % courses.length], "tour"); game.race.laps = plan.laps; } else { app.friends.ready(true); while (game.race?.mode !== "tour") await wait(10); }
     const { race } = game;
     racing = race;
     void say({ go: true });
@@ -62,7 +76,7 @@ async function main() {
     going = false;
     const report = game.report?.();
     const sorted = [...gaps].sort((a, b) => b - a), long = performance.now() - began;
-    await say({ told: { fps: whole(gaps.length / long * 1000), worst: sorted.slice(0, 5).map(whole), over100: sorted.filter(g => g > 100).length, paused: whole(sorted.filter(g => g > 100).reduce((sum, g) => sum + g, 0)), longestStill: whole(stood), jumpsOfHis: moved, clock: jumps, most: { update: whole(most.update), render: whole(most.render) }, made: count, level: stage.level, scale: stage.scale, tries: app.friends?.room.tries, race: [race.player.travelled, race.player.finish, game.race === race], programs: stage.renderer.info.memory.programs, pauses, report } });
+    await say({ told: { fps: whole(gaps.length / long * 1000), worst: sorted.slice(0, 5).map(whole), over100: sorted.filter(g => g > 100).length, paused: whole(sorted.filter(g => g > 100).reduce((sum, g) => sum + g, 0)), longestStill: whole(stood), jumpsOfHis: moved, clock: jumps, most: { update: whole(most.update), render: whole(most.render) }, made: count, level: stage.level, scale: stage.scale, tries: app.friends?.room.tries, race: [race.player.travelled, race.player.finish, game.race === race], screen: app.screen, held: held(), rounds, pauses, report } });
 }
 
 main().catch(error => say({ error: String(error?.stack ?? error) }));
