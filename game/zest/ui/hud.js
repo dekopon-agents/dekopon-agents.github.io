@@ -10,7 +10,8 @@ const FOOD = {
 };
 /** What sticks to the screen, for as long as it takes to slide off. */
 const JUICE = { seeds: "#e8404a", fruit: "#ffd23f", mine: "#f4e23c", reamer: "#ff9f2e", juicer: "#ff9f2e" };
-const BLOB = '<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M50 8c9 0 10 11 19 12s18-6 23 2-5 14-3 22 12 12 8 21-15 5-20 12 1 18-7 21-9-6-14-3 1 27-6 27-3-25-9-27-13 8-20 3 0-15-5-21S1 73 1 63s12-10 13-19-9-14-4-22 16 0 23-3S41 8 50 8Z"/><ellipse class="shine" cx="38" cy="36" rx="10" ry="6" transform="rotate(-24 38 36)"/></svg>';
+const LUMPS = '<circle cx="50" cy="44" r="29"/><circle cx="23" cy="36" r="15"/><circle cx="75" cy="27" r="16"/><circle cx="79" cy="57" r="13"/><circle cx="27" cy="64" r="15"/><circle cx="48" cy="17" r="13"/><rect x="39" y="50" width="13" height="62" rx="6.5"/><circle cx="45.500" cy="110" r="8.500"/><rect x="65" y="50" width="8" height="40" rx="4"/><circle cx="69" cy="89" r="5.500"/>';
+const BLOB = '<svg viewBox="0 0 100 124" aria-hidden="true"><g class="under" transform="translate(0 4)">' + LUMPS + "</g>" + LUMPS + '<ellipse class="shine" cx="36" cy="32" rx="9" ry="5.500" transform="rotate(-28 36 32)"/><circle class="shine" cx="74" cy="22" r="3.500"/></svg>';
 
 
 /** A slice of citrus with five segments: Engine Level inside, Zest Boost round the rind. */
@@ -59,7 +60,7 @@ export class Hud {
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
         this.root = h("div.hud", { hidden: true }, this.splat, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.item, this.alarm, this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.pops), this.touch(), this.say);
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.item, this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.alarm, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
@@ -194,15 +195,15 @@ export class Hud {
         if (this.last.alarm === alarm + caught + app.input.device) return;
         this.last.alarm = alarm + caught + app.input.device;
         this.alarm.dataset.now = alarm === "Hop!" ? "now" : "";
-        this.alarm.replaceChildren(...alarm ? [h("b", alarm), h("span", app.key("hop", 1))] : caught ? [h("b", "Wriggle!"), h("span", app.key("hop", 1), app.key("hop", 1), app.key("hop", 1))] : []);
-        if (alarm) { app.audio.cue("alarm"); this.say.textContent = alarm; }
+        this.alarm.replaceChildren(...alarm ? [h("b", alarm), h("span", alarm === "Hop!" ? app.key("hop", 1) : (race.racers.find(r => r.food?.slot === hunter.from)?.name ?? "Somebody") + " sent it")] : caught ? [h("b", "Wriggle!"), h("span", app.key("hop", 1), app.key("hop", 1), app.key("hop", 1))] : []);
+        if (alarm) { app.audio.cue("alarm"); this.say.textContent = alarm; this.tip.replaceChildren(); }
     }
 
     /** Juice on the glass, round the edges, so that he still sees where he is going. */
     smear(item) {
         const color = JUICE[item];
         if (!color) return;
-        const spots = [[4, 12, 1], [80, 6, 1.25], [88, 52, 0.9], [-3, 58, 1.2], [30, -7, 0.7], [62, -5, 0.6]].map(([x, y, big], i) => h("i", { style: { left: x + "%", top: y + "%", "--big": big, "--late": i * 0.05 + "s", color } }, svg(BLOB)));
+        const spots = [[3, 13, 0.9], [80, 5, 1.1], [89, 54, 0.8], [-3, 57, 1], [27, -7, 0.6]].map(([x, y, big], i) => h("i", { style: { left: x + "%", top: y + "%", "--big": big, "--late": i * 0.05 + "s", color } }, svg(BLOB)));
         this.splat.replaceChildren(...spots);
         clearTimeout(this.wiped);
         this.wiped = setTimeout(() => this.splat.replaceChildren(), 2600);
@@ -219,13 +220,14 @@ export class Hud {
                 this.say.textContent = (e.blocked ? "Blocked. " : word + " ") + own;
             } else if (e.by === race.player) this.pop(e.blocked ? e.racer.name + " blocked it" : "Got " + e.racer.name + "!", e.blocked ? null : FOOD[e.item][0], e.blocked ? "" : "good");
         }
-        if (e.type === "throw" && e.item === "reamer" && e.thing.to === race.player.food.slot) this.pop("Reamer!", e.racer.name + " sent it", "bad");
         if (!mine) return;
         if (e.type === "crate" && e.item) {
             const [name, does] = FOOD[e.item], key = "item-" + e.item;
-            if (!app.save.data.seen[key]) { this.learnt(key); this.hint(app.key("item", 1), " " + name + ": " + does + "."); }
+            if (!app.save.data.seen[key] && !this.alarm.childElementCount) { this.learnt(key); this.hint(app.key("item", 1), " " + name + ": " + does + "."); }
             this.say.textContent = name;
         }
+        // He has thrown it, so he knows how.
+        if (e.type === "use") this.tip.replaceChildren();
         if (e.type === "dodge") this.pop("Dodged!", null, "good");
         if (e.type === "lever") this.pop("Juicer’s set", "For whoever’s next", "good");
     }
@@ -343,6 +345,7 @@ export class Hud {
     }
 
     hint(...content) {
+        if (this.alarm.childElementCount) return;
         const tip = h("div", ...content);
         this.tip.replaceChildren(tip);
         clearTimeout(this.tipTimer);
