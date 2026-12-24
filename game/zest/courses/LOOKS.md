@@ -74,7 +74,7 @@ Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/fa
 
 ## rides
 
-What moves by itself: `{ kind: "wheel", x, y, z, yaw, size }`, `{ kind: "kites", model, at: [[x, y, z, size], …] }` and `{ kind: "jets", x, y, z, reach, high }` for a sprinkler.
+What moves by itself: `{ kind: "wheel", x, y, z, yaw, size }`, `{ kind: "kites", model, look, at: [[x, y, z, size], …] }`, which face `look` and `{ kind: "jets", x, y, z, reach, high }` for a sprinkler.
 
 ## rim
 

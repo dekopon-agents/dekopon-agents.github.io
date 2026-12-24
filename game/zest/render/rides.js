@@ -52,8 +52,9 @@ class Wheel {
 class Kites {
     static needs = [];
 
-    constructor({ props }, { model, at }) {
+    constructor({ props }, { model, at, look }) {
         this.at = at;
+        this.look = look && look * Math.PI / 180;
         this.kites = props.swarm(model, at.length, { far: true, cast: false });
         const line = new THREE.BufferGeometry().setAttribute("position", this.ends = new THREE.BufferAttribute(new Float32Array(at.length * 6), 3));
         this.strings = new THREE.LineSegments(line, new THREE.LineBasicNodeMaterial({ color: "#ffffff", transparent: true, opacity: 0.45 }));
@@ -65,7 +66,7 @@ class Kites {
         this.at.forEach(([x, y, z, big, low = 1.4, dx = -14, dz = 10], i) => {
             const t = time * 0.5 + i * 2.4;
             pos.set(x + Math.sin(t) * 3.2, y + Math.sin(t * 1.7) * 1.6, z + Math.cos(t * 0.8) * 2.4);
-            turn.set(-0.5 + Math.sin(t * 1.3) * 0.12, Math.atan2(x + dx - pos.x, z + dz - pos.z), Math.cos(t) * 0.42);
+            turn.set(-0.5 + Math.sin(t * 1.3) * 0.12, this.look ?? Math.atan2(x + dx - pos.x, z + dz - pos.z), Math.cos(t) * 0.42);
             this.kites.set(i, m4.compose(pos, quat.setFromEuler(turn), size.setScalar(big)));
             this.ends.setXYZ(i * 2, pos.x, pos.y, pos.z);
             this.ends.setXYZ(i * 2 + 1, x + dx, low, z + dz);
