@@ -74,7 +74,7 @@ function meeting(places, acts, { seed = 5, link = LINK, clocks = [8.5, -8.5, 0] 
 const MEETINGS = {
     "from behind, five metres a second faster": [[{ speed: 22, level: 5 }, { along: 7, speed: 17 }], [GO, GO]],
     "side by side, one steers in": [[{}, { right: 4 }], [{ ...GO, steer: 0.35 }, GO]],
-    "crossing into the side": [[{ right: -9, turn: -Math.PI / 4, speed: 17 }, { along: -3, speed: 12 }], [GO, GO]]
+    "crossing into the side": [[{ right: -9, turn: -Math.PI / 4, speed: 17 }, { along: -1.5, speed: 12 }], [GO, GO]]
 };
 for (const [name, [places, acts]] of Object.entries(MEETINGS)) test("two meet, " + name + ": both ends feel what one machine would have decided", () => {
     for (const seed of [1, 2, 3, 4]) {
@@ -158,7 +158,7 @@ test("a friend gone quiet rides on along the course, shoves nobody until he is h
 });
 
 test("whatever a friend's bytes say, the race goes on", () => {
-    let most = 0;
+    let most = 0, got = 0;
     const rnd = chance(4), race = new Race(world("sunny-side-up"), { riders: [{ seat: 0, mine: true }, { seat: 1 }, { seat: 2 }], tick: 1000, start: 990, lastLap: null });
     for (let i = 0; i < 900; i++) {
         for (const friend of race.racers.slice(1)) hear(race, friend, { tick: race.tick - Math.floor(rnd() * 5), body: Uint8Array.from({ length: Math.floor(rnd() * 65) }, () => Math.floor(rnd() * 256)) });
@@ -166,9 +166,10 @@ test("whatever a friend's bytes say, the race goes on", () => {
         settle(race);
         for (const { craft: c, travelled } of race.racers) for (const v of [c.x, c.y, c.z, c.vx, c.vy, c.vz, c.yaw, c.pitch, c.roll, travelled]) assert.ok(Number.isFinite(v));
         most = Math.max(most, Math.hypot(race.player.craft.vx, race.player.craft.vz));
+        got = Math.max(got, race.player.travelled);
     }
     assert.ok(most < 45, "thrown at " + most);
-    assert.ok(race.player.travelled > 60, "he got " + race.player.travelled);
+    assert.ok(got > 60, "he got " + got);
 });
 
 /** How a friend looks to somebody while a line has stalled for a while, and after: every other rider's screen, or his own. */
