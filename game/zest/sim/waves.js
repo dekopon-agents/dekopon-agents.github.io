@@ -17,10 +17,10 @@ const ROLLER = {
     // What it does for whoever stays on it, or null.
     surf: null
 };
-/** Riding a wave: the speed it carries him at, how far in front of the crest is best, where the good of it ends, how much
- *  of the good there is on the rest of the face, and how firmly it
- *  pushes him on ahead of it and holds him back. */
-const SURF = { pace: 24, more: 0.5, best: 3.4, foot: 9.5, plain: 0.55, hold: 6, slip: 1, push: 10 };
+/** Riding a wave: the speed it carries him at and how much of his own on top of that; how far in front of the crest is best, how
+ *  far either side of that is as good, where the good of it ends and how much of it there is on the rest of the face; and how
+ *  firmly it pushes him on ahead of it, holds him back and drives him along. */
+const SURF = { pace: 24, more: 0.5, best: 3.4, room: 1.5, foot: 9.5, plain: 0.55, hold: 6, slip: 1, loose: 0.5, reach: 2.5, trim: 1.2, calm: 0.5, push: 10 };
 
 /** Average of 2*((1+sin)/2)^s over a cycle, so sharpened crests still sit around sea level. */
 function centre(sharp) {
@@ -93,8 +93,28 @@ export class Sea {
     lift({ gap, strength }) {
         const { surf } = this.waves.roller;
         if (!surf) return 0;
-        const { best, foot, plain } = surf, near = 1 - smooth(0.7, 2.2, Math.abs(gap - best));
+        const { best, room, foot, plain } = surf, near = 1 - smooth(room, room * 2.2, Math.abs(gap - best));
         return strength * smooth(-1.2, 0.4, gap) * (1 - smooth(best + 1.5, foot, gap)) * (plain + (1 - plain) * near);
+    }
+
+    /** How well a wave holds on to him here: over all of its face, and a little behind the crest, so that whoever nearly has it gets it. */
+    grip({ gap, strength }) {
+        const { surf } = this.waves.roller;
+        return strength * smooth(-surf.reach - 1, -surf.reach, gap) * (1 - smooth(surf.best + 1.5, surf.foot, gap));
+    }
+
+    /** The heading that keeps him where he is best on the face at his pace, along the crest the way he is going. */
+    trim({ gap }, yaw, pace) {
+        const { surf, speed, dx, dz } = this.waves.roller, on = Math.asin(Math.max(-0.9, Math.min(0.9, (speed + (surf.best - gap) * 0.7) / pace)));
+        const crest = Math.atan2(dx, dz) + Math.PI / 2 * (Math.sin(yaw) * dz - Math.cos(yaw) * dx > 0 ? 1 : -1);
+        return crest + on * (Math.sin(crest) * dz - Math.cos(crest) * dx > 0 ? -1 : 1);
+    }
+
+    /** Whether a wave to surf goes by here without him: 1 behind it, on the flat before it or past its ends, 0 on its face or where there is none. */
+    beside(x, z, t) {
+        if (!this.waves.roller?.surf) return 0;
+        const at = this.rollerAt(x, z, t);
+        return at.up * (1 - Math.min(1, this.lift(at) * 2));
     }
 
     /** How far to the right of a line to be for the best of the wave at a time, as near as can be to where he is now, or null where there is none. at: { x, z, yaw } on the line. */

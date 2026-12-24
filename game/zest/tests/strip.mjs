@@ -37,15 +37,17 @@ const shore = (course, park, more = {}) => ({ frames: 12, apart: park ? 14 : 8, 
 }, with: { course, park, ...more } });
 
 /** Along the wave of a course that has one, from s onwards on lap one. high: from the air. shoulder: beside him, looking along the wall. */
-const surf = (course, s, more = {}) => ({ frames: 12, apart: 40, wait: 1, ...more, setup: async (game, { course, s, lap = 0 }) => {
+const surf = (course, s, { lap = 0, ...more } = {}) => ({ frames: 12, apart: 40, wait: 1, ...more, setup: async (game, { course, s, lap = 0 }) => {
     await game.start(course, { mode: "tour" });
     const { race } = game, { player } = race;
     game.autopilot = window.pilot(race);
     for (let i = 0; i < 60 * 120 && !(race.time > 1 && player.lap === lap && player.s > s && player.s < s + 40); i++) game.update(1 / 60);
-}, with: { course, s, ...more } });
+}, with: { course, s, lap } });
 
 const MOMENTS = {
     "surf-hang": surf("hang-tangerine", 330),
+    // Every other tick of a whole ride, to make a film of: ffmpeg -framerate 30 -pattern_type glob -i 'surf-hang-film-*.png' -pix_fmt yuv420p film.mp4
+    "surf-hang-film": surf("hang-tangerine", 290, { frames: 480, apart: 2 }),
     "surf-hang-high": surf("hang-tangerine", 330, { frames: 4, apart: 120, from: game => { const { x, z } = game.race.player.craft; return { eye: [x + 30, 42, z - 55], at: [x - 25, 0, z] }; } }),
     "surf-hang-side": surf("hang-tangerine", 400, { frames: 4, apart: 60, from: game => { const { x, y, z } = game.race.player.craft; return { eye: [x - 14, y + 1.2, z - 9], at: [x, y + 0.6, z] }; } }),
     "flying-fish": leap("sunny-side-up", 470), salmon: leap("cedar-cove", 590), frog: leap("sandbox-shoals", 250), manta: leap("sunset-zest", 250),
@@ -104,8 +106,8 @@ for (const name of names.split(",")) {
                 game.render();
                 return { leaps: race.leaps.list.length, waiting: race.leaps.waiting.length, out: [...race.crabs.out.values()].map(c => c.stage), s: Math.round(race.player.s) };
             }, [moment.apart, moment.from?.toString(), i]);
-            await page.screenshot({ path: path.join(out, name + "-" + String(i).padStart(2, "0") + ".png") });
-            if (i % 4 === 0) console.log(name, i, JSON.stringify(told));
+            await page.screenshot({ path: path.join(out, name + "-" + String(i).padStart(3, "0") + ".png") });
+            if (i % Math.max(4, Math.floor(moment.frames / 4)) === 0) console.log(name, i, JSON.stringify(told));
         }
     } catch (error) { console.log(name, "failed:", String(error).slice(0, 1500)); }
     await page.close();

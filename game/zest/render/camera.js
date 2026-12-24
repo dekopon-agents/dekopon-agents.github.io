@@ -3,6 +3,9 @@ import * as THREE from "three/webgpu";
 const turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 const at = new THREE.Vector3(), eye = new THREE.Vector3();
 
+/** Metres in front of a surfed crest where the camera sees past it, and how far behind it he has lost the wave and it stays with him. */
+const CLEAR = 4.2, BEHIND = -5;
+
 /** Follows a racer. Low and close at speed, drops back and under for big air. */
 export class Chase {
     constructor(camera) {
@@ -22,6 +25,7 @@ export class Chase {
         this.pull = 0;
         this.swing = 0;
         this.way = 1;
+        this.out = 0;
         this.fov = 60;
     }
 
@@ -51,6 +55,14 @@ export class Chase {
         const high = 1.82 - this.air * 0.55 - this.swing * 0.9 + (wide - 1) * 1.2 - open * 1.05;
         const yaw = this.yaw + (rear ? Math.PI : 0) + this.swing * this.way * 0.8 + open * 2.6;
         eye.set(p.x - Math.sin(yaw) * back, this.y + high, p.z - Math.cos(yaw) * back);
+        // Beside a wave he surfs it keeps to the open side of the crest, where the wall can be seen and the lip isn't in front of him.
+        const { roller } = world.sea.waves;
+        if (roller?.surf) {
+            const { gap, strength } = world.sea.rollerAt(eye.x, eye.z, t), need = gap > BEHIND ? strength * Math.max(0, Math.min(1, (gap - BEHIND) / 1.5)) * Math.max(0, CLEAR - gap) : 0;
+            this.out += (need - this.out) * Math.min(1, dt * 5);
+            eye.x += roller.dx * this.out;
+            eye.z += roller.dz * this.out;
+        }
         const floor = Math.max(world.surface(eye.x, eye.z, t), world.terrain.height(eye.x, eye.z)) + 0.75;
         for (let left = dt; left > 0; left -= 0.016) {
             const small = Math.min(left, 0.016);

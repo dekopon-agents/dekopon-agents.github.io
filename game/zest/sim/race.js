@@ -18,6 +18,8 @@ const HULL = 1.05;
 const FEET = [[0, 0], [1.0, 0], [-0.95, 0], [0, 0.6], [0, -0.6]];
 /** Seconds inside something solid before he is put back. */
 const WEDGED = 0.7;
+/** How much of the help between friends is gone beside a wave they could be surfing. */
+const BESIDE = 0.75;
 const CHAIN = 9;
 const FILL = { buoy: 0.09, trick: 0.20, landing: 0.05, "zest-segment": 0.07 };
 const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
@@ -221,8 +223,9 @@ export class Race {
         }
         // Rivals leave each other's wake alone, or the pack would run away from him.
         if (!racer.driver || racer.driver.taste.swift === 1) swift *= 1 + TOW.most * racer.tow;
-        if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) : 1 - wait(this.lead - this.second);
         const { x, z } = racer.craft;
+        // Next to a wave to surf the help is small, or it would carry him past those who are on it.
+        if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) * (1 - BESIDE * this.world.sea.beside(x, z, this.clock)) : 1 - wait(this.lead - this.second);
         if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
             swift *= 0.6;
             if (!racer.inZone && !racer.guest) { racer.inZone = true; this.emit("zone", racer); }

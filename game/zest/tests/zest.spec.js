@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { oneThree } from "../../../scripts/one-three.mjs";
@@ -505,34 +506,30 @@ test("the sea the craft rides is the sea on screen", async ({ page }) => {
                 import { uv, vec2, vec4 } from "three/tsl";
                 import { SeaNodes } from "../render/water.js";
                 import { Sea } from "../sim/waves.js";
-                window.compare = async () => {
+                window.compare = async (waves, { x, z, t, span, last }) => {
                     const renderer = new THREE.WebGPURenderer({ forceWebGL: true });
                     await renderer.init();
-                    const waves = {
-                        swells: [{ toward: 20, length: 26, height: 1.4, sharp: 1.8 }, { toward: -35, length: 13, height: 0.6, sharp: 1.6 }, { toward: 75, length: 7, height: 0.2 }],
-                        roller: { x: 5, z: -3, toward: 200, height: 3, width: 50, crest: 4, every: 6, speed: 6, run: 160 }
-                    };
                     const sea = new Sea(waves), nodes = new SeaNodes();
                     nodes.load(sea.waves);
                     // The last lap moves both while the race is on.
-                    sea.level = -0.5;
-                    Object.assign(sea.waves.roller, { height: 4, crest: 6 });
-                    const t = 9.3, span = 60, size = 24;
-                    nodes.update(sea, t, { x: 0, z: 0 });
+                    if (last) { sea.level = -0.5; Object.assign(sea.waves.roller, last); }
+                    const size = 24;
+                    nodes.update(sea, t, { x, z });
                     const material = new THREE.MeshBasicNodeMaterial();
-                    material.fragmentNode = vec4(nodes.surface(uv().sub(0.5).mul(span)).xyz, 1);
+                    material.fragmentNode = vec4(nodes.surface(uv().sub(0.5).mul(span).add(vec2(x, z))).xyz, 1);
                     const target = new THREE.RenderTarget(size, size, { type: THREE.FloatType, depthBuffer: false });
                     renderer.setRenderTarget(target);
                     new THREE.QuadMesh(material).render(renderer);
                     const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size);
                     let worst = 0, tallest = 0;
                     for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-                        const x = ((col + 0.5) / size - 0.5) * span, z = (0.5 - (row + 0.5) / size) * span;
-                        const h = sea.height(x, z, t);
+                        const px = x + ((col + 0.5) / size - 0.5) * span, pz = z + (0.5 - (row + 0.5) / size) * span;
+                        const h = sea.height(px, pz, t);
                         const i = (row * size + col) * 4;
                         tallest = Math.max(tallest, h);
                         worst = Math.max(worst, Math.min(Math.abs(h - pixels[i]), 99));
                     }
+                    renderer.dispose();
                     return { worst, tallest };
                 };`
         },
@@ -540,7 +537,15 @@ test("the sea the craft rides is the sea on screen", async ({ page }) => {
     });
     await page.goto("/play/zest-coast/");
     await page.addScriptTag({ content: outputFiles[0].text });
-    const { worst, tallest } = await page.evaluate(() => window.compare());
-    expect(tallest).toBeGreaterThan(2);
-    expect(worst).toBeLessThan(0.02);
+    const breakers = {
+        swells: [{ toward: 20, length: 26, height: 1.4, sharp: 1.8 }, { toward: -35, length: 13, height: 0.6, sharp: 1.6 }, { toward: 75, length: 7, height: 0.2 }],
+        roller: { x: 5, z: -3, toward: 200, height: 3, width: 50, crest: 4, every: 6, speed: 6, run: 160 }
+    };
+    // A wave to surf bends and slides along itself, and the end of its crest and of its run are where the two would drift apart.
+    const long = JSON.parse(readFileSync(new URL("../courses/hang-tangerine.json", import.meta.url))).waves, { x, z } = long.roller;
+    for (const [waves, at] of [[breakers, { x: 0, z: 0, t: 9.3, span: 60, last: { height: 4, crest: 6 } }], ...[31.7, 64.2].flatMap(t => [[0, 0], [90, 25], [-90, -30]].map(([dx, dz]) => [long, { x: x + dx, z: z + dz, t, span: 60 }]))]) {
+        const { worst, tallest } = await page.evaluate(([waves, at]) => window.compare(waves, at), [waves, at]);
+        expect(tallest).toBeGreaterThan(1);
+        expect(worst).toBeLessThan(0.02);
+    }
 });

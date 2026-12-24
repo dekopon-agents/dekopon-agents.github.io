@@ -109,7 +109,14 @@ export function ride(c, input, world, t, emit, swift = 1) {
     // Steering bites with speed; the brake tightens the turn.
     const pace = Math.abs(along);
     const bite = clamp(pace / 5.5, 0.22, 1) * (1 - 0.24 * clamp(pace / 26, 0, 1));
-    const want = -c.steer * H.turn * bite * (1 + brake * 0.55) * (along < -0.5 ? -1 : 1) * (c.flying ? 0.42 : 1);
+    let want = -c.steer * H.turn * bite * (1 + brake * 0.55) * (along < -0.5 ? -1 : 1) * (c.flying ? 0.42 : 1);
+    // On a wave to surf the bow answers more calmly, and left alone it comes round to run along the face.
+    const held = surf && !c.flying ? sea.grip(roller) * (1 - beached) : 0;
+    if (held && pace > 6) {
+        const off = wrap(sea.trim(roller, c.yaw, pace) - c.yaw);
+        want *= 1 - surf.calm * held;
+        if (Math.abs(off) < 0.9) want += clamp(off * 2.5, -1, 1) * surf.trim * held * (1 - Math.abs(c.steer));
+    }
     if (c.spinout > 0) {
         c.spinout = Math.max(0, c.spinout - dt * (1 + keen * 3));
         c.spin += (c.spinout * 9 - c.spin) * Math.min(1, dt * 8);
@@ -136,8 +143,8 @@ export function ride(c, input, world, t, emit, swift = 1) {
     }
 
     // The breaker carries whatever sits on its face. One to surf holds him there, as firmly as he lets it.
-    if (lift) {
-        const { speed, dx, dz } = sea.waves.roller, more = speed + (surf.best - roller.gap) * 0.7 - c.vx * dx - c.vz * dz, k = more * (more > 0 ? surf.hold : surf.slip) * lift * (1 - 0.8 * Math.abs(c.steer)) * dt;
+    if (held) {
+        const { speed, dx, dz } = sea.waves.roller, more = speed + (surf.best - roller.gap) * 0.7 - c.vx * dx - c.vz * dz, k = more * (more > 0 ? surf.hold : surf.slip) * held * (1 - surf.loose * Math.abs(c.steer)) * dt;
         c.vx += dx * k;
         c.vz += dz * k;
     } else if (!c.flying && roller?.strength > 0.2 && !surf && roller.gap > -1 && roller.gap < sea.waves.roller.crest * 0.7) {
