@@ -29,6 +29,8 @@ export function hear(race, racer, { tick, body }) {
     racer.shoves = told.moved ? [] : racer.shoves.filter(shove => shove.tick > tick);
     const c = racer.craft = { ...was, ...told.craft };
     for (const key of LOOKS) c[key] = was[key];
+    // This is from before he touched it, so he is about to again.
+    if (racer.touchedAt > tick * STEP) racer.touched = null;
     const { route } = race.world, from = route.nearest(c.x, c.z, undefined, race.found ??= {}).s;
     racer.s = from;
     let landing = null;

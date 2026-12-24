@@ -198,6 +198,8 @@ export class Race {
         }
         perform(c, act, NOBODY, emit);
         ride(c, act, this.world, t, emit, this.swift(racer));
+        // Too sudden to wait for word of it: he would be drawn riding on through.
+        for (const buoy of this.world.buoys) if (this.touches(racer, buoy, t) && !racer.shield && !c.spinout) this.spun(racer);
     }
 
     press(racer, act) {
@@ -395,17 +397,11 @@ export class Race {
         racer.wedged = !c.flying && world.solids.touch(c, found) && found.deep > 0.12 ? (racer.wedged ?? 0) + STEP : 0;
         if (racer.wedged > WEDGED) { racer.wedged = 0; this.recover(racer); }
         for (const buoy of world.buoys) {
-            const dx = c.x - buoy.x, dz = c.z - buoy.z, d = Math.hypot(dx, dz);
-            if (d >= 0.85 + HULL * 0.55 || c.y > world.sea.height(buoy.x, buoy.z, t) + 1.6) continue;
-            if (racer.touched === buoy.id && racer.touchedAt > t - 1.5) continue;
-            racer.touched = buoy.id;
-            racer.touchedAt = t;
+            if (!this.touches(racer, buoy, t)) continue;
             this.emit("buoy-hit", racer, { buoy });
             if (this.shielded(racer)) continue;
-            c.spinout = 0.95;
-            if (!this.trails(racer)) c.level = 0;
+            this.spun(racer);
             racer.streak = 0;
-            c.vx *= 0.45; c.vz *= 0.45;
         }
         for (const ramp of world.ramps) {
             const h = world.onRamp(ramp, c.x, c.z, t);
@@ -414,6 +410,24 @@ export class Race {
             const s = Math.sign(across) || 1;
             this.crash(racer, -Math.cos(ramp.yaw) * s, Math.sin(ramp.yaw) * s, 0.3, "ramp");
         }
+    }
+
+    /** Whether he has just run into this buoy. */
+    touches(racer, buoy, t) {
+        const c = racer.craft;
+        if (Math.hypot(c.x - buoy.x, c.z - buoy.z) >= 0.85 + HULL * 0.55 || c.y > this.world.sea.height(buoy.x, buoy.z, t) + 1.6) return false;
+        if (racer.touched === buoy.id && racer.touchedAt > t - 1.5) return false;
+        racer.touched = buoy.id;
+        racer.touchedAt = t;
+        return true;
+    }
+
+    /** What a buoy does to whoever runs into it. */
+    spun(racer) {
+        const c = racer.craft;
+        c.spinout = 0.95;
+        if (!this.trails(racer)) c.level = 0;
+        c.vx *= 0.45; c.vz *= 0.45;
     }
 
     /** Turned back by land too high to ride, wherever along the hull he meets it. */
