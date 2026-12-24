@@ -3,7 +3,7 @@ import {
     Break, Fn, If, Loop, abs, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, exp, float, floor, fract, length, max, min, mix, normalize, perspectiveDepthToViewZ,
     positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from "three/tsl";
-import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
+import { SWELLS } from "../sim/waves.js";
 import { afloat, dark } from "./night.js";
 export { WATERS } from "./look.js";
 
@@ -16,8 +16,12 @@ export class SeaNodes {
     constructor() {
         this.time = uniform(0);
         this.swells = Array.from({ length: SWELLS }, () => ({ wave: uniform(new THREE.Vector4()), shape: uniform(new THREE.Vector3(0, 1, 1)) }));
-        // size: height, width, crest length, distance between crests. front and window describe the crest nearest the eye.
-        this.roller = { place: uniform(new THREE.Vector4()), size: uniform(new THREE.Vector4(0, 60, 5, 182)), run: uniform(182), curl: uniform(1), front: uniform(0), window: uniform(0) };
+        // size: height, width, crest length, distance between crests. form: how sharp its face and its back are, how much of half its width is at full height, how far it breaks along its crest.
+        // snake: metres to each side, turns to the metre, how far along the crest the bends have come. front and window describe the crest nearest the eye.
+        this.roller = {
+            place: uniform(new THREE.Vector4()), size: uniform(new THREE.Vector4(0, 60, 5, 182)), form: uniform(new THREE.Vector4(9, 0.22, 0.6, 0)), snake: uniform(new THREE.Vector3(0, 1, 0)),
+            run: uniform(182), rise: uniform(24), curl: uniform(1), lip: uniform(new THREE.Vector2(0.3, 1)), front: uniform(0), window: uniform(0)
+        };
         this.shoal = uniform(3.2);
         this.level = uniform(0);
         this.bed = { map: null, box: uniform(new THREE.Vector4(0, 0, 1, 1)), range: uniform(new THREE.Vector2(-30, 0)), on: uniform(0) };
@@ -32,18 +36,21 @@ export class SeaNodes {
                 total.addAssign(vec3(shape.x.mul(lift.mul(crest).mul(2).sub(shape.z)), slope.mul(wave.x), slope.mul(wave.y)));
             }
             total.mulAssign(sin(p.x.mul(0.021).add(p.y.mul(0.017)).add(t.mul(0.11))).mul(0.24).add(0.76));
-            const { place, size, front, run } = this.roller;
+            const { place, size, form, snake, front, run, rise } = this.roller;
             const q = p.sub(place.xy);
             const along = dot(q, place.zw);
-            const behind = along.sub(front).add(size.w.mul(0.5));
+            const across = q.x.mul(place.w).sub(q.y.mul(place.z)), bend = across.sub(snake.z).mul(snake.y).toVar();
+            const behind = along.sub(front).sub(sin(bend).mul(snake.x)).add(size.w.mul(0.5));
             const gap = behind.sub(floor(behind.div(size.w)).mul(size.w)).sub(size.w.mul(0.5));
             const u = gap.div(size.z);
-            const across = q.x.mul(place.w).sub(q.y.mul(place.z)).abs();
-            const strength = smoothstep(size.y.mul(0.30), size.y.mul(0.5), across).oneMinus().mul(smoothstep(run.mul(0.5).sub(24), run.mul(0.5), abs(along.sub(gap))).oneMinus());
-            const face = u.mul(u).mul(ROLLER_FACE).add(1);
-            const hump = u.lessThan(0).select(exp(u.mul(u).mul(-0.22)), pow(face, -1.3)).mul(strength);
-            const lean = hump.mul(size.x).mul(u).mul(u.lessThan(0).select(-0.44, face.reciprocal().mul(-2.6 * ROLLER_FACE))).div(size.z);
-            total.addAssign(vec3(hump.mul(size.x), lean.mul(place.z), lean.mul(place.w)));
+            const come = along.sub(gap).sub(sin(bend).mul(snake.x)).toVar();
+            const strength = smoothstep(size.y.mul(form.z).mul(0.5), size.y.mul(0.5), across.sub(form.w.mul(come)).abs()).oneMinus().mul(smoothstep(run.mul(0.5).sub(rise), run.mul(0.5), abs(come)).oneMinus());
+            const face = u.mul(u).mul(form.x).add(1);
+            const hump = u.lessThan(0).select(exp(u.mul(u).mul(form.y.negate())), pow(face, -1.3)).mul(strength);
+            const lean = hump.mul(size.x).mul(u).mul(u.lessThan(0).select(form.y.mul(-2), face.reciprocal().mul(form.x).mul(-2.6))).div(size.z).toVar();
+            // Where the crest line bends, the slope turns with it.
+            const aside = lean.mul(cos(bend).mul(snake.x).mul(snake.y)).negate();
+            total.addAssign(vec3(hump.mul(size.x), lean.mul(place.z).add(aside.mul(place.w)), lean.mul(place.w).sub(aside.mul(place.z))));
             return vec4(total.mul(smoothstep(0.15, this.shoal, this.depth(p))).add(vec3(this.level, 0, 0)), hump);
         });
     }
@@ -67,7 +74,11 @@ export class SeaNodes {
         if (r) {
             this.roller.place.value.set(r.x, r.z, r.dx, r.dz);
             this.roller.size.value.set(r.height, r.width, r.crest, r.apart);
+            this.roller.form.value.set(r.face, r.back, r.full, r.peel);
+            this.roller.snake.value.set(r.snake, r.turn, 0);
             this.roller.run.value = r.run;
+            this.roller.rise.value = r.rise;
+            this.roller.lip.value.set(r.lip, r.throw);
             this.roller.curl.value = r.curl;
         } else {
             this.roller.size.value.x = 0;
@@ -82,11 +93,12 @@ export class SeaNodes {
         if (!r) return;
         this.roller.size.value.x = r.height;
         this.roller.size.value.z = r.crest;
-        const along = (eye.x - r.x) * r.dx + (eye.z - r.z) * r.dz;
-        const inside = Math.max(-r.run / 2 + 24, Math.min(r.run / 2 - 24, along));
-        const at = sea.rollerAt(r.x + r.dx * inside, r.z + r.dz * inside, t);
+        this.roller.snake.value.z = t * r.slither;
+        const along = (eye.x - r.x) * r.dx + (eye.z - r.z) * r.dz, across = (eye.x - r.x) * r.dz - (eye.z - r.z) * r.dx;
+        const inside = Math.max(-r.run / 2 + r.rise, Math.min(r.run / 2 - r.rise, along));
+        const at = sea.rollerAt(r.x + r.dx * inside + r.dz * across, r.z + r.dz * inside - r.dx * across, t);
         this.roller.front.value = this.front = at.front;
-        this.roller.window.value = this.window = at.strength;
+        this.roller.window.value = this.window = at.up;
     }
 }
 

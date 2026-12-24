@@ -82,9 +82,11 @@ export function ride(c, input, world, t, emit, swift = 1) {
     const beached = clamp((0.55 - depth) / 0.6, 0, 1) * (1 - 0.5 * world.packed(c.x, c.z));
     c.shallow = c.flying ? 0 : beached;
 
-    const top = topSpeed(c) * swift * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1);
+    // A wave lends its own speed to whoever stays on its face, and takes it back when he falls off.
+    const roller = c.flying ? null : sea.rollerAt(c.x, c.z, t), surf = roller && sea.waves.roller.surf, lift = surf ? sea.lift(roller) * (1 - beached) : 0;
+    const alone = topSpeed(c) * swift * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1), top = alone + Math.max(0, lift && surf.pace * swift - alone) * lift;
     if (!c.flying) {
-        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0), pull = c.cough ? push / 2 : push;
+        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0) + (lift && surf.push * lift * c.throttle), pull = c.cough ? push / 2 : push;
         if (along < top) along += pull * Math.max(0, 1 - along / top) * dt;
         else along += (top - along) * 1.3 * dt;
         if (brake) along = along > 0.4 ? Math.max(0, along - H.brake * brake * dt) : Math.max(-H.reverse, along - 7 * brake * dt);
@@ -124,9 +126,12 @@ export function ride(c, input, world, t, emit, swift = 1) {
         c.vz = along * c2 + slide * s2;
     }
 
-    // The breaker carries whatever sits on its face.
-    const roller = sea.rollerAt(c.x, c.z, t);
-    if (!c.flying && roller?.strength > 0.2 && roller.gap > -1 && roller.gap < sea.waves.roller.crest * 0.7) {
+    // The breaker carries whatever sits on its face. One to surf holds him there, as firmly as he lets it.
+    if (lift) {
+        const { speed, dx, dz } = sea.waves.roller, more = speed + (surf.best - roller.gap) * 0.7 - c.vx * dx - c.vz * dz, k = more * (more > 0 ? surf.hold : surf.slip) * lift * (1 - 0.8 * Math.abs(c.steer)) * dt;
+        c.vx += dx * k;
+        c.vz += dz * k;
+    } else if (roller?.strength > 0.2 && !surf && roller.gap > -1 && roller.gap < sea.waves.roller.crest * 0.7) {
         c.vx += sea.waves.roller.dx * 5 * dt;
         c.vz += sea.waves.roller.dz * 5 * dt;
     }

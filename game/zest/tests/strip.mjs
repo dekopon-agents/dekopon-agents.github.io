@@ -36,7 +36,18 @@ const shore = (course, park, more = {}) => ({ frames: 12, apart: park ? 14 : 8, 
     game.autopilot = { steer: () => ({ throttle: park ? 0 : 0.6, brake: 0, steer: 0, hop: false, boost: false }) };
 }, with: { course, park, ...more } });
 
+/** Along the wave of a course that has one, from s onwards on lap one. high: from the air. shoulder: beside him, looking along the wall. */
+const surf = (course, s, more = {}) => ({ frames: 12, apart: 40, wait: 1, ...more, setup: async (game, { course, s, lap = 0 }) => {
+    await game.start(course, { mode: "tour" });
+    const { race } = game, { player } = race;
+    game.autopilot = window.pilot(race);
+    for (let i = 0; i < 60 * 120 && !(race.time > 1 && player.lap === lap && player.s > s && player.s < s + 40); i++) game.update(1 / 60);
+}, with: { course, s, ...more } });
+
 const MOMENTS = {
+    "surf-hang": surf("hang-tangerine", 330),
+    "surf-hang-high": surf("hang-tangerine", 330, { frames: 4, apart: 120, from: game => { const { x, z } = game.race.player.craft; return { eye: [x + 30, 42, z - 55], at: [x - 25, 0, z] }; } }),
+    "surf-hang-side": surf("hang-tangerine", 400, { frames: 4, apart: 60, from: game => { const { x, y, z } = game.race.player.craft; return { eye: [x - 14, y + 1.2, z - 9], at: [x, y + 0.6, z] }; } }),
     "flying-fish": leap("sunny-side-up", 470), salmon: leap("cedar-cove", 590), frog: leap("sandbox-shoals", 250), manta: leap("sunset-zest", 250),
     // It has no course of its own yet, so it borrows one.
     sailfish: leap("sunny-side-up", 470, { animal: "sailfish" }),

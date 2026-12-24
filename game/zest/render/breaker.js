@@ -7,7 +7,7 @@ const ALONG = 320, OVER = 28;
 export class Breaker {
     constructor({ nodes, sky, maps, colors }) {
         this.nodes = nodes;
-        const { place, size, front, window, curl } = nodes.roller;
+        const { place, size, form, snake, lip, front, window, curl } = nodes.roller;
         const t = nodes.time;
         const positions = [], index = [];
         for (let i = 0; i <= ALONG; i++) for (let j = 0; j <= OVER; j++) positions.push(i / ALONG * 2 - 1, j / OVER, 0);
@@ -28,17 +28,18 @@ export class Breaker {
             return vec2(bend(0.30, 0.04, mix(float(0.14), 0.80, open), mix(float(0.18), 0.98, open)), bend(0.46, 0.94, mix(float(0.92), 1.46, open), mix(float(0.90), 0.36, open)));
         };
         const shape = Fn(([u, v]) => {
-            const across = u.mul(size.y).mul(0.46);
-            const strength = smoothstep(0.62, 1.0, abs(u)).oneMinus().mul(window);
+            const aside = u.mul(size.y).mul(0.46), across = aside.add(form.w.mul(front));
+            const strength = smoothstep(form.z.mul(1.033), 1.0, abs(u)).oneMinus().mul(window);
             const wander = sin(across.mul(0.21).add(t.mul(0.5))).mul(0.10).add(sin(across.mul(0.63).sub(t.mul(0.9))).mul(0.05));
             // The lip folds back into the crest before the breaker itself runs out.
             const open = saturate(smoothstep(0.36, 0.68, abs(u)).oneMinus().mul(window).mul(curl).mul(wander.add(0.95)));
             const h = size.x.mul(strength), long = size.z;
-            const root = place.xy.add(place.zw.mul(front.add(long.mul(0.30)))).add(vec2(place.w, place.z.negate()).mul(across));
+            const leaves = front.add(sin(across.sub(snake.z).mul(snake.y)).mul(snake.x)).add(long.mul(lip.x));
+            const root = place.xy.add(place.zw.mul(leaves)).add(vec2(place.w, place.z.negate()).mul(across));
             const at = hook(v, open);
             const drip = sin(across.mul(2.9).add(t.mul(3))).mul(sin(across.mul(1.3).sub(t.mul(2)))).mul(0.05).mul(v.mul(v));
-            const a = front.add(long.mul(0.30)).add(at.x.sub(0.30).mul(h));
-            const y = nodes.surface(root).x.add(at.y.sub(0.46).sub(drip).mul(h)).sub(0.03);
+            const a = leaves.add(at.x.sub(0.30).mul(h).mul(lip.y));
+            const y = nodes.surface(root).x.add(at.y.sub(0.46).sub(drip).mul(h).mul(lip.y)).sub(0.03);
             return vec3(place.x.add(place.z.mul(a)).add(place.w.mul(across)), y, place.y.add(place.w.mul(a)).sub(place.z.mul(across)));
         });
         const at = shape(grid.x, grid.y);

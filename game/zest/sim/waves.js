@@ -3,8 +3,24 @@
 
 export const SWELLS = 4;
 const GRAVITY = 9.81;
-/** How sharply the front of the breaker falls away; the back is a long gentle slope. */
-export const ROLLER_FACE = 9;
+/** What a breaker is if its course says no more. */
+const ROLLER = {
+    every: 26, width: 60, run: 182, crest: 5, speed: 7, height: 3.5, curl: 1,
+    // How sharply its front falls away and how sharply its back does, and the share of half its width that stands at full height.
+    face: 9, back: 0.22, full: 0.6,
+    // Where on the face its lip leaves it, in crest lengths, and how far it is thrown.
+    lip: 0.3, throw: 1,
+    // Metres over which it rises and dies at the ends of its run, how far along its crest it breaks for every metre it comes on, and seconds it runs behind the clock.
+    rise: 24, peel: 0, late: 0,
+    // Its crest line snakes: metres to each side, metres from bend to bend along the crest, and how fast the bends run along it.
+    snake: 0, bend: 80, slither: 6,
+    // What it does for whoever stays on it, or null.
+    surf: null
+};
+/** Riding a wave: the speed it carries him at, how far in front of the crest is best, where the good of it ends, how much
+ *  of the good there is on the rest of the face, and how firmly it
+ *  pushes him on ahead of it and holds him back. */
+const SURF = { pace: 24, best: 3.4, foot: 9.5, plain: 0.55, hold: 6, slip: 1, push: 10 };
 
 /** Average of 2*((1+sin)/2)^s over a cycle, so sharpened crests still sit around sea level. */
 function centre(sharp) {
@@ -18,6 +34,7 @@ function centre(sharp) {
  * swell: { from: compass degrees it travels toward, length, height, sharp }
  * roller: { x, z, toward, height, width, run, crest, every, speed, curl } is a train of big breakers
  * crossing a patch of sea width wide and run long, one passing any point every so many seconds.
+ * How to make one that can be surfed is in courses/WAVES.md.
  * shoal: depth in metres where waves reach full height, so water near a beach stays calm.
  */
 export function pack({ swells = [], roller, shoal = 3.2 } = {}) {
@@ -34,8 +51,10 @@ export function pack({ swells = [], roller, shoal = 3.2 } = {}) {
     }
     if (roller) {
         const angle = roller.toward * Math.PI / 180;
-        const r = packed.roller = { every: 26, width: 60, run: 182, crest: 5, speed: 7, height: 3.5, curl: 1, ...roller, dx: Math.sin(angle), dz: Math.cos(angle) };
+        const r = packed.roller = { ...ROLLER, ...roller, dx: Math.sin(angle), dz: Math.cos(angle) };
         r.apart = r.every * r.speed;
+        r.turn = 2 * Math.PI / r.bend;
+        r.surf = r.surf && { ...SURF, ...r.surf };
     }
     return packed;
 }
@@ -57,17 +76,33 @@ export class Sea {
         this.depthAt = depthAt;
     }
 
-    /** Distance ahead of the nearest breaker's crest line, and how tall breakers stand at a point (0 to 1). */
+    /** Distance ahead of the nearest breaker's crest line, how tall breakers stand at a point (0 to 1), and how far that one has come, its bends aside. */
     rollerAt(x, z, t) {
         const r = this.waves.roller;
         if (!r) return null;
         const px = x - r.x, pz = z - r.z;
         const along = px * r.dx + pz * r.dz;
         const across = px * r.dz - pz * r.dx;
-        const behind = along - t * r.speed + r.apart;
+        const aside = r.snake * Math.sin((across - t * r.slither) * r.turn), behind = along - aside - (t - r.late) * r.speed + r.apart;
         const gap = behind - Math.floor(behind / r.apart) * r.apart - r.apart / 2;
-        const strength = (1 - smooth(r.width * 0.30, r.width * 0.5, Math.abs(across))) * (1 - smooth(r.run / 2 - 24, r.run / 2, Math.abs(along - gap)));
-        return { gap, across, strength, front: along - gap };
+        const front = along - aside - gap, up = 1 - smooth(r.run / 2 - r.rise, r.run / 2, Math.abs(front));
+        return { gap, across, front, up, strength: up * (1 - smooth(r.width * r.full / 2, r.width * 0.5, Math.abs(across - r.peel * front))) };
+    }
+
+    /** How good a place on a wave this is to surf: 1 on its best line, some of that on the rest of its face, 0 behind it, at its foot and off its ends. */
+    lift({ gap, strength }) {
+        const { surf } = this.waves.roller;
+        if (!surf) return 0;
+        const { best, foot, plain } = surf, near = 1 - smooth(0.7, 2.2, Math.abs(gap - best));
+        return strength * smooth(-1.2, 0.4, gap) * (1 - smooth(best + 1.5, foot, gap)) * (plain + (1 - plain) * near);
+    }
+
+    /** How far to the right of a line to be for the best of the wave at a time, as near as can be to where he is now, or null where there is none. at: { x, z, yaw } on the line. */
+    ridden(at, t, now = 0, more = 0) {
+        const r = this.waves.roller, { gap, up, across, front } = this.rollerAt(at.x, at.z, t);
+        if (up < 0.5 || Math.abs(across - r.peel * front) > r.width) return null;
+        const toward = r.dz * Math.sin(at.yaw) - r.dx * Math.cos(at.yaw), offset = (r.surf.best + more - gap) / toward, apart = Math.abs(r.apart / toward);
+        return offset + Math.round((now - offset) / apart) * apart;
     }
 
     height(x, z, t) {
@@ -80,9 +115,9 @@ export class Sea {
         h *= grouping(x, z, t);
         const roller = this.rollerAt(x, z, t);
         if (roller?.strength) {
-            const { height, crest } = this.waves.roller;
+            const { height, crest, face, back } = this.waves.roller;
             const u = roller.gap / crest;
-            h += height * roller.strength * (u < 0 ? Math.exp(-u * u * 0.22) : (1 + u * u * ROLLER_FACE) ** -1.3);
+            h += height * roller.strength * (u < 0 ? Math.exp(-u * u * back) : (1 + u * u * face) ** -1.3);
         }
         return h * smooth(0.15, this.waves.shoal, this.depthAt(x, z)) + this.level;
     }

@@ -29,6 +29,9 @@ export class Driver {
         const speed = speedOf(c);
         const ahead = 7 + speed * 0.62;
         let offset = taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
+        // On a wave worth riding the best line is wherever its face will be by the time he gets there.
+        const surfed = world.sea.waves.roller?.surf ? world.sea.ridden(route.at(racer.s + ahead, 0, this.at ??= {}), t + ahead / Math.max(8, speed), racer.offset, taste.wide * 0.3) : null;
+        if (surfed !== null) offset = Math.max(-ROOM, Math.min(ROOM, surfed));
         // Round the buoy coming up before looking past it, or the short cut leads down its wrong side.
         const buoy = world.buoys[racer.next];
         let reach = ahead;
@@ -58,8 +61,8 @@ export class Driver {
         const bend = Math.abs(wrap(far - near)) / 0.7;
         if (bend > 1.3 && speed > 13 && !dare) { input.throttle = 0.25; input.brake = Math.max(input.brake, Math.min(0.6, bend - 1.3)); }
         input.hop = false;
-        if (c.meter > taste.boost && Math.abs(want) < 0.22 && bend < 0.7 && !c.flying) this.boosting = true;
-        if (c.meter < 0.06 || Math.abs(want) > 0.5 || bend > 1.1) this.boosting = false;
+        if (c.meter > taste.boost && Math.abs(want) < 0.22 && bend < 0.7 && !c.flying && surfed === null) this.boosting = true;
+        if (c.meter < 0.06 || Math.abs(want) > 0.5 || bend > 1.1 || surfed !== null) this.boosting = false;
         input.boost = Boolean(this.boosting);
         if (c.flying) {
             if (c.air < STEPS_IN && this.wants === undefined) {
@@ -74,7 +77,7 @@ export class Driver {
             }
         } else {
             this.wants = undefined;
-            if (taste.hops && !dare && speed > 12 && !c.hopRest) {
+            if (taste.hops && !dare && surfed === null && speed > 12 && !c.hopRest) {
                 // Hop just before the top of a crest, where it pays most.
                 const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
                 const here = world.surface(c.x, c.z, t), next = world.surface(c.x + sin * 2.4, c.z + cos * 2.4, t), later = world.surface(c.x + sin * 5, c.z + cos * 5, t);
@@ -86,3 +89,5 @@ export class Driver {
 }
 
 const STEPS_IN = 0.1;
+/** How far off the line he goes for a wave. */
+const ROOM = 20;
