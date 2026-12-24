@@ -239,40 +239,116 @@ test("nothing is bought until the button that names the price", async ({ page })
 
 test.describe("on a phone that prefers less motion", () => {
     test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
-    test("touch steers and throttles", async ({ page }) => {
+    /** Real fingers: { id: [x, y] } is every one on the glass, and after is how many milliseconds have gone by. */
+    async function hands(page) {
+        const session = await page.context().newCDPSession(page);
+        let timestamp = 1000;
+        return (type, fingers = {}, after = 20) => session.send("Input.dispatchTouchEvent", { type, timestamp: timestamp += after / 1000, touchPoints: Object.entries(fingers).map(([id, [x, y]]) => ({ id: Number(id), x, y })) });
+    }
+    const middle = async (page, selector) => { const { x, y, width, height } = await page.locator(selector).boundingBox(); return [x + width / 2, y + height / 2]; };
+
+    test("two thumbs: one steers and hops, the other goes, boosts and brakes", async ({ page }) => {
         await open(page);
         await page.locator("#start").tap();
         await ready(page);
         expect(await page.evaluate(() => window.game.view.calm)).toBe(true);
-        await page.evaluate(() => window.game.app.race("sunny-side-up", "free"));
+        await page.evaluate(() => { const { app } = window.game; app.save.data.seen.drive = true; return app.race("sunny-side-up", "free"); });
+        // Whoever learnt the old buttons is told, once.
+        await expect(page.locator(".hud-tip")).toContainText("New:");
+        expect(await page.evaluate(() => window.game.app.save.data.seen.thumbs)).toBe(true);
         await step(page, 3.2);
-        const pad = await page.locator(".touch-pad").boundingBox(), go = await page.locator(".touch-throttle").boundingBox();
-        await page.evaluate(({ pad, go }) => {
-            const send = (selector, type, id, x, y) => document.querySelector(selector).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, clientX: x, clientY: y }));
-            Element.prototype.setPointerCapture = () => {};
-            send(".touch-throttle", "pointerdown", 11, go.x + 20, go.y + 20);
-            send(".touch-pad", "pointerdown", 12, pad.x + 60, pad.y + 40);
-            send(".touch-pad", "pointermove", 12, pad.x + 110, pad.y + 40);
-        }, { pad, go });
-        const yaw = await page.evaluate(() => window.game.race.player.craft.yaw);
+        const touch = await hands(page), left = await middle(page, ".touch-pad"), right = await middle(page, ".slide b"), at = (dx, dy) => ({ 1: [left[0] + dx, left[1]], 2: [right[0], right[1] - dy] });
+        const now = () => page.evaluate(() => { const { game } = window, { input } = game.app, c = game.race.player.craft, { throttle, brake, boost, steer } = input.out; return { at: input.slide.state, throttle, brake, boost, steer, boosting: c.boosting, yaw: c.yaw, speed: Math.hypot(c.vx, c.vz) }; });
+        const { yaw } = await now();
+        await touch("touchStart", { 1: left });
+        await touch("touchStart", at(0, 0));
+        await touch("touchMove", at(50, 60));
         await step(page, 1.5);
-        const c = await page.evaluate(() => { const { yaw, vx, vz } = window.game.race.player.craft; return { yaw, speed: Math.hypot(vx, vz) }; });
-        expect(c.speed).toBeGreaterThan(5);
-        expect(Math.abs(c.yaw - yaw)).toBeGreaterThan(0.2);
-        // What he holds is on the button that throws it, clear of the others and of the screen's edge.
+        const riding = await now();
+        expect(riding).toMatchObject({ at: "give", throttle: 1, boost: false });
+        expect(riding.speed).toBeGreaterThan(5);
+        expect(Math.abs(riding.yaw - yaw)).toBeGreaterThan(0.2);
+        await page.evaluate(() => { window.game.race.player.craft.meter = 1; });
+        await touch("touchMove", at(0, 84));
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "boost", boosting: true });
+        await touch("touchMove", at(0, -40));
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "brake", throttle: 0, brake: 1, boosting: false });
+        // Taken by a call in the middle of a boost.
+        await touch("touchMove", at(50, 90));
+        await touch("touchCancel");
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "rest", throttle: 0, brake: 0, boost: false, steer: 0 });
+        await step(page, 1);
+        const hops = () => page.evaluate(() => { const { hud } = window.game.app; if (hud.counted === undefined) { const real = hud.event.bind(hud); hud.counted = 0; hud.event = (e, race) => { if (e.type === "hop") hud.counted++; real(e, race); }; } return hud.counted; });
+        await hops();
+        for (const dx of [30, -30, 25, -40]) { await touch("touchStart", { 1: left }, 60); await touch("touchMove", { 1: [left[0] + dx, left[1]] }, 40); await touch("touchEnd", {}, 40); }
+        await step(page, 0.3);
+        expect(await hops()).toBe(0);
+        await touch("touchStart", { 1: left }, 900);
+        await touch("touchEnd", {}, 70);
+        await touch("touchStart", { 1: left }, 110);
+        await touch("touchMove", { 1: [left[0] + 60, left[1]] }, 40);
+        await step(page, 0.3);
+        expect(await hops()).toBe(1);
+        expect((await now()).steer).toBe(1);
+        await touch("touchEnd");
+        // What he holds is on the button that throws it, while the other thumb goes on steering.
         await page.evaluate(() => { const { food } = window.game.race.player; food.held = 3; food.using = 0; });
         await step(page, 0.05);
         await expect(page.locator(".touch-item img")).toHaveAttribute("src", /item-banana/);
-        const boxes = await page.locator(".touch-side button").evaluateAll(buttons => buttons.filter(b => b.offsetParent).map(b => { const { left, right, top, bottom } = b.getBoundingClientRect(); return { left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2, r: (right - left) / 2 }; }));
-        expect(boxes.length).toBeGreaterThan(4);
-        for (const [i, a] of boxes.entries()) {
-            expect(a.left >= 0 && a.top >= 0 && a.right <= 844 && a.bottom <= 390).toBe(true);
-            for (const b of boxes.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 1);
-        }
-        const button = await page.locator(".touch-item").boundingBox();
-        await page.evaluate(({ x, y }) => document.querySelector(".touch-item").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 13, clientX: x + 20, clientY: y + 20 })), button);
+        const toss = await middle(page, ".touch-item");
+        await touch("touchStart", { 1: left }, 900);
+        await touch("touchStart", { 1: left, 5: toss });
+        await touch("touchEnd");
+        expect((await now()).at).toBe("rest");
         await step(page, 0.5);
         expect(await page.evaluate(() => window.game.race.items.things.filter(t => t.item === "banana").length)).toBe(1);
+    });
+
+    test("whatever is said keeps to the side, clear of the thumbs, in every size and with the thumbs swapped", async ({ page }) => {
+        await open(page);
+        await page.locator("#start").tap();
+        await ready(page);
+        await page.evaluate(() => window.game.app.race("sunny-side-up", "tour"));
+        await step(page, 3.5);
+        for (const [width, height] of [[667, 375], [844, 390], [375, 667], [402, 874]]) for (const swapped of [false, true]) for (const hit of [false, true]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(({ swapped, hit }) => {
+                const { app, race } = window.game, { hud } = app;
+                app.save.data.settings.swapped = swapped;
+                hud.swap();
+                Object.assign(race.player, { wrong: 9, shield: true, bucket: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
+                race.player.food.held = 3;
+                hud.shown = 12340;
+                hud.hint("Limey: “I brought a towel, a snack and a plan”");
+                hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");
+                hud.pop("Keep right of red", null, "bad.wrong");
+                hud.news.replaceChildren();
+                if (hit) hud.note("bad", 60000, "Wriggle! ", app.key("hop", 1));
+                hud.shout("Final lap", "lap", 60000);
+                hud.update(race, 0.016);
+            }, { swapped, hit });
+            const boxes = await page.evaluate(() => Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-item", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; })));
+            // These rows are wider than what is in them.
+            for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]])
+                Object.assign(boxes[row], await page.evaluate(inside => { const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width); return { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) }; }, inside));
+            Object.assign(boxes[".hud-big div"], { left: width / 2 - 60, right: width / 2 + 60 });
+            const where = width + "x" + height + (swapped ? " swapped" : "") + (hit ? " and hit" : "");
+            for (const [name, a] of Object.entries(boxes)) {
+                expect(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height, name + " is on the screen, " + where).toBe(true);
+                for (const [other, b] of Object.entries(boxes)) if (name < other) expect(a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1, [name, "on", other, where, JSON.stringify([a, b])].join(" ")).toBe(false);
+            }
+            // He is in the middle of the screen, from a third of the way down.
+            expect(boxes[".hud-feed"].bottom, where).toBeLessThan(height * 0.42);
+            expect(boxes[".hud-feed"].left, where).toBeGreaterThan(width < height ? width * 0.3 : width * 0.55);
+            const lines = await page.locator(".hud-feed :is(.pop, .hud-tip > div)").evaluateAll(all => all.filter(e => e.offsetParent).length);
+            expect(lines, where).toBe(hit || width > height ? 1 : 2);
+            await expect(page.locator(".hud-news p")).toHaveCount(hit ? 1 : 0);
+            // The slider must not take the throw button's touches.
+            expect(await page.evaluate(() => { const b = document.querySelector(".touch-item"), { left, top, width, height } = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(left + width / 2, top + height / 2)); }), where).toBe(true);
+        }
     });
 });
 
