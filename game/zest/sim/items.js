@@ -129,7 +129,7 @@ const ROUND = 1.19, TWICE = 1.72;
 
 /** What each does to a craft it reaches; nx and nz point away from where it came. */
 const SUFFER = {
-    [SEEDS](c) { c.level = Math.max(0, c.level - 1); c.wobble = 1.2; slow(c, 0.86); },
+    [SEEDS](c, nx, nz, trails) { if (!trails) c.level = Math.max(0, c.level - 1); c.wobble = 1.2; slow(c, 0.86); },
     [FRUIT](c, nx, nz) { slow(c, 0.70); c.vx += nx * 5; c.vz += nz * 5; c.wobble = 1.2; },
     [BANANA](c) { slow(c, 0.92); c.spinout = ROUND; },
     [NET](c) { slow(c, 0.75); c.netted = NETTED; },
@@ -402,7 +402,7 @@ export class Items {
         food.safe = GRACE;
         food.struck = { kind, from, id, tick: this.tick, blocked };
         food.hits = [...food.hits.slice(-3), food.struck];
-        if (!blocked) SUFFER[kind](c, nx, nz);
+        if (!blocked) SUFFER[kind](c, nx, nz, race.trails(racer));
         this.tellHit(racer);
         return true;
     }

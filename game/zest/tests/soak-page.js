@@ -2,7 +2,7 @@
 export { start } from "./stage.js";
 import { QUALITY } from "../render/stage.js";
 
-const { course, states, seconds, points, frames, without, pair, set, quality, dark = false, show = false, botanical = false, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const { course, states, seconds, points, frames, without, pair, set, quality, dark = false, show = false, botanical = false, riders = 0, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body) });
 
@@ -177,7 +177,17 @@ async function main() {
         return { gpu: mean(x => x.gpu), wall: mean(x => x.wall), each: list.map(x => x.gpu ?? x.wall), split: Object.fromEntries(names.map(name => [name, round(list.reduce((sum, x) => sum + (x.split?.[name] ?? 0), 0) / list.length)])) };
     };
     const ahead = async (long, stop = () => false) => { game.manual = true; for (let t = 0; t < long && !stop(); t += 1 / 60) { game.update(1 / 60); if (Math.round(t * 60) % 120 === 0) await wait(0); } };
-    const ride = async () => { app.panel.replaceChildren(); await app.race(course, "tour"); game.autopilot = window.pilot(game.race); };
+    // Auras come and go by themselves, so they are stopped where they are made.
+    if (without.includes("auras")) game.view.auras.update = () => {};
+    const ride = async () => {
+        app.panel.replaceChildren();
+        await app.race(course, "tour");
+        if (!riders) return game.autopilot = window.pilot(game.race);
+        // A room full of friends in full kit.
+        await game.start(course, { catchUp: true, riders: window.presets.slice(0, riders).map(({ outfit }, seat) => ({ seat, name: "Rider", outfit: window.dressed(outfit), mine: seat === 0 })) });
+        const { race } = game, pilots = race.racers.map((_, i) => window.pilot(race, {}, i + 3));
+        game.autopilot = { steer: (racer, ...more) => { race.racers.forEach((r, i) => { r.near = []; r.act = { ...pilots[i].steer(r, ...more) }; }); return race.player.act; } };
+    };
 
     /** Eight friends in full kit, and with items all of them throwing whatever they can. Hits show but change nothing, so both ways are the same race. */
     const crowd = async items => {

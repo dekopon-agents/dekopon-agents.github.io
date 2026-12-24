@@ -14,7 +14,7 @@ const CLOCKS = [0, 4, -4, 8, -8.5, 2, -6, 8.5];
 /** Off by how much, for whoever is as close as six metres, as drawn; and how often a correction is over a metre. */
 function measure(id, { seed, ticks, count = 8, clocks = CLOCKS, link = LINK, laps = 2, from = 120 }) {
     // Nobody can know beforehand that a friend will slip on something, so the food fight has marks of its own.
-    const all = screens(id, { seed, laps, count, items: false }), close = [], last = new Map();
+    const all = screens(id, { seed, laps, count, catchUp: true, items: false }), close = [], last = new Map();
     let jumps = 0, watched = 0;
     together({ screens: all, link, clocks, seed, ticks, each(n) {
         if (n < from) return;

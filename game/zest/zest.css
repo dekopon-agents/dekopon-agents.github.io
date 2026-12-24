@@ -149,10 +149,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 /* The way back takes the compass's place at the top edge. */
 .hud-lost { display: none; align-items: center; justify-content: center; gap: .5rem; font-size: clamp(1.2rem, 3.4vmin, 1.8rem); line-height: 1; }
 .hud-lost.on { display: flex; }
-.hud-lost svg { flex: none; width: clamp(2.5rem, 7vmin, 4rem); fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
+.hud-lost svg { flex: none; width: clamp(1.9rem, 7vmin, 2.4rem); fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
 .hud-time { font-size: clamp(1.7rem, 5vmin, 2.9rem); font-variant-numeric: tabular-nums; }
-/* So that a word under it still has room. */
-.hud-lost.on ~ .hud-time { line-height: 1.1; }
 .hud-time.hurry { color: #ff9b85; animation: pulse 1s infinite; }
 .hud-right { position: absolute; right: var(--r); top: var(--t); text-align: right; }
 .hud-points { display: flex; align-items: baseline; justify-content: flex-end; gap: .6rem; }
@@ -332,6 +330,12 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .ui > .names { overflow: hidden; contain: strict; isolation: isolate; }
 .name-tag { position: absolute; left: 0; top: 0; display: block; padding: .08em .6em .14em; font-size: 1.05rem; white-space: pre; color: #fffaf1; background: rgb(12 78 92 / .82); border: .14em solid var(--seat); border-radius: 999px; transform-origin: 50% 100%; will-change: transform; }
 .name-tag::after { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: .42em solid transparent; border-top-color: var(--seat); border-bottom: 0; }
+.afar-mark { position: absolute; top: -1.1rem; right: max(.7rem, env(safe-area-inset-right)); display: flex; align-items: center; gap: .3rem; padding: .1rem .55rem .14rem .35rem; font-size: 1rem; font-variant-numeric: tabular-nums; color: #fffaf1; background: rgb(12 78 92 / .74); border: .14rem solid var(--seat); border-radius: 999px; z-index: 2000; }
+.afar-mark.left { right: auto; left: max(.7rem, env(safe-area-inset-left)); }
+/* Beside the map. */
+.touching .afar-mark.left { left: calc(max(.8rem, env(safe-area-inset-left)) + 6.6rem); }
+.afar-mark svg { width: 1.25rem; height: 1.25rem; fill: var(--seat); stroke: #fffaf1; stroke-width: 1.6; stroke-linejoin: round; }
+.afar-mark b { font-weight: 600; }
 .name-tag b { display: block; max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .ui > .crew { inset: max(.8rem, env(safe-area-inset-top)) auto auto max(.8rem, env(safe-area-inset-left)); width: min(18.5rem, 44vw); max-height: calc(100dvh - 1.6rem); overflow: auto; padding: .8rem .9rem .9rem; background: var(--cream); border: .35rem solid var(--teal); border-radius: 1.5rem; box-shadow: var(--shade); pointer-events: auto; scrollbar-width: thin; scrollbar-color: var(--teal) transparent; }
 .crew-body { display: grid; gap: .55rem; }
@@ -413,6 +417,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   /* The throw button is where the map was. */
   .touching .swapped .hud-map { left: auto; right: var(--r); top: calc(var(--t) + 8.9rem); }
   .touching .swapped .hud-holding { top: calc(var(--t) + 4.8rem); }
+  /* A friend's mark stays off it on either side. */
+  .touching .afar-mark:not(.left) { right: calc(max(.8rem, env(safe-area-inset-right)) + 5.8rem); }
   /* Short as it is, a tip steps aside for what has just happened. */
   .hud-feed:has(.pop) > :is(.hud-teach, .hud-tip) { display: none; }
   h1 img { width: min(20rem, 82vw); }
@@ -462,12 +468,12 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .ui > .crew { width: min(16rem, 62vw); max-height: 46dvh; }
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   /* The clock is where the buttons would be, and the way back is as wide as the gap. */
-  .touching .touch-top { top: calc(var(--t) + 5.6rem); }
-  .touching .hud-feed { margin-top: 6.9rem; }
+  .touching .touch-top { top: calc(var(--t) + 5.85rem); }
+  .touching .hud-feed { margin-top: 7.15rem; }
   .touching .hud-compass { width: 6.5rem; }
   .touching .hud-lost { flex-direction: column; gap: 0; font-size: 1.05rem; }
   .touching .hud-lost.on ~ .hud-time { display: none; }
-  .veil:not(.on) ~ .news, [data-screen="race"] .ui > .toasts { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 8.7rem); }
+  .veil:not(.on) ~ .news, [data-screen="race"] .ui > .toasts { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 8.95rem); }
   /* Over the steering, where there is room. */
   .touching .hud-gauge { left: var(--l); bottom: calc(var(--b) + 7.2rem); }
   .touching .swapped .hud-gauge { right: var(--r); }

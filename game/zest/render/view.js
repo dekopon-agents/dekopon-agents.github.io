@@ -22,6 +22,7 @@ import { staged } from "./finale.js";
 import { Larder } from "./items.js";
 import { Life, wild } from "./life.js";
 import { Markers, pointer } from "./markers.js";
+import { Auras } from "./aura.js";
 import { noise } from "../sim/terrain.js";
 import { shape } from "../sim/raise.js";
 import { ARCH } from "../sim/world.js";
@@ -96,8 +97,9 @@ export class View {
         this.soil = new Soil({ maps, time: this.nodes.time, level: this.nodes.level });
         this.weather = new Weather(this.nodes.time, this.quality.spray);
         this.lights = new Lights(this.nodes.time);
+        this.auras = new Auras(this.nodes.time);
         this.place = new THREE.Group();
-        scene.add(this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, this.weather.mesh, this.lights.mesh);
+        scene.add(this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, this.weather.mesh, this.lights.mesh, this.auras.mesh);
         this.spray.add(scene);
         this.sparks = new Sparks();
         this.marker = pointer();
@@ -378,7 +380,7 @@ export class View {
             this.sky.setShadow(20);
         }
         this.inside = on;
-        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, sky.backdrop.mesh, this.weather.mesh, this.lights.mesh, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
+        for (const o of [this.water.mesh, this.froth.mesh, this.breaker.mesh, this.place, sky.clouds, sky.backdrop.mesh, this.weather.mesh, this.lights.mesh, this.auras.mesh, ...this.spray.meshes, ...this.racers.map(r => r.root)]) o.visible = !on;
         if (!on && this.world) this.relight();
     }
 
@@ -779,6 +781,7 @@ export class View {
     }
 
     render() {
+        if (!this.inside) this.auras.update(this, this.race);
         if (this.scenery && !this.inside) {
             const moved = this.sight.look(this.camera) || this.fresh;
             if (moved) this.scenery.settle(this.sight);
