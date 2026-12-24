@@ -46,13 +46,15 @@ test("whoever parks by a crab is pinched, hops, and loses nothing", () => {
     for (const world of WORLDS) {
         const race = parked(world), { player } = race, { craft: c } = player;
         c.level = 3;
+        const { x, z } = c;
         let highest = 0;
         const rest = c.y, seen = steps(race, 4, () => { highest = Math.max(highest, c.y - rest); });
         assert.equal(seen.filter(e => e.type === "pinch").length, 1, world.course.id + ": one pinch and then some peace");
         assert.ok(highest > 0.35 && highest < 1.6, "hopped " + highest);
         assert.equal(c.level, 3);
         assert.equal(player.wipeouts, 0);
-        assert.ok(steps(race, 9).some(e => e.type === "pinch"), "but not for ever");
+        // Wet sand at low water slides him off, so he is held where he parked.
+        assert.ok(steps(race, 9, () => Object.assign(c, { x, z, vx: 0, vz: 0 })).some(e => e.type === "pinch"), "but not for ever");
     }
 });
 

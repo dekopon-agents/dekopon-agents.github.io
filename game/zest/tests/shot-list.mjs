@@ -93,10 +93,10 @@ export const SHOTS = {
     "finale-sandbox-shoals-open": surprise("sandbox-shoals", "player.lap === 1 && player.s > 432 && player.s < 600", "player.s > 446"),
     "finale-sandbox-shoals-across": surprise("sandbox-shoals", "player.lap === 1 && player.s > 440", "player.cut && player.leap && player.s > 490"),
     "finale-sandbox-shoals-paid": surprise("sandbox-shoals", "player.lap === 1 && player.s > 560", "player.bonus", 0.25),
-    "finale-sunset-zest-before": surprise("sunset-zest", "race.time > 2 && player.s > 520", "player.s > 540"),
-    "finale-sunset-zest-open": surprise("sunset-zest", "player.lap === 1 && player.s > 440 && player.s < 600", "u() > -26"),
-    "finale-sunset-zest-leap": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.leap && player.craft.air > 1.3"),
-    "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 500 && u() > -40", "player.bonus", 1.9),
+    "finale-sunset-zest-before": surprise("sunset-zest", "race.time > 2 && player.s > 560", "player.s > 580"),
+    "finale-sunset-zest-open": surprise("sunset-zest", "player.lap === 1 && player.s > 480 && player.s < 640", "u() > -26"),
+    "finale-sunset-zest-leap": surprise("sunset-zest", "player.lap === 1 && player.s > 540 && u() > -40", "player.leap && player.craft.air > 1.3"),
+    "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 540 && u() > -40", "player.bonus", 1.9),
     // What is hidden far out to sea, from where he first gets the news.
     ...Object.fromEntries(["sunny-side-up", "cedar-cove", "sandbox-shoals", "sunset-zest"].map(id => ["secret-" + id, { width: 1440, height: 810, app: true, setup: put("free", 0.1, "world => { document.body.classList.add('calm'); document.querySelector('.hud-big').replaceChildren(); const { x, z } = world.course.secret, { from = [-36, 14], up = 0 } = window.tweak; return { x: x + from[0], z: z + from[1], yaw: Math.atan2(-from[0], -from[1]) }; }", id) }])),
     // Each panel of the opening, every bubble out.

@@ -70,6 +70,8 @@ export class SeaNodes {
             this.roller.run.value = r.run;
             this.roller.curl.value = r.curl;
         } else {
+            // Out of sight, or its foam would still cross the course.
+            this.roller.place.value.set(0, 1e5, 0, 1);
             this.roller.size.value.x = 0;
             this.roller.window.value = 0;
         }

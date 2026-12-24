@@ -11,6 +11,8 @@ const STEADY = 0, FLICKER = 1, FLY = 2, BURST = 3;
 const REACH = 30;
 /** How high in the lighthouse's model its lamp hangs. */
 const LANTERN = 9.2;
+/** How high above its foot something else carries its light. */
+const HUNG = { "lantern-post": 2.1, cabin: 1.9, "pier-bay": 7.2, pavilion: 9.4, "helter-skelter": 11 };
 const BUOYS = { red: "#ff4a26", yellow: "#ffc22a" };
 
 /** Every lamp, fire, firefly and rocket on a map after dark, as soft discs in one draw. */
@@ -93,7 +95,8 @@ export function strung(world, { kind, color, on = [], flies = 0 }) {
     for (const thing of garden) if (thing.name === "lighthouse") points.push({ x: thing.x, y: thing.y + LANTERN * thing.size[1], z: thing.z, size: 9, color: "#ffcf78" });
     const spaced = (list, gap) => { const kept = []; for (const p of list) if (kept.every(q => Math.hypot(p.x - q.x, p.z - q.z) > gap)) kept.push(p); return kept; };
     const close = garden.map(thing => ({ thing, near: nearest(thing.x, thing.z) })).filter(({ near }) => near.d < REACH).sort((a, b) => a.near.d - b.near.d);
-    for (const thing of garden) if (on.some(name => thing.name.startsWith(name))) points.push({ x: thing.x, y: thing.y + 1.1 * thing.size[1], z: thing.z, size: 2.2, color, kind: FLICKER, throws: 1 });
+    for (const thing of garden) if (on.some(name => thing.name.startsWith(name))) points.push({ x: thing.x, y: thing.y + (HUNG[thing.name] ?? 1.1) * thing.size[1], z: thing.z, size: 2.2, color, kind: FLICKER, throws: 1 });
+    for (const { x, z, name } of world.boats) if (on.includes(name)) points.push({ x, y: 3.4, z, size: 3.2, color, throws: 1 });
     if (kind === "lanterns") {
         for (const { x, z, yaw } of world.arches) for (const side of [-0.58, 0.58]) points.push({ x: x - Math.cos(yaw) * side * ARCH.half, y: 3.5, z: z + Math.sin(yaw) * side * ARCH.half, size: 0.9, color, kind: FLICKER, throws: 0.8 });
         const trees = close.filter(({ thing }) => /^(cedar-tree|palm|tree-clump|umbrella)/.test(thing.name)).map(({ thing, near }) => ({ x: thing.x + near.x * 1.3, y: thing.y + 2.2 * thing.size[1], z: thing.z + near.z * 1.3 }));

@@ -1,5 +1,5 @@
 import { setPiece } from "./finale.js";
-import { Solids, garden } from "./garden.js";
+import { Solids, garden, posts } from "./garden.js";
 import { Route } from "./route.js";
 import { Terrain } from "./terrain.js";
 import { Sea } from "./waves.js";
@@ -45,6 +45,10 @@ export class World {
         for (const arch of [...this.arches, ...standing]) for (const side of [-1, 1])
             this.rocks.push({ x: arch.x - Math.cos(arch.yaw) * side * ARCH.half, z: arch.z + Math.sin(arch.yaw) * side * ARCH.half, r: 0.9, post: true });
         for (const { x, z, r } of course.props ?? []) if (r) this.rocks.push({ x, z, r, post: true });
+        for (const prop of course.props ?? []) this.rocks.push(...posts({ ...prop, yaw: (prop.yaw ?? 0) * Math.PI / 180 }));
+        // Moored beside the line, for the crowd to watch from.
+        this.boats = (course.boats ?? []).map(({ name, s, offset, turn = 0 }) => { const at = route.at(s, offset); return { name, ...at, yaw: at.yaw + turn * Math.PI / 180 }; });
+        for (const boat of this.boats) this.rocks.push(...posts(boat));
         this.zones = course.zones ?? [];
         this.pickups = [];
         for (const { kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
@@ -55,6 +59,15 @@ export class World {
         this.fans = course.fans ?? [];
         this.garden = made.garden ?? garden(this);
         this.solids = new Solids(this);
+    }
+
+    /** Is this under the blown-up rim of a pool? */
+    covered(x, z) {
+        const { path, r } = this.course.rim ?? { path: [] };
+        return path.some(([ax, az], i) => {
+            const [bx, bz] = path[(i + 1) % path.length], dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+            return Math.hypot(ax + dx * k - x, az + dz * k - z) < r + 1;
+        });
     }
 
     /** Water over the bed at the tide there is now. */
