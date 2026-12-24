@@ -149,7 +149,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 /* The way back takes the compass's place at the top edge. */
 .hud-lost { display: none; align-items: center; justify-content: center; gap: .5rem; font-size: clamp(1.2rem, 3.4vmin, 1.8rem); line-height: 1; }
 .hud-lost.on { display: flex; }
-.hud-lost svg { flex: none; width: clamp(2.5rem, 7vmin, 4rem); fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
+.hud-lost svg { flex: none; width: clamp(1.9rem, 7vmin, 2.4rem); fill: var(--coral); stroke: #fffaf1; stroke-width: 2.5; stroke-linejoin: round; }
 .hud-time { font-size: clamp(1.7rem, 5vmin, 2.9rem); font-variant-numeric: tabular-nums; }
 .hud-time.hurry { color: #ff9b85; animation: pulse 1s infinite; }
 .hud-right { position: absolute; right: var(--r); top: var(--t); text-align: right; }
@@ -444,12 +444,12 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .ui > .crew { width: min(16rem, 62vw); max-height: 46dvh; }
   .bubble { --x: var(--tall-x) !important; --y: var(--tall-y) !important; --back: var(--tall-back) !important; }
   /* The clock is where the buttons would be, and the way back is as wide as the gap. */
-  .touching .touch-top { top: calc(var(--t) + 5.6rem); }
-  .touching .hud-feed { margin-top: 6.9rem; }
+  .touching .touch-top { top: calc(var(--t) + 5.85rem); }
+  .touching .hud-feed { margin-top: 7.15rem; }
   .touching .hud-compass { width: 6.5rem; }
   .touching .hud-lost { flex-direction: column; gap: 0; font-size: 1.05rem; }
   .touching .hud-lost.on ~ .hud-time { display: none; }
-  .veil:not(.on) ~ .news, [data-screen="race"] .ui > .toasts { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 8.7rem); }
+  .veil:not(.on) ~ .news, [data-screen="race"] .ui > .toasts { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 8.95rem); }
   /* Over the steering, where there is room. */
   .touching .hud-gauge { left: var(--l); bottom: calc(var(--b) + 7.2rem); }
   .touching .swapped .hud-gauge { right: var(--r); }

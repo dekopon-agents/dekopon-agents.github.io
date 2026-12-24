@@ -315,6 +315,8 @@ test.describe("on a phone that prefers less motion", () => {
                 hud.pop("Keep right of red", null, "bad.wrong");
                 hud.shout("Final lap", "lap", 60000);
                 hud.update(race, 0.016);
+                // With less motion every change of place still takes a hundredth of a millisecond, so where things are shows in the next frame.
+                return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             }, swapped);
             const boxes = await page.evaluate(() => Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; })));
             // These rows are wider than what is in them.
