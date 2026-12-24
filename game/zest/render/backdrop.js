@@ -14,6 +14,8 @@ export class Backdrop {
         blank.needsUpdate = true;
         this.blank = blank;
         this.on = uniform(0);
+        /** Nothing is painted in directions that rise more steeply than this. */
+        this.top = uniform(0);
         this.tint = uniform(new THREE.Color());
         this.mist = uniform(0);
         /** size: how often the card goes round, how high it stands, how much sky colour lies over it, how far off the water its foot is. shift: how far off its middle the eye is. */
@@ -62,6 +64,8 @@ export class Backdrop {
             card.still = still;
             top = Math.max(top, high + lift);
         });
+        // With room for how much nearer the cards stand at the edge of a map.
+        this.top.value = this.on.value ? top * 1.5 : 0;
         this.sheet.value = picture ?? this.blank;
         // Without a picture it is a ring of nothing: still there, so that its shader is ready.
         const tall = this.on.value ? top * AWAY * 1.15 : 0.001;

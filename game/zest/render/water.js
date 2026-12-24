@@ -4,7 +4,7 @@ import {
     positionGeometry, positionView, positionWorld, pow, reflect, saturate, screenUV, sin, cos, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from "three/tsl";
 import { ROLLER_FACE, SWELLS } from "../sim/waves.js";
-import { dark, mirrored, thrown } from "./night.js";
+import { afloat, dark } from "./night.js";
 export { WATERS } from "./look.js";
 
 /** How far the two small layers of ripples are turned, in radians: laid square, their repeats line up into a grid. */
@@ -267,10 +267,10 @@ export class Water {
             bounce.y.assign(max(bounce.y, 0).add(0.07));
             const above = sky.color(normalize(bounce)).toVar();
             If(this.mirror.greaterThan(0), () => {
-                // The painted land behind everything, then whatever stands nearer.
-                const land = sky.backdrop.toward(upward, float(2)).toVar();
-                above.assign(mix(above, land.rgb, land.a.mul(sky.backdrop.on)));
-                if (reflected) { const thing = reflected(positionWorld, upward).toVar(); above.assign(mix(above, thing.rgb, thing.a)); }
+                // Whatever stands near, and the painted land where nothing hides it and it reaches that high.
+                const thing = (reflected ? reflected(positionWorld, upward) : vec4(0)).toVar();
+                If(thing.a.lessThan(0.99).and(upward.y.lessThan(sky.backdrop.top)), () => { const land = sky.backdrop.toward(upward, float(2)).toVar(); above.assign(mix(above, land.rgb, land.a)); });
+                above.assign(mix(above, thing.rgb, thing.a));
             });
             const mirror = mix(above.mul(mix(vec3(0.80, 0.95, 1.0), vec3(0.64, 0.88, 0.83), this.mirror)), mix(c.crest, c.off, far), this.mirror.oneMinus().mul(0.42));
             const grazing = saturate(dot(calm, view)).oneMinus().toVar();
@@ -328,8 +328,7 @@ export class Water {
             color.assign(mix(color, c.foam.mul(shade), mask.mul(0.96)));
 
             If(dark.greaterThan(0), () => {
-                color.addAssign(mix(color, c.white, 0.10).mul(thrown(positionWorld)).mul(mask.mul(0.9).add(0.75)));
-                color.addAssign(mirrored(positionWorld, normalize(bounce)).mul(1.1));
+                color.addAssign(afloat(positionWorld, normalize(bounce), mix(color, c.white, 0.10).mul(mask.mul(0.9).add(0.75))));
                 // Tiny creatures light up wherever the water is disturbed, and in the shallows that never lie quite still.
                 const stirred = max(stir.foam, stir.air).mul(0.9).add(smoothstep(1.9, 0.2, bedDepth).mul(smoothstep(0.0, 0.25, bedDepth)).mul(lace.r.mul(0.8).add(0.25)).mul(0.55));
                 color.addAssign(mix(c.glowColor, vec3(1), stirred.mul(mask).mul(0.4)).mul(stirred).mul(this.glow).mul(lace.b.mul(0.5).add(0.6)));
