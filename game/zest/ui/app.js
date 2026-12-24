@@ -8,6 +8,7 @@ import { ACTIONS, Input, thumbs } from "../input.js";
 import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
+import { Overtaken } from "../latest.js";
 import { cleanName } from "../name.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
@@ -147,6 +148,8 @@ export class App {
             await work();
             return true;
         } catch (error) {
+            // Whatever he was sent to instead sees to the screen.
+            if (error instanceof Overtaken) return false;
             console.warn(error);
             this.panel.inert = false;
             this.hud.end();
@@ -203,6 +206,8 @@ export class App {
         }
         if (name === "title") {
             this.friends?.leave();
+            // Nor is he going anywhere else that he was still on his way to.
+            this.game.trips.begin();
             this.hud.end();
             this.audio.pause(false);
             if ((this.game.state !== "title" || this.screen === "wardrobe") && !await this.behind(() => this.game.beach(), () => this.go("title"))) return;
@@ -241,7 +246,8 @@ export class App {
         const { data } = this.save;
         this.code = code;
         let net;
-        if (!await this.behind(async () => { net = this.net = await import("../net/friends.js"); }, () => {
+        const step = this.game.trips.begin();
+        if (!await this.behind(async () => { net = this.net = await step(import("../net/friends.js")); }, () => {
             // Only a fresh page can try a module again, and by now there may be a new version of it.
             try { sessionStorage.setItem("zest.retry", "1"); } catch { /* they press Play again */ }
             location.reload();
@@ -259,6 +265,8 @@ export class App {
 
     /** No more friends, and why. */
     out(why) {
+        // They were on their way to a course. The beach comes back behind the news.
+        if (this.game.state === "loading") void this.behind(() => this.game.beach(), () => this.go("title"));
         this.hud.end();
         this.audio.pause(false);
         this.audio.ride(null, 0);

@@ -45,6 +45,8 @@ export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((su
 
 /** Lets the page catch its breath between two pieces of work. */
 const breath = () => new Promise(done => setTimeout(done));
+/** Until something has been put on screen, or a moment later on a page nobody can see. */
+const frame = () => new Promise(done => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 100); });
 
 export class View {
     constructor(canvas, options = {}) {
@@ -192,16 +194,17 @@ export class View {
     wildlife(course) { return Promise.all(wild(course).map(file => this.stage.model(file).catch(() => null))); }
 
     /** Build a course's ground, plants, buoys, pickups and fans. stocked: false leaves out what only a race needs, until stock(). */
-    async enter(world, { stocked = true } = {}) {
-        this.leave();
-        this.world = null;
+    async enter(world, { stocked = true, fans } = {}) {
         const { course, terrain } = world, { props, place } = this;
         const look = lookOf(course, this.dark);
-        const fans = await this.prepare(course, this.dark, stocked);
+        if (fans === undefined) fans = await this.prepare(course, this.dark, stocked);
+        this.leave();
         this.world = world;
         this.look = look;
         const { ground, bed } = world.shape ?? shape(terrain, this.quality.land);
-        this.bed.image.data = bed;
+        // A grid of another size needs a texture of another size.
+        if (this.bed.image.width !== terrain.cells) this.bed.dispose();
+        this.bed.image = { data: bed, width: terrain.cells, height: terrain.cells };
         this.bed.needsUpdate = true;
         this.nodes.bed.box.value.set(-terrain.size / 2, -terrain.size / 2, terrain.size, terrain.size);
         this.setSea(world.sea);
@@ -239,10 +242,13 @@ export class View {
         await breath();
         // Also what is out of sight, or comes up later in the race.
         this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
-        while (fresh.length && this.world === world) {
-            for (const o of fresh.splice(0, 8)) o.visible = true;
+        // First what isn't of the place, such as the sea in its new light. Then as many at once as go by unnoticed.
+        for (let many = 0; fresh.length && this.world === world;) {
+            const began = performance.now();
+            for (const o of fresh.splice(0, many)) o.visible = true;
             this.stage.render();
-            await breath();
+            await frame();
+            many = performance.now() - began > 40 ? 1 : Math.min(many + 1, 8);
         }
         for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
@@ -356,13 +362,16 @@ export class View {
         this.fresh = true;
     }
 
+    /** What the garage needs from the server. */
+    async furnish() { [this.plate] = await Promise.all([this.picture("../art/garage", { color: true, repeat: false }), this.props.load("garage")]); }
+
     /** The garage is one painted plate behind a turntable; the sea waits outside. */
-    async indoors(on) {
+    indoors(on) {
         const { stage: { scene }, sky } = this;
         if (Boolean(this.inside) === on) return;
         if (on) {
-            this.plate ??= await this.stage.texture("../art/garage", { color: true, repeat: false });
-            await this.props.load("garage");
+            // Nobody still on his way to the water comes in here.
+            this.riding = null;
             this.shape ??= uniform(new THREE.Vector2(1, 1));
             this.outside = scene.backgroundNode;
             scene.backgroundNode = this.backdrop ??= vec4(texture(this.plate, vec2(screenUV.x, screenUV.y.oneMinus()).sub(vec2(0.5, 0.5)).mul(this.shape).add(0.5)).rgb, 1);
@@ -419,6 +428,7 @@ export class View {
         }
         const spirit = this.spirit = this.spirit?.reset() ?? new RacerView(this, "ghost");
         await spirit.wear(outfit);
+        if (this.ghost !== ghost) return;
         spirit.fade(0.38);
         this.stage.scene.add(spirit.root);
     }
@@ -546,15 +556,15 @@ export class View {
         this.rooted = [];
         this.stage.scene.remove(...this.racers.map(r => r.root));
         this.racers = [];
-        this.own = null;
+        this.own = this.riding = null;
     }
 
     /** What a racer looks like. Everyone keeps their body, paint and craft from one race to the next. */
     rider(racer) { return this.cast.get(racer.who); }
 
     async seatRacers(race, outfit) {
-        this.stage.scene.remove(...this.racers.map(r => r.root));
-        this.racers = await Promise.all(race.racers.map(async racer => {
+        this.riding = race;
+        const racers = await Promise.all(race.racers.map(async racer => {
             const known = this.rider(racer), view = known?.reset() ?? new RacerView(this, racer.who);
             if (racer === race.player) await outfit(view);
             else if (racer.outfit) await view.wear(racer.outfit);
@@ -567,6 +577,10 @@ export class View {
             view.jump(racer.craft);
             return view;
         }));
+        // By now somebody else may be on the water.
+        if (this.riding !== race) return;
+        this.stage.scene.remove(...this.racers.map(r => r.root));
+        this.racers = racers;
         this.star = race.player;
         this.own = this.rider(race.player);
         this.stage.scene.add(...this.racers.map(r => r.root));
