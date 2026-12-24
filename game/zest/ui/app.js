@@ -4,10 +4,11 @@ import { first, opening } from "./story.js";
 import { Hud } from "./hud.js";
 import { Wardrobe } from "./wardrobe.js";
 import { Audio } from "../audio.js";
-import { ACTIONS, Input } from "../input.js";
+import { ACTIONS, Input, thumbs } from "../input.js";
 import { padMenus } from "./pad.js";
 import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
+import { Overtaken } from "../latest.js";
 import { cleanName } from "../name.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
@@ -67,10 +68,13 @@ export class App {
         if (input.device === "touch") {
             const icon = this.hud.icons[action]?.cloneNode(true);
             icon?.classList.add("glyph");
-            return icon ?? "–";
+            return this.gestures[action] ?? icon ?? "–";
         }
         return [...input.keys].filter(([, a]) => a === action).slice(0, most).map(([code]) => KEY_NAMES[code] ?? code.replace(/^(Key|Digit)/, "")).join(" / ") || "–";
     }
+
+    /** What each thumb does, in words. */
+    get gestures() { return thumbs(this.save.data.settings.swapped); }
 
     applySettings() {
         const { settings } = this.save.data;
@@ -144,6 +148,8 @@ export class App {
             await work();
             return true;
         } catch (error) {
+            // Whatever he was sent to instead sees to the screen.
+            if (error instanceof Overtaken) return false;
             console.warn(error);
             this.panel.inert = false;
             this.hud.end();
@@ -200,6 +206,8 @@ export class App {
         }
         if (name === "title") {
             this.friends?.leave();
+            // Nor is he going anywhere else that he was still on his way to.
+            this.game.trips.begin();
             this.hud.end();
             this.audio.pause(false);
             if ((this.game.state !== "title" || this.screen === "wardrobe") && !await this.behind(() => this.game.beach(), () => this.go("title"))) return;
@@ -238,7 +246,8 @@ export class App {
         const { data } = this.save;
         this.code = code;
         let net;
-        if (!await this.behind(async () => { net = this.net = await import("../net/friends.js"); }, () => {
+        const step = this.game.trips.begin();
+        if (!await this.behind(async () => { net = this.net = await step(import("../net/friends.js")); }, () => {
             // Only a fresh page can try a module again, and by now there may be a new version of it.
             try { sessionStorage.setItem("zest.retry", "1"); } catch { /* they press Play again */ }
             location.reload();
@@ -256,6 +265,8 @@ export class App {
 
     /** No more friends, and why. */
     out(why) {
+        // They were on their way to a course. The beach comes back behind the news.
+        if (this.game.state === "loading") void this.behind(() => this.game.beach(), () => this.go("title"));
         this.hud.end();
         this.audio.pause(false);
         this.audio.ride(null, 0);
@@ -365,7 +376,7 @@ export class App {
         const { race } = this.game;
         this.hud.update(race, dt);
         this.recorder?.add(race);
-        this.audio.ride(race.player.craft, race.clock);
+        this.audio.ride(race.player.craft, race.clock, race.player.tow);
         this.friends?.crew.update();
         if (this.screen === "race" && this.input.took("pause")) return this.pause();
         if (this.over) {

@@ -239,26 +239,104 @@ test("nothing is bought until the button that names the price", async ({ page })
 
 test.describe("on a phone that prefers less motion", () => {
     test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
-    test("touch steers and throttles", async ({ page }) => {
+    /** Real fingers: { id: [x, y] } is every one on the glass, and after is how many milliseconds have gone by. */
+    async function hands(page) {
+        const session = await page.context().newCDPSession(page);
+        let timestamp = 1000;
+        return (type, fingers = {}, after = 20) => session.send("Input.dispatchTouchEvent", { type, timestamp: timestamp += after / 1000, touchPoints: Object.entries(fingers).map(([id, [x, y]]) => ({ id: Number(id), x, y })) });
+    }
+    const middle = async (page, selector) => { const { x, y, width, height } = await page.locator(selector).boundingBox(); return [x + width / 2, y + height / 2]; };
+
+    test("two thumbs: one steers and hops, the other goes, boosts and brakes", async ({ page }) => {
         await open(page);
         await page.locator("#start").tap();
         await ready(page);
         expect(await page.evaluate(() => window.game.view.calm)).toBe(true);
-        await page.evaluate(() => window.game.app.race("sunny-side-up", "free"));
+        await page.evaluate(() => { const { app } = window.game; app.save.data.seen.drive = true; return app.race("sunny-side-up", "free"); });
+        // Whoever learnt the old buttons is told, once.
+        await expect(page.locator(".hud-tip")).toContainText("New:");
+        expect(await page.evaluate(() => window.game.app.save.data.seen.thumbs)).toBe(true);
         await step(page, 3.2);
-        const pad = await page.locator(".touch-pad").boundingBox(), go = await page.locator(".touch-throttle").boundingBox();
-        await page.evaluate(({ pad, go }) => {
-            const send = (selector, type, id, x, y) => document.querySelector(selector).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, clientX: x, clientY: y }));
-            Element.prototype.setPointerCapture = () => {};
-            send(".touch-throttle", "pointerdown", 11, go.x + 20, go.y + 20);
-            send(".touch-pad", "pointerdown", 12, pad.x + 60, pad.y + 40);
-            send(".touch-pad", "pointermove", 12, pad.x + 110, pad.y + 40);
-        }, { pad, go });
-        const yaw = await page.evaluate(() => window.game.race.player.craft.yaw);
+        const touch = await hands(page), left = await middle(page, ".touch-pad"), right = await middle(page, ".slide b"), at = (dx, dy) => ({ 1: [left[0] + dx, left[1]], 2: [right[0], right[1] - dy] });
+        const now = () => page.evaluate(() => { const { game } = window, { input } = game.app, c = game.race.player.craft, { throttle, brake, boost, steer } = input.out; return { at: input.slide.state, throttle, brake, boost, steer, boosting: c.boosting, yaw: c.yaw, speed: Math.hypot(c.vx, c.vz) }; });
+        const { yaw } = await now();
+        await touch("touchStart", { 1: left });
+        await touch("touchStart", at(0, 0));
+        await touch("touchMove", at(50, 60));
         await step(page, 1.5);
-        const c = await page.evaluate(() => { const { yaw, vx, vz } = window.game.race.player.craft; return { yaw, speed: Math.hypot(vx, vz) }; });
-        expect(c.speed).toBeGreaterThan(5);
-        expect(Math.abs(c.yaw - yaw)).toBeGreaterThan(0.2);
+        const riding = await now();
+        expect(riding).toMatchObject({ at: "give", throttle: 1, boost: false });
+        expect(riding.speed).toBeGreaterThan(5);
+        expect(Math.abs(riding.yaw - yaw)).toBeGreaterThan(0.2);
+        await page.evaluate(() => { window.game.race.player.craft.meter = 1; });
+        await touch("touchMove", at(0, 84));
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "boost", boosting: true });
+        await touch("touchMove", at(0, -40));
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "brake", throttle: 0, brake: 1, boosting: false });
+        // Taken by a call in the middle of a boost.
+        await touch("touchMove", at(50, 90));
+        await touch("touchCancel");
+        await step(page, 0.05);
+        expect(await now()).toMatchObject({ at: "rest", throttle: 0, brake: 0, boost: false, steer: 0 });
+        await step(page, 1);
+        const hops = () => page.evaluate(() => { const { hud } = window.game.app; if (hud.counted === undefined) { const real = hud.event.bind(hud); hud.counted = 0; hud.event = (e, race) => { if (e.type === "hop") hud.counted++; real(e, race); }; } return hud.counted; });
+        await hops();
+        for (const dx of [30, -30, 25, -40]) { await touch("touchStart", { 1: left }, 60); await touch("touchMove", { 1: [left[0] + dx, left[1]] }, 40); await touch("touchEnd", {}, 40); }
+        await step(page, 0.3);
+        expect(await hops()).toBe(0);
+        await touch("touchStart", { 1: left }, 900);
+        await touch("touchEnd", {}, 70);
+        await touch("touchStart", { 1: left }, 110);
+        await touch("touchMove", { 1: [left[0] + 60, left[1]] }, 40);
+        await step(page, 0.3);
+        expect(await hops()).toBe(1);
+        expect((await now()).steer).toBe(1);
+        await touch("touchEnd");
+    });
+
+    test("whatever is said keeps to the side, clear of the thumbs, in every size and with the thumbs swapped", async ({ page }) => {
+        await open(page);
+        await page.locator("#start").tap();
+        await ready(page);
+        await page.evaluate(() => window.game.app.race("sunny-side-up", "tour"));
+        await step(page, 3.5);
+        // With less motion every change of place still takes a hundredth of a millisecond, and shows a frame later.
+        await page.addStyleTag({ content: "* { transition: none !important; }" });
+        for (const [width, height] of [[667, 375], [844, 390], [375, 667], [402, 874]]) for (const swapped of [false, true]) {
+            await page.setViewportSize({ width, height });
+            // Said and measured in one go, or what was said may be over.
+            const { boxes, lines } = await page.evaluate(swapped => {
+                const { app, race } = window.game, { hud } = app;
+                app.save.data.settings.swapped = swapped;
+                hud.swap();
+                Object.assign(race.player, { wrong: 9, shield: true, bucket: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
+                hud.shown = 12340;
+                hud.hint("Limey: “I brought a towel, a snack and a plan”");
+                hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");
+                hud.pop("Keep right of red", null, "bad.wrong");
+                hud.shout("Final lap", "lap", 60000);
+                hud.update(race, 0.016);
+                const boxes = Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; }));
+                // These rows are wider than what is in them.
+                for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]]) {
+                    const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width);
+                    Object.assign(boxes[row], { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) });
+                }
+                return { boxes, lines: [...document.querySelectorAll(".hud-feed :is(.pop, .hud-tip > div)")].filter(e => e.offsetParent).length };
+            }, swapped);
+            Object.assign(boxes[".hud-big div"], { left: width / 2 - 60, right: width / 2 + 60 });
+            const where = width + "x" + height + (swapped ? " swapped" : "");
+            for (const [name, a] of Object.entries(boxes)) {
+                expect(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height, name + " is on the screen, " + where).toBe(true);
+                for (const [other, b] of Object.entries(boxes)) if (name < other) expect(a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1, [name, "on", other, where, JSON.stringify([a, b])].join(" ")).toBe(false);
+            }
+            // He is in the middle of the screen, from a third of the way down.
+            expect(boxes[".hud-feed"].bottom, where).toBeLessThan(height * 0.42);
+            expect(boxes[".hud-feed"].left, where).toBeGreaterThan(width < height ? width * 0.3 : width * 0.55);
+            expect(lines).toBe(width > height ? 1 : 2);
+        }
     });
 });
 
@@ -269,6 +347,7 @@ async function friend(page, name) {
         t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
         players: [{ seat: 0, name, rules: RULES, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: RULES, ready: false, loaded: false, away: false, points: 0 }]
     };
+    room.state = state;
     room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
     room.start = (course = "sunny-side-up", world = 2) => {
         const riders = state.players.map(({ seat, name }) => ({ seat, name, finish: null, place: null, points: 0 }));
@@ -324,6 +403,33 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     await page.getByRole("button", { name: "Back to the beach" }).click();
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("title");
     expect(new URL(page.url()).hash).toBe("");
+});
+
+test("leaving friends while their course is built ends at the beach, and a course that never arrives holds nobody up", async ({ page }) => {
+    const room = await friend(page, "Pip"), where = () => page.evaluate(() => { const { game } = window, { race, view, app } = game; return [app.screen, game.state, view.world?.course.id, race.world.course.id]; });
+    const follow = course => { Object.assign(room.state.setup, { course }); return page.evaluate(() => { location.hash = "#K7M2QX"; }); };
+    let late = null;
+    await page.route("**/far/sandbox-shoals.webp", route => { late = route; });
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    await page.evaluate(() => {
+        const { app, view } = window.game, { enter } = view;
+        app.save.data.name = "Deke";
+        void app.go("title");
+        // Out again the moment his friends' course starts to go up.
+        view.enter = (...what) => { view.enter = enter; const work = enter.apply(view, what); document.body.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true })); return work; };
+    });
+    await follow("cedar-cove");
+    await expect.poll(() => page.evaluate(() => { const { app, building, view } = window.game; return Boolean(view.world) && !app.friends && !app.behindIt && !building && app.screen; }), { timeout: 100000 }).toBe("title");
+    await expect.poll(where, { timeout: 60000 }).toEqual(["title", "title", "sunny-side-up", "sunny-side-up"]);
+    // A picture of the next one never comes, and the host goes somewhere else.
+    await follow("sandbox-shoals");
+    await expect.poll(() => late !== null, { timeout: 100000 }).toBe(true);
+    room.tell({ world: 7, load: 7, setup: { ...room.state.setup, course: "sunset-zest" } });
+    await expect.poll(where, { timeout: 100000 }).toEqual(["race", "race", "sunset-zest", "sunset-zest"]);
+    await expect(page.locator(".veil.on")).toHaveCount(0);
+    await late.continue();
 });
 
 test("the host moves a race to another course at once, on a server that can, and nothing of the old race is left", async ({ page }) => {

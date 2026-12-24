@@ -48,7 +48,10 @@ export class RacerView {
         // Port, starboard, and the two halves of the jet.
         this.edges = this.view.spray ? Array.from({ length: 4 }, () => new Edge(this.view.spray.sheets, this)) : [];
         this.above = this.slap = this.dive = 0;
+        // How far he has been thrown forward in the saddle, and how much of a standing start is left in him.
+        this.heave = this.heaving = this.stood = 0;
         this.root.visible = true;
+        this.root.scale.setScalar(this.here = 1);
         this.deke?.reset();
         return this;
     }
@@ -129,7 +132,7 @@ export class RacerView {
     /** He was put back on the course: what he was throwing falls where it was, and he never came up out of that hole. */
     settle() {
         for (const edge of this.edges) edge.cut();
-        this.lift = this.rising = this.brace = this.into = this.slap = this.dive = 0;
+        this.lift = this.rising = this.brace = this.into = this.slap = this.dive = this.heave = this.heaving = 0;
     }
 
     play(emote, length = 1.6) { this.emote = { name: emote, time: 0, length }; }
@@ -168,7 +171,7 @@ export class RacerView {
         if (c.down > 0) this.fall(dt, c, t);
         else {
             if (this.thrown) { this.thrown = 0; this.sat = null; deke.root.position.set(0, 0, 0); deke.root.rotation.set(0, 0, 0); this.squash = 0.7; }
-            deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? this.brace * 0.22 - 0.10 : 0, emote: e?.name, ease, time: t });
+            deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into + this.heave * 1.5, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6 + this.heave * 0.9, look: this.look, nod: (c.flying ? this.brace * 0.22 - 0.10 : 0) + this.heave * 0.5, emote: e?.name, ease, time: t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
         if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 || racer.ouch > 0 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
@@ -192,12 +195,31 @@ export class RacerView {
             const h = Math.min(left, 0.012);
             this.rising += ((goal - this.lift) * 150 - this.rising * 11) * h;
             this.lift += this.rising * h;
+            this.heaving -= (this.heave * 90 + this.heaving * 7) * h;
+            this.heave += this.heaving * h;
         }
+        this.heave = clamp(this.heave, 0.8);
         if (Math.abs(this.lift) > 0.13) { this.lift = clamp(this.lift, 0.13); this.rising *= 0.5; }
         // He leans at a wave before it gets there.
         const x = at.x + Math.sin(at.yaw) * 2.4, z = at.z + Math.cos(at.yaw) * 2.4;
         const wave = calm ? clamp((sea.height(x, z, time) - sea.height(at.x, at.z, time)) / 2.4, 0.5) : 0;
         this.into += (wave * 1.3 - this.into) * (1 - Math.exp(-dt * 7));
+    }
+
+    /** A wave stops the hull and not him: over the bars he goes, and back. The bow throws up what it ran into. */
+    lurch(force, c) {
+        const { view } = this, { spray } = view, near = view.near(c.x, c.z), calm = view.calm ? 0.45 : 1;
+        this.heaving += force * 9.5 * calm;
+        if (!near) return;
+        spray.turn(this.rank);
+        const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), cx = c.vx * 0.95, cz = c.vz * 0.95, up = (1.8 + force * 4.2) * (view.calm ? 0.6 : 1), out = 1.4 + force * 2.2;
+        const rows = Array.from({ length: 11 }, (_, i) => {
+            const a = (i / 10 - 0.5) * 2.7, along = Math.cos(a) * 1.05, right = Math.sin(a) * 0.5, high = up * (0.7 + Math.cos(a) * 0.3 + Math.random() * 0.25);
+            const push = f => [cx + (sin * Math.cos(a) * 0.5 - cos * Math.sin(a)) * out * f, high * f, cz + (cos * Math.cos(a) * 0.5 + sin * Math.sin(a)) * out * f];
+            return { x: c.x + sin * along - cos * right, z: c.z + cos * along + sin * right, foot: push(0.2), tip: push(1), thick: [0, 0.5][Math.min(i, 10 - i)] ?? 0.7 };
+        });
+        spray.sheets.burst(rows, this);
+        for (const row of rows) spray.drip(Math.round(10 * force * near * spray.scale * calm), row.x, view.sea.height(c.x, c.z, view.time) + 0.1, row.z, row.tip, cx, cz, 0.14);
     }
 
     /** Contact shading goes first with distance, then the shadow: each is another draw of everything. */
@@ -231,16 +253,11 @@ export class RacerView {
         this.faint = true;
     }
 
-    /** A friend nobody has heard from goes thin, then is gone. */
-    thin(silent) {
-        const { faint = false } = this;
-        this.quiet = silent ? (this.quiet ?? 0) + 1 : 0;
-        this.root.visible = this.quiet < 180;
-        if (faint === silent) return;
-        if (silent) return this.fade(0.4);
-        this.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) { m.transparent = false; m.opacity = 1; } });
-        this.faint = false;
-        this.shadeless = null;
+    /** A friend nobody has heard from for long shrinks away, and is back as he came. Making him see-through would have every shader on him made again, in the middle of the race. */
+    away(on) {
+        const here = this.here = Math.max(0, Math.min(1, (this.here ?? 1) + (on ? -0.05 : 0.05)));
+        this.root.visible = here > 0;
+        this.root.scale.setScalar(Math.max(0.01, here));
     }
 
     /** Follow a recorded run. */
@@ -373,12 +390,15 @@ export class RacerView {
         if (racer === this.view.star) spray.tint.value.lerp(c.level >= 5 ? HOT : WHITE, Math.min(1, dt * 3));
     }
 
-    /** Sheets off both sides of the hull and, on boost, up behind it. They start where hull and water meet and keep most of his speed. */
+    /** Sheets off both sides of the hull and up behind it, on boost or from a standing start. They start where hull and water meet and keep most of his speed. */
     throwOff(dt, c, at, speed, sin, cos, ticks) {
         const { view, wash } = this, { spray } = view, near = view.near(at.x, at.z), power = Math.min(1, speed / 20), { wet } = wash;
         const dip = this.above - wash.above;
         this.above = wash.above;
-        if (c.flying || c.down > 0 || wash.above > 0.35 || speed < 4 || wet < 0.1 || !near) {
+        // The jet has nothing to push against but water until he gets going, so all of it goes up.
+        this.stood = speed < 3 ? 1 : Math.max(0, this.stood - dt * 0.5);
+        const tail = c.boosting || c.vx * sin + c.vz * cos < -0.5 ? 0 : c.throttle * this.stood * Math.min(1, Math.max(0, (17 - speed) / 9)), slow = speed < 4;
+        if (c.flying || c.down > 0 || wash.above > 0.35 || slow && tail < 0.05 || wet < 0.1 || !near) {
             for (const edge of this.edges) edge.cut();
             return;
         }
@@ -390,6 +410,7 @@ export class RacerView {
         const spot = (along, right) => [at.x + sin * along - cos * right, at.z + cos * along + sin * right];
         const flung = (ahead, right, up, carry) => [c.vx * carry + sin * ahead - cos * right, up, c.vz * carry + cos * ahead + sin * right];
         for (const [i, s] of [-1, 1].entries()) {
+            if (slow) { this.edges[i].cut(); continue; }
             // The outside of a turn digs in, further back the harder it is, and throws a tall one.
             const carve = Math.min(1, Math.max(0, -lean * s) * 2.1) * power, inner = Math.min(1, Math.max(0, lean * s) * 2);
             const gust = 1 + 0.16 * Math.sin(t * 19 + s) + 0.12 * Math.sin(t * 31 - s * 2);
@@ -402,6 +423,13 @@ export class RacerView {
         // The jet stands up behind him in two halves, leaning apart.
         for (const [i, s] of [-1, 1].entries()) {
             const edge = this.edges[2 + i];
+            if (tail > 0.05) {
+                // A plume, which stays where it was thrown and falls as he leaves it. The player's own parts in the middle, or he would ride blind.
+                const [x, z] = spot(-1.05, s * 0.10), up = (2.0 + 9.5 * tail) * (1 + 0.10 * Math.sin(t * 23 + s * 2)) * calm, back = 1.2 + tail * 1.6, apart = this === view.own ? 1.4 : 0.6, tip = flung(-back, s * apart * (0.5 + tail * 0.5), up, 0.35);
+                edge.put(dt, x, z, flung(-back * 0.4, s * 0.15, up * 0.30, 0.35), tip, (0.45 + 0.4 * tail) * wet);
+                for (let n = rolls(1.5 * tail * near * calm, ticks * 5 * spray.scale); n > 0; n--) spray.drip(1, x, wash.level + 0.1, z, [tip[0], up * (0.75 + Math.random() * 0.4), tip[2]], c.vx * 0.35, c.vz * 0.35, 0.10);
+                continue;
+            }
             if (!c.boosting) { edge.cut(); continue; }
             const [x, z] = spot(-1.0, s * 0.05), up = (4.3 + 0.5 * Math.sin(t * 27 + s)) * calm, tip = flung(-0.4, s * 0.8, up, 0.84);
             edge.put(dt, x, z, flung(-0.4, 0, up * 0.7, 0.84), tip, 0.66 * wet);

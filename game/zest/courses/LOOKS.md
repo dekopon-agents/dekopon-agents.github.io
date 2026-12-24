@@ -1,6 +1,6 @@
 # How a course looks
 
-A course file can say all of this about itself. Leave a field out and it stays as it is on a plain sunny day. Nothing here touches the rules: the route, land, waves, buoys and garden decide what a craft meets, and these only decide what it looks like. `render/look.js` holds the named looks and the defaults, and `node game/zest/tests/shots.mjs cedar-cove-25,course-cedar-cove out dark` takes pictures (drop `dark` for daytime).
+A course file can say all of this about itself. Leave a field out and it stays as it is on a plain sunny day. Nothing here touches the rules: the route, land, waves, buoys and garden decide what a craft meets, and these only decide what it looks like. `render/look.js` holds the named looks and the defaults, and `node game/zest/tests/shots.mjs cedar-cove-25,course-cedar-cove out dark` takes pictures (drop `dark` for daytime). `node --test scripts/tests/zest-looks.test.mjs` says so when a picture or model a course asks for isn't there.
 
 Colours are `"#rrggbb"`. A tone curve deepens shade, so pick skies and water a little lighter than you want them.
 
@@ -49,11 +49,11 @@ The name of a look (`bright`, `gold`, `lagoon`, `dusk`), or an object with `like
 | `tile` | Metres of seabed one floor picture covers |
 | `leaf`, `stone` | A colour to turn all plants or boulders to |
 | `snow`, `snowColor` | How much snow lies on land, plants, boulders and arches, 0 to 1 |
-| `instead` | Draw one model where the garden has another, by the start of its name: `{ "tree-clump": "conifers", "coral": null }`. `null` draws nothing. Use it for soft things only: what looks solid has to be solid |
+| `instead` | Draw one model where the garden has another, by the start of its name: `{ "tree-clump": "conifers", "coral": null }`. `null` draws nothing. The other model has to be in one of the course's `kits`. Use it for soft things only: what looks solid has to be solid |
 
 ## backdrop
 
-Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/far/<picture>.webp`, 1536 wide, three cards one above the other with the furthest on top. Each is a cut-out on a clear ground whose foot is solid from edge to edge. `cards` says for each, furthest first:
+Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/far/<picture>.webp`, 1536 wide, one to three cards of the same height one above the other with the furthest on top. Each is a cut-out on a clear ground whose foot is solid from edge to edge. `cards` says for each, furthest first:
 
 | Field | What it does |
 | --- | --- |
@@ -61,7 +61,8 @@ Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/fa
 | `high` | How high it stands. 0.1 is about six degrees. To keep the painting's shape: 6.28 / `round` x its height / its width |
 | `lift` | How far its foot is above the water, for a card whose lower part a nearer one covers |
 | `air` | How much sky colour lies over it, 0 to 1 |
-| `away` | Metres to it. Nearer cards slide more as you ride |
+| `away` | How much it slides as you ride, as if it stood this many metres off: 500 slides a lot, 2400 hardly. It changes neither the size nor what stands in front (900) |
+| `still` | How much of that slide is taken: 0 keeps it fixed to the sky, 1 is all of it (0.7) |
 
 ## weather
 
@@ -73,7 +74,7 @@ Any course can be raced after dark. Its night is worked out from its day and kee
 
 | Field | What it does |
 | --- | --- |
-| `lights` | `{ kind, color, flies, on }`. `kind` is the course's own light: `lanterns` in the trees and arches, `bonfires` on the beaches, `fireworks` over the sea, or `glow` for water that shines by itself. `flies` adds that many fireflies along the shore, and `on` hangs a light on every model whose name starts with one of its words |
-| `sky`, `water` | Any sky or water field, for the night only |
+| `lights` | `{ kind, color, flies, on }`. `kind` is the course's own light: `lanterns` in the trees and arches, `bonfires` on the beaches, `fireworks` over the sea, or `glow` for none of these, where the water shines by itself: that takes `glow` in `water` below, 1.1 on Sandbox Shoals. `flies` adds that many fireflies along the shore, and `on` hangs a light on every model whose name starts with one of its words. A map shows 360 lights at most |
+| `sky`, `water` | Any sky or water field, for the night only. `water.glow` is 0.35 at night unless it says otherwise |
 
 Buoys, signs and pickups light themselves on every map. To the rest of the game night is one setting: `game.dark`, read when a course is entered. A course keeps one set of records, day and night.

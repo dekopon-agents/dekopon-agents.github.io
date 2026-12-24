@@ -1,4 +1,6 @@
 // Keyboard, gamepad and touch as one set of controls.
+import { Slide, Taps } from "./thumbs.js";
+
 export const ACTIONS = {
     throttle: { label: "Throttle", keys: ["KeyW", "ArrowUp"], pad: 7 },
     brake: { label: "Brake / reverse", keys: ["KeyS", "ArrowDown"], pad: 6 },
@@ -12,11 +14,21 @@ export const ACTIONS = {
     pause: { label: "Pause", keys: ["Escape", "KeyP"], pad: 9 }
 };
 const ONCE = ["wave", "recover", "pause"];
+/** Seconds a double tap holds the hop down, so that a slow frame still sees it, and how long in the air it waits for the thumb to pick a side. */
+const HOP = 0.06, AIM = 0.12;
+/** What the thumbs do, in words. */
+export const thumbs = swapped => {
+    const [steer, go] = swapped ? ["Right", "Left"] : ["Left", "Right"];
+    return { steer: steer + " thumb", throttle: go + " thumb forward", brake: go + " thumb back", hop: steer + " thumb, double tap", boost: go + " thumb past the stop" };
+};
 
 export class Input {
     constructor(remap = {}) {
         this.down = new Set();
-        this.touch = { steer: 0 };
+        this.touch = { steer: 0, held: false, flying: false };
+        this.slide = new Slide();
+        this.taps = new Taps();
+        this.hopping = this.aiming = 0;
         this.pressed = new Set();
         this.active = false;
         this.steer = 0;
@@ -25,7 +37,9 @@ export class Input {
         this.remap(remap);
         addEventListener("keydown", e => this.key(e, true));
         addEventListener("keyup", e => this.key(e, false));
-        addEventListener("blur", () => this.release());
+        // A call, another app or a locked screen may never say that the thumbs have gone.
+        for (const type of ["blur", "pagehide", "visibilitychange"]) addEventListener(type, () => this.release());
+        for (const type of ["touchend", "touchcancel"]) addEventListener(type, e => { if (!e.touches.length && (this.touch.held || this.slide.held)) this.lift(); });
     }
 
     remap(keys) {
@@ -55,10 +69,26 @@ export class Input {
         if (on) { this.pressed.add(action); this.down.add(action); } else this.down.delete(action);
     }
 
+    /** The left thumb is down, or was, at so many milliseconds. Twice is a hop. */
+    tap(x, y, time) {
+        if (!this.taps.down(x, y, time)) return;
+        this.hopping = HOP;
+        this.aiming = this.touch.flying ? AIM : 0;
+    }
+
+    /** No thumb is on the glass. */
+    lift() {
+        this.slide.up();
+        Object.assign(this.touch, { steer: 0, held: false });
+        this.letGo?.();
+    }
+
     release() {
         this.down.clear();
         this.pressed.clear();
-        this.touch.steer = 0;
+        this.taps.forget();
+        this.hopping = 0;
+        this.lift();
     }
 
     /** Did this happen since last asked? */
@@ -86,7 +116,16 @@ export class Input {
                 this.pads[action] = on;
             }
         }
-        steer += this.touch.steer;
+        const { touch, slide } = this;
+        steer += touch.steer;
+        throttle = Math.max(throttle, slide.throttle);
+        brake = Math.max(brake, slide.brake);
+        boost ||= slide.boost;
+        if (this.hopping > 0) {
+            // In the air the side he steers to makes it a spin, and the thumb has only just landed.
+            if (this.aiming > 0 && touch.held && Math.abs(touch.steer) < 0.45) this.aiming -= dt;
+            else { this.aiming = 0; this.hopping -= dt; hop = 1; }
+        }
         steer = Math.max(-1, Math.min(1, steer));
         // Keys are on or off; ease them so a tap is a nudge.
         const rate = steer === 0 || Math.sign(steer) !== Math.sign(this.steer) ? 9 : 5.5;

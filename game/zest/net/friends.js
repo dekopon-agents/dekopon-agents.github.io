@@ -1,12 +1,14 @@
 // Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
 import { Room, switched } from "./room.js";
 import { readOptions } from "./options.js";
-import { hear, settle } from "./guests.js";
+import { post, read } from "./guests.js";
+import { Missed } from "./missed.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
 import { Race } from "../sim/race.js";
 import { cleanOutfit, option } from "../sim/wardrobe.js";
 import { reward } from "../sim/progress.js";
+import { Overtaken } from "../latest.js";
 import { PLACE } from "../ui/dom.js";
 import { Crew } from "../ui/crew.js";
 
@@ -15,13 +17,11 @@ export { naming, outOf } from "../ui/crew.js";
 const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 /** Ticks away after which nobody plays out what they missed. */
 const AWAY = 600;
-/** Missed ticks that are ridden with his own hands on the bars; before those he only coasts. */
-const HANDS = 6;
 /** Ticks for which a jump is told, so that a lost packet doesn't lose it. */
 const TELL = 10;
 const DUCK = 4;
-/** Milliseconds without a frame that are this machine's own fault. */
-const HITCH = 200;
+/** Milliseconds before he is told that the line is down. Most come back sooner, and he is riding. */
+const QUIET = 4000;
 const ADDRESS = "wss://zest-coast.xavierlange.com/play", SEAT = "zest.room", TALLY = "zest.tally", RELOADED = "zest.rules";
 
 /** Somewhere else to look for the server, for a page that runs on this machine. */
@@ -54,6 +54,7 @@ export class Friends {
         this.game = app.game;
         this.room = new Room({ url, open, tell: (what, ...rest) => this["on_" + what](...rest) });
         this.crew = new Crew(this);
+        this.missed = new Missed();
         this.world = null;
         this.riding = false;
         /**
@@ -93,11 +94,16 @@ export class Friends {
         history.replaceState(null, "", "#" + code);
         this.back = progress && { ...progress, away };
         this.retell = true;
+        this.lostAt = null;
         this.crew.lost = false;
         void this.awake();
     }
 
-    on_lost() { this.crew.lost = true; }
+    on_lost() {
+        const since = this.lostAt ??= performance.now();
+        if (!this.racing) return this.crew.lost = true;
+        setTimeout(() => { if (this.lostAt === since && !this.gone) this.crew.lost = true; }, QUIET);
+    }
 
     on_out(why) {
         if (why === "no_room" || why === "elsewhere") kept(SEAT, null);
@@ -119,6 +125,8 @@ export class Friends {
             this.hush();
             this.crew.tell(change, state.setup.course);
         }
+        // Nobody wants the course that is loading any more, so however slow it is, it holds nobody up.
+        if (this.loading && this.loading !== this.course(state)) this.game.trips.begin();
         void this.follow();
     }
 
@@ -163,7 +171,7 @@ export class Friends {
         if (!this.riding || this.world !== this.state.world) return;
         for (const craft of crafts) {
             const racer = this.race.racers.find(r => r.seat === craft.seat);
-            if (racer?.guest) hear(this.race, racer, craft);
+            if (racer?.guest) post(racer, craft);
         }
     }
 
@@ -237,18 +245,19 @@ export class Friends {
         return true;
     }
 
-    /** What enters a course, begun before the screen has faded. If the host has changed his mind by then, it enters the later one. */
+    /** What enters a course, begun before the screen has faded. If the host changes his mind it enters the later one, whatever became of the first. */
     build(course) {
-        const { game } = this, ready = game.prepare(course);
-        ready.catch(() => {});
+        const { game } = this, wanted = () => this.state ? this.course(this.state) : course;
+        game.prepare(course).catch(() => {});
         return async () => {
             try {
-                await ready;
-                for (let next; this.state && (next = this.course(this.state)) !== course && game.known(next); course = next) await game.prepare(next);
-                if (this.gone) return;
-                await game.enter(course);
-                this.built = course;
-            } catch (error) { if (!this.gone) throw error; }
+                while (!this.gone && game.known(course = wanted())) try {
+                    this.loading = course;
+                    await game.enter(course);
+                    this.built = course;
+                    return;
+                } catch (error) { if (!(error instanceof Overtaken) && !this.gone && wanted() === course) throw error; }
+            } finally { this.loading = null; }
         };
     }
 
@@ -274,7 +283,7 @@ export class Friends {
         const on2 = before && !moved && !racing;
         if (on2) for (const racer of race.racers) {
             const was = before.racers.find(r => r.seat === racer.seat);
-            if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent"]) if (was[key] !== undefined) racer[key] = was[key];
+            if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent", "gone"]) if (was[key] !== undefined) racer[key] = was[key];
         }
         this.world = state.world;
         this.key = racing ? room.code + "#" + on.race : null;
@@ -293,8 +302,8 @@ export class Friends {
         try { more = JSON.parse(keep) ?? {}; } catch { /* only the lap, then */ }
         const whole = (v, high) => Number.isInteger(v) && v >= 0 && v <= high ? v : 0;
         if (mine?.finish) { player.finish = (mine.finish - race.start) * STEP; race.end(); return; }
-        // Still here with everything he had: only the line was down.
-        if (player.travelled > at && away < AWAY) return;
+        // Still here with everything he had: only the line was down, and he rode on.
+        if (player.travelled >= at) return;
         if (lap >= race.laps) return;
         race.resume({ lap, gate: whole(more.gate, race.world.gates.length - 1), at: away >= AWAY ? 0 : at });
         player.score = Math.max(player.score, whole(more.score, 1e6));
@@ -318,14 +327,12 @@ export class Friends {
         this.app.audio.cue("cheer");
     }
 
-    /** As many ticks as the room's clock says are due. A slow machine runs all it missed. */
+    /** As many ticks as the room's clock says are due. What a machine missed it makes up for over the next few frames. */
     advance(act, autopilot) {
         const { game: { view }, room, race } = this, now = performance.now();
         // Between a race that was called off and the next course there is nothing to ride.
         if (!this.riding) return 1;
         room.clock.ease(Math.min(1000, now - (this.then ?? now)), this.racing);
-        // After this machine has stood still there is a pile of packets to read before anybody can be called gone.
-        if (now - (this.then ?? -Infinity) > HITCH) this.stood = now;
         this.then = now;
         const due = room.tick, whole = Math.floor(due);
         let behind = whole - race.tick;
@@ -335,15 +342,15 @@ export class Friends {
             if (behind > AWAY && race.mode === "tour" && race.player.finish === null && race.time > 0) race.resume({ lap: race.player.lap, gate: race.player.gate });
             behind = 0;
         }
-        for (; behind > 0; behind--) {
-            race.step(behind > HANDS ? STILL : autopilot ? autopilot.steer(race.player, race.world, race.clock, race.finale) : act);
-            settle(race);
+        this.behind = Math.max(0, behind);
+        read(race, whole);
+        this.missed.run(race, whole, () => autopilot ? autopilot.steer(race.player, race.world, race.clock, race.finale) : act, () => {
             const { pressed } = race.player;
             if (pressed.hop) this.hopAt = race.tick;
             if (pressed.boost) this.boostAt = race.tick;
             for (const racer of race.racers) view.rider(racer)?.snapshot(racer.shown ?? racer.craft);
-        }
-        for (const racer of race.racers) if (racer.guest) view.rider(racer)?.thin(Boolean(racer.silent) && now - this.stood > 2 * HITCH);
+        });
+        for (const racer of race.racers) if (racer.guest) view.rider(racer)?.away(Boolean(racer.gone));
         return Math.max(0, Math.min(1, due - race.tick));
     }
 

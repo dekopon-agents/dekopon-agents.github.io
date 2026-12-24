@@ -28,7 +28,7 @@ export class Driver {
         const input = this.input ??= {};
         const speed = speedOf(c);
         const ahead = 7 + speed * 0.62;
-        let offset = taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
+        let offset = (taste.lane ?? 0) + taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
         // On a wave worth riding the best line is wherever its face will be by the time he gets there.
         const surfed = world.sea.waves.roller?.surf ? world.sea.ridden(route.at(racer.s + ahead, 0, this.at ??= {}), t + ahead / Math.max(8, speed), racer.offset, taste.wide * 0.3) : null;
         if (surfed !== null) offset = Math.max(-ROOM, Math.min(ROOM, surfed));

@@ -20,7 +20,7 @@ const ROLLER = {
 /** Riding a wave: the speed it carries him at, how far in front of the crest is best, where the good of it ends, how much
  *  of the good there is on the rest of the face, and how firmly it
  *  pushes him on ahead of it and holds him back. */
-const SURF = { pace: 24, best: 3.4, foot: 9.5, plain: 0.55, hold: 6, slip: 1, push: 10 };
+const SURF = { pace: 24, more: 0.5, best: 3.4, foot: 9.5, plain: 0.55, hold: 6, slip: 1, push: 10 };
 
 /** Average of 2*((1+sin)/2)^s over a cycle, so sharpened crests still sit around sea level. */
 function centre(sharp) {

@@ -8,10 +8,12 @@ const TRIES = [1000, 2000, 4000, 4000, 4000, 8000, 8000, 8000, 8000, 8000];
 /** The first dozen questions about the time come quickly, the rest every so often. */
 const EAGER = 10, SOON = 120, OFTEN = 2000;
 /** With nothing at all arriving for this long the line is dead, whatever the socket says. */
-const DEAD = 8000;
+const DEAD = 6000;
 /** How often to say that somebody is really playing. */
 const PLAYING = 55000;
-const HELLO = 15000;
+const HELLO = 10000;
+/** Tries at getting in at all before there is said to be no server: a phone's first word is often lost. */
+const FIRST = 3;
 /** Bytes in an item. One that is longer would end the connection too. */
 const ITEM = 200;
 
@@ -92,11 +94,11 @@ export class Room {
         if (turn !== this.turn || this.stage === "out") return;
         this.turn++;
         // Never got in at all: there is no server, and nothing to come back to.
-        if (!this.token) return this.over("unreachable");
+        if (!this.token && this.tries >= FIRST - 1) return this.over("unreachable");
         if (this.tries >= TRIES.length) return this.over("lost");
         const again = this.turn;
         this.stage = "lost";
-        this.tell("lost");
+        if (this.token) this.tell("lost");
         this.later(() => { if (again === this.turn && this.stage === "lost") this.connect(); }, TRIES[this.tries++]);
     }
 
@@ -210,8 +212,8 @@ export class Room {
     wake(on) {
         this.awake = on;
         this.say("awake", { on });
+        if (on && this.stage === "lost") return this.connect();
         if (!on || !this.in) return;
-        this.clock.answers.length = 0;
         for (let i = 0; i < 4; i++) this.later(() => { if (this.in) this.put(askTime(this.now())); }, i * 60);
     }
 
