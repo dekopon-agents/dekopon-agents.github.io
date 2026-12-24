@@ -18,6 +18,7 @@ async function main() {
     game.render = function () { draw.call(game); if (shown === null && game.state === "race" && app.screen === "race") shown = performance.now(); };
     new PerformanceObserver(list => tasks.push(...list.getEntries())).observe({ type: "longtask" });
     const programs = () => renderer.info.memory.programs;
+    const live = () => { const { geometries, textures, texturesSize, attributesSize, indexAttributesSize } = renderer.info.memory; return { geometries, textures, bufferMB: tenth((attributesSize + indexAttributesSize) / 1048576), textureMB: tenth(texturesSize / 1048576) }; };
     await app.race(courses[0], "tour");
     await wait(4000);
     for (const course of courses.slice(1)) {
@@ -31,7 +32,7 @@ async function main() {
         await wait(3000);
         going = false;
         // Counted until three seconds after he could start, because a shader made late freezes the race itself.
-        await say({ course, loaded: tenth(loaded - from), playable: tenth(shown - from), worstGap: tenth(Math.max(...gaps)), longest: tasks.map(t => tenth(t.duration)).sort((a, b) => b - a).slice(0, 5), over50: tasks.length, programs: [had, programs()] });
+        await say({ course, loaded: tenth(loaded - from), playable: tenth(shown - from), worstGap: tenth(Math.max(...gaps)), longest: tasks.map(t => tenth(t.duration)).sort((a, b) => b - a).slice(0, 5), over50: tasks.length, programs: [had, programs()], live: live() });
         await wait(1500);
     }
     await say({ done: true });

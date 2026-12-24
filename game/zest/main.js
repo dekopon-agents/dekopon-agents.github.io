@@ -9,6 +9,7 @@ import { Race } from "./sim/race.js";
 import { cleanOutfit } from "./sim/wardrobe.js";
 import { Save } from "./save.js";
 import { Worlds } from "./worlds.js";
+import { Latest } from "./latest.js";
 import { Beat, Judge } from "./pace.js";
 import { Flight, machine } from "./flight.js";
 import { App } from "./ui/app.js";
@@ -27,6 +28,8 @@ export class Game {
         this.manual = Boolean(options.manual);
         this.chosen = Boolean(options.chosen);
         this.worlds = new Worlds(this.view.quality.land);
+        /** Where he has been sent. He ends up where he was sent last, whatever became of the way to anywhere else. */
+        this.trips = new Latest();
         this.spare = 0;
         this.state = null;
         /** After dark, from the next course entered on. */
@@ -44,20 +47,36 @@ export class Game {
         return this;
     }
 
-    /** One at a time, or two would build into one scene: he can leave his friends while their next course is loading. */
-    enter(id, how) { return this.entering = Promise.resolve(this.entering).catch(() => {}).then(() => this.arrive(id, how)); }
-
-    async arrive(id, how) {
-        // What is only half built is neither moved nor drawn.
-        this.building = true;
-        try { return await this.build(id, how); } finally { this.building = false; }
+    /** Off to somewhere else, and nowhere until he is there. Returns what to wait with on the way. */
+    setOff() {
+        this.state = "loading";
+        return this.trips.begin();
     }
 
-    async build(id, how = {}) {
-        const world = await this.worlds.get(course(id)), moved = this.view.world !== world, bare = how.stocked !== false && !this.view.stocked;
+    /** Onto a course. Whatever has to come from outside is waited for before anything on screen is touched. */
+    async enter(id, how = {}, step = this.setOff()) {
+        const there = course(id), { dark, botanical } = this;
+        const [world, fans] = await step(Promise.all([this.worlds.get(there), this.view.prepare(there, dark, how.stocked !== false, botanical)]));
+        await this.change(step, () => this.build(world, { ...how, fans }, dark, botanical));
+        return world;
+    }
+
+    /** Change what is on screen. One at a time, or two would build into one scene, and not at all for a trip that is off by the time its turn comes. */
+    change(step, work) {
+        const turn = async () => {
+            await step();
+            // What is only half built is neither moved nor drawn.
+            this.building = true;
+            try { return await work(); } catch (error) { this.view.world = null; throw error; } finally { this.building = false; }
+        };
+        return step(this.changing = Promise.resolve(this.changing).catch(() => {}).then(turn));
+    }
+
+    async build(world, how, dark, botanical) {
+        const moved = this.view.world !== world, bare = how.stocked !== false && !this.view.stocked;
         this.view.indoors(false);
-        this.view.dark = this.dark;
-        this.view.botanical = this.botanical;
+        this.view.dark = dark;
+        this.view.botanical = botanical;
         if (moved) await this.view.enter(world, how);
         // The results had a sunset of their own.
         else if (this.view.party) this.view.relight();
@@ -66,22 +85,20 @@ export class Game {
         if (how.stocked !== false) await this.view.stock();
         // The first course has everything else to wait for as well.
         if ((moved || bare) && !this.manual) await this.view.unveil();
-        return world;
     }
 
     async start(id = COURSES[0].id, { ghost = null, ...options } = {}) {
-        const { view } = this;
-        this.state = "loading";
-        const world = await this.enter(id);
+        const { view } = this, step = this.setOff(), world = await this.enter(id, {}, step);
         this.race = new Race(world, { botanical: this.botanical, ...options });
-        await view.seatRacers(this.race, racer => racer.wear(this.outfit));
+        await step(view.seatRacers(this.race, racer => racer.wear(this.outfit)));
         await view.haunt(ghost, this.outfit);
         // Them too.
-        if (!this.manual) await view.unveil();
+        if (!this.manual) await this.change(step, () => view.unveil());
         // The party afterwards is at sunset.
         void view.painted("dusk").catch(() => {});
         view.party = false;
         view.life?.clear();
+        await step();
         view.chase.reset(this.race.player.craft);
         view.place3d(this.race.player.craft);
         this.state = "race";
@@ -125,14 +142,13 @@ export class Game {
 
     /** Title screen: Deke idling off the beach with the fans behind him. */
     async beach() {
-        this.state = "loading";
         this.dark = this.botanical = false;
-        const world = await this.enter(COURSES[0].id, { stocked: false }), { view } = this;
+        const { view } = this, step = this.setOff(), world = await this.enter(COURSES[0].id, { stocked: false }, step);
         this.race = new Race(world, { mode: "free" });
         this.race.finale?.rest();
-        await view.seatRacers(this.race, racer => racer.wear(this.outfit));
-        await view.haunt(null);
-        if (!this.manual) await view.unveil();
+        await step(view.seatRacers(this.race, racer => racer.wear(this.outfit)));
+        await step(view.haunt(null));
+        if (!this.manual) await this.change(step, () => view.unveil());
         const c = this.race.player.craft, spot = world.course.title ?? { x: c.x, z: c.z, yaw: 180 };
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
         view.own.jump(c);
@@ -147,14 +163,14 @@ export class Game {
 
     /** Wardrobe: Deke on the turntable. */
     async garage(outfit) {
-        const { view } = this;
-        this.state = "loading";
+        const { view } = this, step = this.setOff();
         this.wanted++;
-        await view.indoors(true);
+        await step(view.furnish());
+        await this.change(step, () => view.indoors(true));
         this.model ??= new RacerView(view, "deke");
-        await this.model.wear(outfit);
+        this.model.apply(outfit, await step(this.model.fetch(outfit)));
         view.show(this.model);
-        if (!this.manual) await view.unveil(false);
+        if (!this.manual) await this.change(step, () => view.unveil(false));
         this.turn = { yaw: 0, speed: 0, to: null, zoom: 0.8, high: 0.74, want: 1, wantHigh: 0.74, craft: 0 };
         this.state = "garage";
     }
