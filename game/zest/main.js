@@ -1,5 +1,5 @@
+import { resultsOf } from "./render/look.js";
 import { RIDING, VEILED } from "./render/ready.js";
-import { DUSK } from "./render/sky.js";
 import { View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
 import { COURSES, course } from "./courses/index.js";
@@ -94,8 +94,8 @@ export class Game {
         await view.haunt(ghost, this.outfit);
         // Them too.
         if (!this.manual) await this.change(step, () => view.unveil());
-        // The party afterwards is at sunset.
-        void view.painted("dusk").catch(() => {});
+        // The party afterwards may be under another sky.
+        void view.painted(resultsOf(world.course).sky.clouds).catch(() => {});
         view.party = false;
         view.life?.clear();
         await step();
@@ -130,9 +130,10 @@ export class Game {
         view.party = false;
         view.life?.clear();
         void view.haunt(null);
-        // The host may have changed the cast without leaving the course.
-        view.botanical = race.botanical;
+        // The host may have changed the cast or the hour without leaving the course.
+        Object.assign(view, { botanical: race.botanical, dark: this.dark });
         void view.turnout();
+        void view.nightfall();
         const all = view.muster(race);
         if (!fresh) return all;
         view.chase.reset(race.player.craft);
@@ -266,14 +267,14 @@ export class Game {
         this.app?.event(event);
     }
 
-    /** Results: golden hour, trophy, everybody waving. */
+    /** Results: a trophy, everybody waving, and the hour of day the course keeps for it. */
     party(results) {
         const { view, race } = this, c = race.player.craft;
         race.finale?.rest();
         view.place3d(c);
         const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
         // After dark the night stays as it is.
-        if (!view.dark) view.setLook({ ...DUSK, horizon: "#ffcb80", glow: "#ffb84e", sun: "#ffdab0", up: 5.5, drifts: 40, wisps: 110, haze: 0.0055, mist: "#96604f", toward: spot.sun - 9, light: { toward: spot.sun + 145, up: 36 } }, "dusk", tall(race.world.course));
+        if (!view.dark) { const { sky, water } = resultsOf(race.world.course); view.setLook(sky, water, tall(race.world.course)); }
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.own.jump(c);

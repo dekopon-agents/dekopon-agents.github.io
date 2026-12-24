@@ -38,6 +38,8 @@ export function crabsOf(world) {
     for (const { x, z, near: close, first } of spots) {
         const e = 1.5, dx = terrain.height(x - e, z) - terrain.height(x + e, z), dz = terrain.height(x, z - e) - terrain.height(x, z + e), n = Math.hypot(dx, dz);
         if (n < 0.02 || terrain.height(x + dx / n * SEA, z + dz / n * SEA) > -0.3) continue;
+        // Not where the bed drops away and nobody could park, nor under the rim of a pool.
+        if (terrain.height(x + dx / n * 2 * REACH, z + dz / n * 2 * REACH) < WADE || terrain.height(x - dx / n * 1.2, z - dz / n * 1.2) > 1.5 || world.covered(x, z)) continue;
         if (list.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (close ? APART : FAR_APART) ** 2)) continue;
         const yaw = Math.atan2(dx, dz), clear = d => sand(x + Math.cos(yaw) * d, z - Math.sin(yaw) * d) && !world.solids.touch({ x: x + Math.cos(yaw) * d, z: z - Math.sin(yaw) * d, y: 0.4, deep: 0, yaw }, {});
         let run = RUN;

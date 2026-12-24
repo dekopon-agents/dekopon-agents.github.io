@@ -13,6 +13,9 @@ import { Wake } from "./wake.js";
 import { Sparks, Spray } from "./spray.js";
 import { Props, Scenery, Sight } from "./props.js";
 import { Drip } from "./emit.js";
+import { Boats } from "./boats.js";
+import { Rides } from "./rides.js";
+import { Rim } from "./rim.js";
 import { Crowd } from "./crowd.js";
 import { Froth, feet } from "./froth.js";
 import { piers } from "./pier.js";
@@ -35,9 +38,14 @@ const LURE = 85;
 const FENCE = 0.6;
 const PICKUPS = ["zest-segment", "golden-dekopon", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
 /** What stands on the bed with its feet in the sea. */
-const ROOTED = ["cedar-arch", "start-banner"];
+const ROOTED = ["cedar-arch", "start-banner", "basalt-arch"];
 /** Froth further off than this is too small to see, and how far under the surface a thing that floats is drawn. */
 const FRINGE = 65, DIP = 0.12;
+/** What stands round the results where the course doesn't say: a name, how far to the right, how far toward the camera, and how. */
+const PARTY = [
+    ["palm-1", -3.5, -1.2, { yaw: 100 }], ["palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 }],
+    ...[-9.4, -4.4, 3.4, 8.4].map(across => ["bunting-pole", across, -3.2, { up: -0.2 }]), ...[-9.4, 3.4].map(across => ["bunting", across, -3.2, { up: 2.95 }])
+];
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), screen = new THREE.Vector2(), ahead = new THREE.Vector3(), color = new THREE.Color();
 
 /** Everything on screen. The rules live in sim/ and never look in here. */
@@ -155,8 +163,9 @@ export class View {
     /** Day to night or back, for the course that is out there already. */
     async nightfall() {
         if (this.look.dark === this.dark) return;
-        const look = lookOf(this.world.course, this.dark);
+        const { world } = this, look = lookOf(world.course, this.dark);
         await this.fetch(look);
+        if (this.world !== world || look.dark !== this.dark) return;
         this.look = look;
         this.relight();
     }
@@ -167,14 +176,16 @@ export class View {
         if (this.crowded === botanical) return;
         const fans = await this.stage.model(CROWDS[castOf(this)].file).catch(() => null);
         if (this.world !== world || this.botanical !== botanical || this.crowded === botanical) return;
-        this.crowd?.dispose();
         this.gather(fans);
     }
 
     gather(fans) {
+        this.crowd?.dispose();
         this.crowded = this.botanical;
-        this.crowd = fans && this.fanSpots.length ? new Crowd(fans, this.fanSpots) : null;
+        this.crowd = fans && this.ashore.length ? new Crowd(fans, this.ashore) : null;
         if (this.crowd) this.place.add(this.crowd.group);
+        const aboard = fans && this.boats.board(fans);
+        this.crowd ??= aboard ?? null;
     }
 
     /** Swap the sea under everything. */
@@ -456,9 +467,9 @@ export class View {
         this.friends = this.trophy = null;
     }
 
-    /** Results: pulled up in the shallows at sunset with friends, bunting and a trophy round him. Returns where he and the camera go. */
+    /** Results: pulled up in the shallows with friends, a trophy and whatever the course puts round him. Returns where he and the camera go. */
     podium(from, place) {
-        const { world: { terrain, fans }, props } = this, toLand = (fans[0]?.look ?? 270) * Math.PI / 180;
+        const { world: { terrain, fans, course }, props } = this, { look = fans[0]?.look ?? 270, set: pieces = PARTY } = course.results ?? {}, toLand = look * Math.PI / 180;
         const inX = Math.sin(toLand), inZ = Math.cos(toLand), sand = shoreline(terrain, from.x, from.z, inX, inZ, 0.35) ?? from;
         let out = 5.6;
         while (out < 14 && terrain.height(sand.x - inX * out, sand.z - inZ * out) > -0.3) out += 0.25;
@@ -477,10 +488,7 @@ export class View {
         };
         put("trophy-stump", 1.62, -0.9);
         put(place === 1 && this.world.course.id === "sunset-zest" ? "trophy-cup" : place <= 3 ? "trophy" : "rubber-duck", 1.62, -0.9, { up: 0.72, size: place <= 3 ? 1.0 : 0.8 });
-        put("palm-1", -3.5, -1.2, { yaw: 100, size: 1.0 });
-        put("palm-2", 5.0, -1.6, { yaw: 200, size: 1.05 });
-        for (const across of [-9.4, -4.4, 3.4, 8.4]) put("bunting-pole", across, -3.2, { up: -0.2 });
-        for (const across of [-9.4, 3.4]) put("bunting", across, -3.2, { up: 2.95 });
+        for (const [name, across, near, how] of pieces) put(name, across, near, how);
         const friends = CROWDS[castOf(this)].party.map(([kind, across, near, size]) => ({ kind, size, ...spot(across, near), yaw: toLand + Math.atan2(across * -0.8, 2.4 - near) }));
         if (this.friends = this.crowd && new Crowd(this.crowd.model, friends)) set.add(this.friends.group);
         this.stage.scene.add(set);
@@ -498,8 +506,13 @@ export class View {
         let seed = 77;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const { terrain } = world;
-        for (const { from, to, look, rows = 2, gap = 1.7, sparse = 0 } of world.fans) {
+        for (const { from, to, look, rows = 2, gap = 1.7, sparse = 0, up, size: big = 1 } of world.fans) {
             const dx = to[0] - from[0], dz = to[1] - from[1], long = Math.hypot(dx, dz), a = look * Math.PI / 180;
+            // On a pier or a rim they stand on what is built there, in a line.
+            if (up !== undefined) {
+                for (let d = gap / 2; d < long; d += gap * (0.8 + random() * 0.5)) if (random() >= sparse) people.push({ x: from[0] + dx * d / long, z: from[1] + dz * d / long, y: up, yaw: a + Math.PI + (random() - 0.5) * 0.5, size: (0.95 + random() * 0.35) * big });
+                continue;
+            }
             // look: compass way toward land from the water.
             const inX = Math.sin(a), inZ = Math.cos(a), yaw = Math.atan2(-inX, -inZ);
             const along = Math.atan2(dx, dz);
@@ -539,13 +552,20 @@ export class View {
                 put("palm-" + (random() < 0.5 ? 1 : 2), p.x + inX * (b + 3.5) + dx / long * 3.5, p.z + inZ * (b + 3.5) + dz / long * 3.5, { yaw: random() * 6, size: 1.1 + random() * 0.4 });
             }
         }
-        this.fanSpots = people;
+        for (const own of [this.boats, this.rides, this.rim]) own?.dispose();
+        this.boats = new Boats(this, world.boats);
+        this.rides = new Rides(this, world.course.rides);
+        this.place.add(this.boats.group, this.rides.group);
+        if (world.course.rim) this.place.add((this.rim = new Rim(world.course.rim)).mesh);
+        this.ashore = people;
+        this.fanSpots = [...people, ...this.boats.spots];
         this.gather(fans);
     }
 
     leave() {
         this.crowd?.dispose();
-        this.crowd = null;
+        for (const own of [this.boats, this.rides, this.rim]) own?.dispose();
+        this.crowd = this.boats = this.rides = this.rim = null;
         for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
         this.buoys = this.pickups = this.floats = [];
         this.markers?.dispose();
@@ -738,7 +758,7 @@ export class View {
         }
         if (this.crowd) {
             let close = Infinity;
-            for (let i = 0; i < this.fanSpots.length; i += 6) close = Math.min(close, Math.hypot(this.fanSpots[i].x - focus.x, this.fanSpots[i].z - focus.z));
+            for (let i = 0; i < this.fanSpots.length; i += this.fanSpots.length > 60 ? 6 : 1) close = Math.min(close, Math.hypot(this.fanSpots[i].x - focus.x, this.fanSpots[i].z - focus.z));
             this.fansClose = close;
             this.crowd.update(dt, this.party || this.roar ? 1 : close < 45 ? 0.6 : 0.25);
         }
@@ -753,6 +773,8 @@ export class View {
         const { sea, sight, time, world, top, camera: { position: eye } } = this;
         // Shadows reach no further than the sun's map, 20 m round the player.
         const seen = (x, y, z, radius) => sight.reach(x, y, z, radius + top, 30) !== Infinity;
+        this.boats?.float(sea, time);
+        this.rides?.update(time);
         for (const { list, swarm, wide } of this.buoys) {
             let n = 0;
             for (let i = 0; i < list.length; i++) {

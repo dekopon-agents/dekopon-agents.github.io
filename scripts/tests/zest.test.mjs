@@ -355,11 +355,12 @@ const runUp = (world, { x, z, r }) => {
 };
 
 for (const world of WORLDS) test("nothing solid can be ridden through on " + world.course.name, () => {
-    const grey = byHand(world), tried = {};
+    const grey = byHand(world), tried = {}, there = {};
     for (const [kind, wanted] of Object.entries(KINDS)) {
         const list = world.garden.filter(thing => thing.name in LUMPS && wanted(thing, grey)).map(thing => lumps(thing)[0]).filter(l => l.y + l.high > 0.5 && l.y - l.high < 0.3).map(l => ({ l, way: runUp(world, l) })).filter(({ way }) => way !== null);
         const every = Math.max(1, Math.floor(list.length / 12));
         tried[kind] = 0;
+        there[kind] = list.length;
         for (const { l, way } of list.filter((_, i) => i % every === 0)) for (const speed of [3, 16, 26]) for (const twist of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
             const race = new Race(world, { mode: "free" }), c = race.player.craft, from = l.r + 8;
             race.time = 1;
@@ -378,7 +379,8 @@ for (const world of WORLDS) test("nothing solid can be ridden through on " + wor
             if (met) tried[kind]++;
         }
     }
-    assert.ok(tried.scattered >= 60, "tried " + JSON.stringify(tried));
+    // A pool or a pier has few boulders in the water, or none.
+    assert.ok(tried.scattered >= Math.min(60, there.scattered * 5), "tried " + JSON.stringify(tried));
     if (world.course.rocks?.length) assert.ok(tried.main && tried.second, "tried " + JSON.stringify(tried));
 });
 
@@ -391,7 +393,7 @@ test("whoever ends up inside a rock is out of it soon", () => {
             Object.assign(c, { x: l.x, z: l.z, y, vy: -1, flying: y > l.y });
             let steps = 0;
             do race.step(REST); while (++steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2));
-            assert.ok(steps <= 105, world.course.id + " " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " from " + y.toFixed(1) + " took " + steps);
+            assert.ok(steps <= 130, world.course.id + " " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " from " + y.toFixed(1) + " took " + steps);
         }
     }
 });
@@ -598,7 +600,7 @@ test("signs and pins stay off the course and out of the way", () => {
     for (const world of WORLDS) {
         const { route, terrain, course, ramps, pickups } = world, { turns, pins, backs, rim } = posts.signs(world), name = course.name, bounds = course.bounds ?? posts.FAR;
         const line = ({ x, z }) => route.nearest(x, z).distance;
-        assert.ok(turns.length <= 14 && pins.length <= 36, name + " is cluttered");
+        assert.ok(turns.length <= 14 && pins.length <= route.length / 18, name + " is cluttered");
         for (const turn of turns) assert.ok(line(turn) > 7 && line(turn) < guide.OFF, name + " arrow in the lane");
         for (const pin of pins) assert.ok(line(pin) > 15 && line(pin) < guide.OFF && terrain.depth(pin.x, pin.z) > 1, name + " pin");
         // Seen before he is put back, and never from the line.

@@ -13,8 +13,24 @@ export const LUMPS = {
     "boulder-grey-3": [[0.32, 0.20, 0, 0.72, 0.43], [-0.32, 0.20, 0, 0.72, 0.43]],
     "boulder-pink-1": [[0, 0.55, 0, 0.80, 1.08], [0.85, 0.25, -0.10, 0.60, 0.78], [-0.72, 0.20, 0.18, 0.56, 0.70]],
     "boulder-pink-2": [[0, 0.45, 0, 0.95, 0.85], [-0.95, 0.12, -0.05, 0.56, 0.55]],
-    "boulder-pink-3": [[-0.42, 0.75, 0, 0.61, 1.43], [0.42, 0.50, -0.08, 0.63, 1.08], [1.02, 0.15, 0.05, 0.49, 0.60], [0.02, 0.10, 0.55, 0.48, 0.53]]
+    "boulder-pink-3": [[-0.42, 0.75, 0, 0.61, 1.43], [0.42, 0.50, -0.08, 0.63, 1.08], [1.02, 0.15, 0.05, 0.49, 0.60], [0.02, 0.10, 0.55, 0.48, 0.53]],
+    "boulder-basalt-1": [[-0.15, 0.60, -0.25, 0.62, 0.95], [-0.30, 0.45, 0.25, 0.62, 0.75], [0.50, 0.40, -0.10, 0.58, 0.72], [0.15, 0.30, 0.35, 0.55, 0.60]],
+    "boulder-basalt-2": [[0, 0.35, 0, 0.85, 0.52], [0.42, 0.25, 0, 0.60, 0.42], [-0.45, 0.25, 0.10, 0.60, 0.50]],
+    "boulder-basalt-3": [[0, 0.80, 0, 0.50, 1.12], [0.30, 0.60, -0.25, 0.50, 1.00], [-0.35, 0.50, -0.20, 0.50, 0.75], [0.20, 0.40, 0.30, 0.50, 0.70], [-0.30, 0.30, 0.30, 0.45, 0.50]]
 };
+
+/** What else on a course is solid where it stands: columns [x, z, radius] at size 1. */
+export const POSTS = {
+    "basalt-arch": [[-14, -2.4, 3.6], [-14, 2.4, 3.6], [-18, 0, 3.4], [14, -2.4, 3.6], [14, 2.4, 3.6], [18, 0, 3.4]],
+    "lantern-boat": [[-2, 0, 1.3], [0, 0, 1.35], [2, 0, 1.3]],
+    "pier-bay": [[-2.65, 0, 0.45], [2.65, 0, 0.45]],
+    "snow-jetty": [[-1.55, -0.5, 0.3], [1.55, -0.5, 0.3], [0, -2, 1.6]],
+    "log-boom": [[0, -5, 0.6], [0, -3, 0.6], [0, -1, 0.6], [0, 1, 0.6], [0, 3, 0.6], [0, 5, 0.6]],
+    "flip-flop": [[0.2, 5.2, 2.2], [0.3, 2.6, 2.7], [0, 0, 2.3], [0, -2.6, 2.2], [0.1, -5, 2.2]]
+};
+
+/** Those columns for a prop with a heading in radians. */
+export const posts = ({ name, x, z, yaw = 0, size = 1 }) => (POSTS[name] ?? []).map(([a, b, r]) => ({ x: x + (a * Math.cos(yaw) + b * Math.sin(yaw)) * size, z: z + (b * Math.cos(yaw) - a * Math.sin(yaw)) * size, r: r * size, post: true }));
 
 /** Small enough to leave out on a slow machine. */
 const SPARE = /^(coral|grass|flower|bush)/;
@@ -55,7 +71,7 @@ export function seat(terrain, name, x, z, { yaw = 0, size = 1, sink = 0 } = {}) 
             for (let ring = 0; ring <= rings; ring++) for (let i = 0; i < (ring ? spokes : 1); i++) {
                 const a = i * TAU / spokes, k = i * 8 / spokes, reach = Math.max(foot[Math.floor(k)], foot[Math.ceil(k) % 8]) * w * ring / rings;
                 const p = turned(turn, [Math.cos(a) * reach, rim * h, Math.sin(a) * reach]);
-                y = Math.min(y, terrain.floor(x + p[0], z + p[2]) - p[1] - (stone || leans ? 0.08 + 0.05 * w : 0.02));
+                y = Math.min(y, terrain.floor(x + p[0], z + p[2]) - p[1] - (stone || leans ? 0.22 + 0.05 * w : 0.02));
             }
             return y;
         };
@@ -68,6 +84,8 @@ export function seat(terrain, name, x, z, { yaw = 0, size = 1, sink = 0 } = {}) 
         if (taller > h * 1.9) continue;
         h = taller;
         y = settle();
+        // A flat stone sunk deep can still be all under after that.
+        if (y + top * h < ground + 0.2) continue;
         return { name, x, y, z, turn, size: [w, h, w] };
     }
     return null;

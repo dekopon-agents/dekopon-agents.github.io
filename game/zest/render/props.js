@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, dot, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep, uniform, varying, vec3, vec4 } from "three/tsl";
+import { attribute, dot, mix, normalWorld, positionLocal, positionWorld, sin, smoothstep, uniform, varying, vec3, vec4 } from "three/tsl";
 import { Paints, merge } from "./materials.js";
 import { conifers } from "./conifer.js";
 import { dark, thrown } from "./night.js";
@@ -94,7 +94,9 @@ export class Props {
         const trim = varying(attribute("sway", "vec4")), p = positionWorld, first = material.colorNode.rgb;
         // The paint's own light and shade stays; only its hue is the course's.
         const own = trim.w.greaterThan(1.5).select(this.stone, this.leaf), hued = mix(first, own.rgb.mul(dot(first, vec3(0.2126, 0.7152, 0.0722)).mul(4)), own.a.mul(trim.w.min(1)));
-        const lies = smoothstep(0.42, 0.66, normalWorld.y.add(mx_noise_float(p.mul(1.7)).mul(0.20)).add(trim.z.sub(1).max(0))).mul(trim.z.min(1)).mul(this.snow);
+        // Its ragged edge is two waves, not noise: every rock and tree on a course pays for this in every pixel.
+        const ragged = sin(p.x.mul(3.7).add(sin(p.z.mul(2.9)).mul(1.3))).mul(sin(p.z.mul(4.3).add(p.y.mul(2.6))));
+        const lies = smoothstep(0.42, 0.66, normalWorld.y.add(ragged.mul(0.11)).add(trim.z.sub(1).max(0))).mul(trim.z.min(1)).mul(this.snow);
         const base = mix(hued, this.snowColor, lies.min(1)).toVar();
         material.colorNode = vec4(base, 1);
         // In the dark it no longer gives off its own colour, except what a racer has to find.

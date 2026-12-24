@@ -197,7 +197,8 @@ export class Friends {
     async turn(state) {
         const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
-        game.botanical = readOptions((racing ? on : state.setup).more).botanical;
+        const { night, botanical } = readOptions((racing ? on : state.setup).more);
+        Object.assign(game, { dark: night, botanical });
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
