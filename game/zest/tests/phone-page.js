@@ -89,7 +89,7 @@ async function main() {
     going = false;
     const report = game.report?.();
     const sorted = [...gaps].sort((a, b) => b - a), long = performance.now() - began;
-    await say({ told: { fps: whole(gaps.length / long * 1000), worst: sorted.slice(0, 5).map(whole), over100: sorted.filter(g => g > 100).length, paused: whole(sorted.filter(g => g > 100).reduce((sum, g) => sum + g, 0)), longestStill: whole(stood), jumpsOfHis: moved, clock: jumps, most: { update: whole(most.update), render: whole(most.render) }, made: count, level: stage.level, scale: stage.scale, tries: app.friends?.room.tries, race: [race.player.travelled, race.player.finish, game.race === race], screen: app.screen, held: held(), rounds, pauses, report } });
+    await say({ told: { fps: whole(gaps.length / long * 1000), worst: sorted.slice(0, 5).map(whole), over100: sorted.filter(g => g > 100).length, paused: whole(sorted.filter(g => g > 100).reduce((sum, g) => sum + g, 0)), longestStill: whole(stood), jumpsOfHis: moved, clock: jumps, most: { update: whole(most.update), render: whole(most.render) }, mean: { update: whole(time.update / gaps.length * 100) / 100, render: whole(time.render / gaps.length * 100) / 100 }, made: count, level: stage.level, scale: stage.scale, tries: app.friends?.room.tries, race: [race.player.travelled, race.player.finish, game.race === race], screen: app.screen, held: held(), rounds, pauses, report } });
 }
 
 main().catch(error => say({ error: String(error?.stack ?? error) }));
