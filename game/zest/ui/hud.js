@@ -2,18 +2,13 @@ import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js
 import { LABELS } from "../sim/tricks.js";
 import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
-import { ITEMS, WARNING } from "../sim/items.js";
+import { ITEMS, WARNING, looksOf } from "../sim/items.js";
 
 /** What each thing to throw is called, what it does, and what he hears when it gets him. */
 const FOOD = {
-    seeds: ["Watermelon", "spits seeds ahead", "Pfft!", "seeds"], fruit: ["Pineapple", "lobs it ahead", "Splat!", "pineapple"], banana: ["Banana", "drops it behind", "Whoops!", "banana"],
+    seeds: ["Watermelon", "spits seeds ahead", "Pfft!", "seeds"], fruit: ["Pineapple", "lobs it ahead", "Splat!", "pineapple"], tomato: ["Tomato", "lobs it ahead", "Splat!", "tomato"], banana: ["Banana", "drops it behind", "Whoops!", "banana"],
     net: ["Net", "throws it ahead", "Caught!", "net"], mine: ["Lemon mine", "drops it behind", "Sour!", "lemon mine"], reamer: ["Reamer", "hunts whoever’s ahead", "Twisted!", "reamer"], juicer: ["Juicer", "", "Squeezed!", "juicer"]
 };
-/** What sticks to the screen, for as long as it takes to slide off. */
-const JUICE = { seeds: "#e8404a", fruit: "#ffd23f", mine: "#f4e23c", reamer: "#ff9f2e", juicer: "#ff9f2e" };
-const LUMPS = '<circle cx="50" cy="44" r="29"/><circle cx="23" cy="36" r="15"/><circle cx="75" cy="27" r="16"/><circle cx="79" cy="57" r="13"/><circle cx="27" cy="64" r="15"/><circle cx="48" cy="17" r="13"/><rect x="39" y="50" width="13" height="62" rx="6.5"/><circle cx="45.500" cy="110" r="8.500"/><rect x="65" y="50" width="8" height="40" rx="4"/><circle cx="69" cy="89" r="5.500"/>';
-const BLOB = '<svg viewBox="0 0 100 124" aria-hidden="true"><g class="under" transform="translate(0 4)">' + LUMPS + "</g>" + LUMPS + '<ellipse class="shine" cx="36" cy="32" rx="9" ry="5.500" transform="rotate(-28 36 32)"/><circle class="shine" cx="74" cy="22" r="3.500"/></svg>';
-
 
 /** A slice of citrus with five segments: Engine Level inside, Zest Boost round the rind. */
 function gauge() {
@@ -47,8 +42,7 @@ export class Hud {
         this.speed = h("div.hud-speed");
         this.holding = h("div.hud-holding");
         this.item = h("div.hud-item");
-        this.splat = h("div.hud-splat", { "aria-hidden": "true" });
-        this.alarm = h("div.hud-alarm");
+        this.news = h("div.hud-news");
         this.pops = h("div.hud-pops");
         this.big = h("div.hud-big");
         this.tip = h("div.hud-tip");
@@ -60,8 +54,8 @@ export class Hud {
         this.sand = h("div.hud-sand");
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
-        this.root = h("div.hud", { hidden: true }, this.splat, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.item, this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.alarm, this.pops), this.touch(), this.say);
+        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap, this.news), h("div.hud-middle", this.compass, this.time), h("div.hud-right", this.score, this.holding),
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.item, this.big, this.tip, this.lesson, h("div.hud-guide", this.lost, this.sand, this.chain, this.pops), this.touch(), this.say);
         this.last = {};
     }
 
@@ -108,7 +102,7 @@ export class Hud {
         this.big.replaceChildren();
         this.tip.replaceChildren();
         this.lesson.replaceChildren();
-        for (const box of [this.item, this.splat, this.alarm]) box.replaceChildren();
+        for (const box of [this.item, this.news]) box.replaceChildren();
         this.throttled = this.steered = 0;
         this.jumped = false;
         this.sand.replaceChildren();
@@ -192,7 +186,7 @@ export class Hud {
 
     /** What he can throw, and what is about to land on him. */
     larder(race, p) {
-        const { items } = race, { app } = this, held = ITEMS[p.food?.held ?? 0] ?? "", said = held && held + app.input.device;
+        const { items } = race, { app } = this, held = looksOf(ITEMS[p.food?.held ?? 0], race) ?? "", said = held && held + app.input.device;
         if (this.last.item !== said) {
             this.last.item = said;
             const face = held && (() => h("img", { src: "/assets/zest/cards/item-" + held + ".webp", alt: FOOD[held][0] }));
@@ -203,45 +197,44 @@ export class Hud {
         }
         // The last moment before a reamer comes down is when to hop.
         const hunter = items?.things.find(t => t.item === "reamer" && t.to === p.food.slot), left = hunter ? hunter.born + hunter.span - items.tick : Infinity;
-        const alarm = left > WARNING ? "" : left > 34 ? "Reamer!" : left > 0 ? "Hop!" : "", caught = !alarm && p.craft.netted > 0 ? "net" : "";
-        if (this.last.alarm === alarm + caught + app.input.device) return;
-        this.last.alarm = alarm + caught + app.input.device;
-        this.alarm.dataset.now = alarm === "Hop!" ? "now" : "";
-        this.alarm.replaceChildren(...alarm ? [h("b", alarm), h("span", alarm === "Hop!" ? app.key("hop", 1) : (race.racers.find(r => r.food?.slot === hunter.from)?.name ?? "Somebody") + " sent it")] : caught ? [h("b", "Wriggle!"), h("span", app.key("hop", 1), app.key("hop", 1), app.key("hop", 1))] : []);
-        if (alarm) { app.audio.cue("alarm"); this.say.textContent = alarm; this.tip.replaceChildren(); }
+        const alarm = left > WARNING ? "" : left > 34 ? "reamer" : left > 0 ? "hop" : p.craft.netted > 0 ? "net" : "";
+        if (this.last.alarm === alarm) return;
+        this.last.alarm = alarm;
+        if (alarm === "reamer") this.note("bad", 1600, (race.racers.find(r => r.food?.slot === hunter.from)?.name ?? "Somebody") + "’s reamer!");
+        if (alarm === "hop") this.note("now", 700, app.key("hop", 1), " Now!");
+        if (alarm === "net") this.note("bad", 2000, "Wriggle! ", app.key("hop", 1));
+        if (left <= WARNING) app.audio.cue("alarm");
     }
 
-    /** Juice on the glass, round the edges, so that he still sees where he is going. */
-    smear(item) {
-        const color = JUICE[item];
-        if (!color) return;
-        const spots = [[3, 13, 0.9], [80, 5, 1.1], [89, 54, 0.8], [-3, 57, 1], [27, -7, 0.6]].map(([x, y, big], i) => h("i", { style: { left: x + "%", top: y + "%", "--big": big, "--late": i * 0.05 + "s", color } }, svg(BLOB)));
-        this.splat.replaceChildren(...spots);
-        clearTimeout(this.wiped);
-        this.wiped = setTimeout(() => this.splat.replaceChildren(), 2600);
+    /** One small line under his place, one at a time and soon gone. What matters is to be seen on the water. */
+    note(kind, keep, ...content) {
+        const line = h("p" + (kind ? "." + kind : ""), ...content);
+        this.news.replaceChildren(line);
+        this.say.textContent = line.textContent;
+        clearTimeout(this.newsTimer);
+        this.newsTimer = setTimeout(() => line.remove(), keep);
     }
 
     /** The food fight, as it concerns him: he is always told what it was and whose. */
     food(e, race) {
-        const mine = e.racer === race.player, { app } = this;
+        const mine = e.racer === race.player, { app } = this, looks = looksOf(e.item, race);
         if (e.type === "hit") {
-            const [, , word, thing] = FOOD[e.item], own = e.own ? "Your own " + thing : (e.by?.name ?? "Somebody") + (e.item === "juicer" ? " pulled the lever" : "’s " + thing);
-            if (mine) {
-                if (e.blocked) { this.pops.lastChild?.remove(); this.pop("Blocked!", own, "good"); }
-                else { this.pop(word, own, "bad"); this.smear(e.item); }
-                this.say.textContent = (e.blocked ? "Blocked. " : word + " ") + own;
-            } else if (e.by === race.player) this.pop(e.blocked ? e.racer.name + " blocked it" : "Got " + e.racer.name + "!", e.blocked ? null : FOOD[e.item][0], e.blocked ? "" : "good");
+            const [, , word, thing] = FOOD[looks], own = e.own ? "Your own " + thing : (e.by?.name ?? "Somebody") + (e.item === "juicer" ? " pulled the lever" : "’s " + thing);
+            // The shield says so by itself, but not what it was.
+            if (mine && e.blocked) this.pops.lastChild?.remove();
+            if (mine) this.note(e.blocked ? "good" : "bad", 1800, (e.blocked ? "Blocked! " : word + " ") + own);
+            else if (e.by === race.player) this.note(e.blocked ? "" : "good", 1400, e.blocked ? e.racer.name + " blocked it" : "Got " + e.racer.name + "!");
         }
         if (!mine) return;
         if (e.type === "crate" && e.item) {
-            const [name, does] = FOOD[e.item], key = "item-" + e.item;
-            if (!app.save.data.seen[key] && !this.alarm.childElementCount) { this.learnt(key); this.hint(app.key("item", 1), " " + name + ": " + does + "."); }
-            this.say.textContent = name;
+            const [name, does] = FOOD[looks], key = "item-" + looks;
+            if (app.save.data.seen[key]) this.say.textContent = name;
+            else { this.learnt(key); this.note("", 3500, app.key("item", 1), " " + name + ": " + does); }
         }
         // He has thrown it, so he knows how.
-        if (e.type === "use") this.tip.replaceChildren();
-        if (e.type === "dodge") this.pop("Dodged!", null, "good");
-        if (e.type === "lever") this.pop("Juicer’s set", "For whoever’s next", "good");
+        if (e.type === "use") this.news.replaceChildren();
+        if (e.type === "dodge") this.note("good", 1200, "Dodged!");
+        if (e.type === "lever") this.note("good", 1600, "Juicer’s set!");
     }
 
     turnCompass(heading) {
@@ -357,7 +350,6 @@ export class Hud {
     }
 
     hint(...content) {
-        if (this.alarm.childElementCount) return;
         const tip = h("div", ...content);
         this.tip.replaceChildren(tip);
         clearTimeout(this.tipTimer);

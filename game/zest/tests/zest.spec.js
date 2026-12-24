@@ -411,7 +411,7 @@ test("the host moves a race to another course at once, on a server that can, and
     room.tell({ host: 1 });
     await expect(fight).toBeChecked();
     await fight.uncheck();
-    await expect.poll(() => room.said.find(m => m.t === "setup")).toEqual({ t: "setup", ...setup, more: '{"night":true,"items":false}' });
+    await expect.poll(() => room.said.findLast(m => m.t === "setup")).toEqual({ t: "setup", ...setup, more: '{"night":true,"items":false}' });
 });
 
 test("the sea the craft rides is the sea on screen", async ({ page }) => {

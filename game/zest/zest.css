@@ -155,16 +155,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-item:empty, .touching .hud-item { display: none; }
 .hud-item img { display: block; width: 100%; padding: .3rem; background: radial-gradient(circle at 50% 40%, #fffaf1, #ffe3ae); border: .28rem solid var(--gold); border-radius: 1.6rem; box-shadow: var(--shade); animation: say .3s cubic-bezier(.3, 1.8, .5, 1); }
 .hud-item kbd { display: inline-block; margin-top: -.9rem; position: relative; padding: .05rem .7rem .15rem; font: 600 1.05rem "Zest", system-ui, sans-serif; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; background: var(--cream); border: .18rem solid var(--teal); border-radius: .7rem; }
-.hud-alarm { text-align: center; paint-order: stroke fill; -webkit-text-stroke: .3em rgb(12 78 92 / .92); }
-.hud-alarm b { display: block; font-weight: 400; font-size: clamp(2.2rem, 9vmin, 5.4rem); line-height: 1; color: #ffd23f; }
-.hud-alarm span { display: inline-flex; gap: .4rem; font-size: clamp(1.1rem, 3.4vmin, 1.8rem); }
-.hud-alarm .glyph { fill: #fffaf1; }
-.hud-alarm[data-now="now"] b { color: #fffaf1; font-size: clamp(3rem, 14vmin, 8rem); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; }
-.hud-splat { position: absolute; inset: 0; overflow: hidden; }
-.hud-splat i { position: absolute; width: calc(27vmin * var(--big)); opacity: .9; animation: slide 2.4s ease-in var(--late) both; }
-.hud-splat svg { display: block; width: 100%; fill: currentColor; filter: drop-shadow(0 .2rem .3rem rgb(74 42 20 / .35)); }
-.hud-splat .under { filter: brightness(.78) saturate(1.1); }
-.hud-splat .shine { fill: #fff; opacity: .6; }
+.hud-news p { width: max-content; max-width: min(24rem, 54vw); margin: .25rem 0 0; overflow: hidden; font-size: clamp(.95rem, 2.5vmin, 1.25rem); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; animation: rise .2s ease-out; }
+.hud-news .good { color: #d9f58a; } .hud-news .bad { color: #ffb3a2; } .hud-news .now { color: #ffd23f; }
+.hud-news .glyph { fill: #fffaf1; }
 .hud-map { position: absolute; left: 1.4rem; bottom: 1.2rem; width: clamp(6.5rem, 22vmin, 12rem); }
 .hud-map svg { display: block; width: 100%; max-height: 26vmin; overflow: visible; filter: drop-shadow(0 .15rem .3rem rgb(0 50 60 / .4)); }
 .map-edge, .map-line, .map-start { fill: none; stroke-linejoin: round; }
@@ -355,11 +348,10 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @keyframes cough { from { transform: rotate(-2.2deg); } to { transform: translateY(2px) rotate(2.2deg); } }
 @keyframes hum { to { transform: translateY(-1px) scale(1.008); } }
 @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 12% { transform: scale(1.12); opacity: 1; } 20%, 70% { transform: none; opacity: 1; } 100% { transform: translateY(-1.6rem); opacity: 0; } }
-@keyframes slide { 0% { transform: scale(.2); opacity: 0; } 5% { transform: scale(1.12); opacity: .92; } 9%, 45% { transform: none; opacity: .9; } 100% { transform: translateY(26vmin) scale(.9, 1.25); opacity: 0; } }
 @keyframes slam { 0% { transform: scale(2.2); opacity: 0; } 25%, 78% { transform: none; opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }
 .calm *, .calm *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 .calm .bubble { animation-delay: 0s; }
-.calm .pop, .calm .hud-splat i, .calm .hud-alarm b, .calm .hud-big div, .calm .map-star { animation: none !important; }
+.calm .pop, .calm .hud-news p, .calm .hud-big div, .calm .map-star { animation: none !important; }
 
 /* Fingers need room. */
 .touching :is(.ui button, .ui select, .row) { min-height: 2.75rem; }
@@ -391,7 +383,6 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .hud-guide { top: 4.8rem; }
   /* Under the tip, and one at a time, or they cover him. */
   .touching .hud-pops { margin-top: 3.6rem; }
-  .touching .hud-alarm:not(:empty) + .hud-pops { margin-top: .2rem; }
   .touching .hud-pops .pop:not(:last-child):not(.wrong), .touching .hud-pops .wrong ~ .pop:not(.wrong), .touching .hud-pops .wrong:has(~ .wrong) { display: none; }
   /* Where the map is, which can wait. */
   .touching .hud-teach { top: 8.2rem; bottom: auto; left: max(.8rem, env(safe-area-inset-left)); max-width: 12rem; }
@@ -442,7 +433,6 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   /* In the sky, or it covers him; the pops start below it. */
   .touching .hud-tip { bottom: auto; top: 15.5rem; }
   .touching .hud-pops { margin-top: 4.6rem; }
-  .touching .hud-alarm:not(:empty) + .hud-pops { margin-top: .4rem; }
   /* In the sky under the map, clear of him, with the pops stepping down past it. */
   .touching .hud-teach { left: .6rem; top: 15rem; bottom: auto; max-width: 12rem; }
   .touching .teaching .hud-guide { top: max(20.5rem, 29%); }
