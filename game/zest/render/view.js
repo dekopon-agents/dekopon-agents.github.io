@@ -241,7 +241,7 @@ export class View {
         // Also what is out of sight, or comes up later in the race: spray, sparks and fireworks have nothing to draw yet, but can be made ready.
         stage.scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
         const { gentle } = ready;
-        Object.assign(ready, { gentle: true, pace: VEILED });
+        Object.assign(ready, { gentle: true, pace: VEILED, until: -Infinity });
         try {
             do {
                 stage.render();

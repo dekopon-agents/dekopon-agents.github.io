@@ -1,3 +1,4 @@
+import { RIDING, VEILED } from "./render/ready.js";
 import { DUSK } from "./render/sky.js";
 import { View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
@@ -49,8 +50,6 @@ export class Game {
     async arrive(id, how) {
         // What is only half built is neither moved nor drawn.
         this.building = true;
-        // Behind the veil everything may take its time.
-        this.stage.ready.gentle = false;
         try { return await this.build(id, how); } finally { this.building = false; }
     }
 
@@ -133,6 +132,7 @@ export class Game {
         this.race.finale?.rest();
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
         await view.haunt(null);
+        if (!this.manual) await view.unveil();
         const c = this.race.player.craft, spot = world.course.title ?? { x: c.x, z: c.z, yaw: 180 };
         Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw * Math.PI / 180, y: 0 });
         view.own.jump(c);
@@ -373,7 +373,7 @@ export class Game {
                 judge.rest();
                 // A little longer than one frame, for anything still arriving.
                 if (still !== drawn) { drawn = still; until = now + 250; }
-                if (now > until) { this.app.tick(); return; }
+                if (now > until && !ready.missing) { this.app.tick(); return; }
             }
             // Before drawing, because a new size clears the picture.
             if (still === null && this.auto && judge.add(gap, beat.frame)) {
@@ -382,7 +382,7 @@ export class Game {
             }
             const riding = this.state === "race" && still === null;
             if (riding) flight.frame({ gap, frame: beat.frame, ours, ...this.about() }); else if (flight.doing) flight.rest();
-            ready.gentle = this.state === "race" || this.state === "party";
+            Object.assign(ready, { gentle: true, pace: this.state === "race" || this.state === "party" ? RIDING : VEILED });
             const from = performance.now();
             this.update(Math.min(0.05, gap / 1000));
             const between = performance.now();
