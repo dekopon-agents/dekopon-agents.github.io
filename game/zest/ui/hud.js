@@ -2,6 +2,7 @@ import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js
 import { LABELS } from "../sim/tricks.js";
 import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
+import { ITEMS, WARNING, looksOf } from "../sim/items.js";
 import { SLIDE } from "../thumbs.js";
 
 /** What each thing to throw is called, what it does, and what he hears when it gets him. */
@@ -265,6 +266,7 @@ export class Hud {
             this.holding.replaceChildren(...[p.shield && ["leaf-shield", "Leaf shield"], p.bucket && ["bucket-spade", "Bucket"]].filter(Boolean).map(([id, alt]) => h("img", { src: "/assets/zest/cards/" + id + ".webp", alt })));
         }
         this.app.input.touch.flying = c.flying;
+        this.larder(race, p);
         const heading = headingOf(this.app.view.camera.quaternion);
         this.turnCompass(heading);
         this.guide(race, p, c, heading);
@@ -477,6 +479,7 @@ export class Hud {
         const mine = e.racer === race.player;
         if (e.type === "count") this.shout(e.left, "count");
         if (e.type === "go") this.shout("Go!", "go", 700);
+        this.food(e, race);
         if (!mine) return;
         const { app } = this;
         // The gauge, the splash and the lap counter show these, so they are only said.
