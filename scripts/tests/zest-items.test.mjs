@@ -340,3 +340,68 @@ test("eight fight over a bad link with half the messages lost, and every screen 
     for (const [i, list] of seen.entries()) for (const k of thrown) assert.ok(list.has(k) || Number(k.split(" ")[2]) > late, "screen " + i + " never saw " + k);
     assert.equal(new Set(all.map(race => race.standings().map(r => r.seat).join())).size, 1, "the same order everywhere");
 });
+
+test("hits that nobody could be told of are all told later, and the last one is the last", () => {
+    const { race, me, friend, items } = pair(), { race: theirs, me: them, items: his } = pair();
+    // He is out of reach while three things get him, the first of them long ago.
+    const got = [[BANANA, 1, 7], [MINE, 1, 8], [FRUIT, 1, 9]].map(([kind, from, id], i) => ({ kind, from, id, blocked: false, tick: theirs.tick - 1100 + i * 480 }));
+    Object.assign(them.food, { hits: got, struck: got.at(-1) });
+    const peel = items.put(1, { kind: BANANA, id: 7, born: race.tick - 1300, x: 0, z: 0, dx: 0, dz: 0, span: 20, lift: 0 });
+    for (let i = 0; i < 24; i++) {
+        const food = unpack(pack(them.craft, { act: REST, food: his.report(them) })).food;
+        items.told(friend, food, theirs.tick);
+    }
+    assert.equal(friend.food.heard.size, 3);
+    assert.equal(friend.food.struck.id, 9);
+    assert.ok(!items.things.includes(peel), "the skin he slipped on is used up");
+    assert.deepEqual(hits(race.drain()), [], "too long ago to act out");
+    assert.equal(me.food.struck, null);
+});
+
+test("nothing hits a rider whose screen stood still, or lands late on one who comes back", () => {
+    for (const absent of [false, true]) {
+        const { race, me, friend, items, thing } = pair();
+        race.absent = absent;
+        items.caught(friend, write(thing()), race.tick);
+        let struck = 0;
+        for (let i = 0; i < 40; i++) { race.step(REST); struck += hits(race.drain()).length; }
+        assert.equal(struck, absent ? 0 : 1);
+        assert.ok(me.food.safe > 0.9);
+    }
+    const { race, friend, items, thing } = pair();
+    items.caught(friend, write(thing()), race.tick);
+    race.at(race.tick + 900);
+    for (let i = 0; i < 5; i++) race.step(REST);
+    assert.deepEqual(hits(race.drain()), []);
+    assert.equal(items.things.length, 0);
+});
+
+for (const [name, long, stalls, asleep] of [
+    ["a line that stalls three seconds one way, and another the other way", 3, [{ who: 0, way: "down" }, { who: 1, way: "up" }], null],
+    ["a line that is down for twenty seconds", 20, [{ who: 0, way: "down" }, { who: 0, way: "up" }], null],
+    ["a screen that stands still for three seconds", 3, [], { who: 2 }],
+    ["a screen that stands still for nine seconds", 9, [], { who: 2 }]
+]) test("the food fight through " + name + ": afterwards all agree on who was hit and what floats there", () => {
+    const all = screens("sunny-side-up", { count: 4, seed: 8, laps: 3 }), from = 14000, to = from + long * 1000, hits = [];
+    let turn = 0;
+    together({ screens: all, seed: 12, spill: 0.2, ticks: Math.round(to * 0.06) + 60 * 12, stalls: stalls.map(s => ({ ...s, from, to })), asleep: asleep && { ...asleep, from, to }, each() {
+        for (const race of all) {
+            const { food } = race.player;
+            if (!food.held && !food.using && race.tick % 50 === 0) food.held = 1 + turn++ % 6;
+            for (const e of race.heard ?? []) if (e.type === "hit" && e.racer === race.player) hits.push({ race, ...race.player.food.struck });
+            race.heard = [];
+        }
+    } });
+    assert.ok(hits.length > 3, hits.length + " hits");
+    const settled = all[0].tick - 90, laidThere = race => race.items.things.filter(t => ["banana", "mine"].includes(t.item) && t.born < settled).map(t => [t.from, t.id, t.born].join()).sort();
+    for (const { race: victim, kind, from: by, id, tick } of hits) if (tick < settled) for (const race of all) if (race !== victim) {
+        const him = race.racers.find(r => r.seat === victim.player.seat);
+        assert.ok(him.food.heard.has((kind * 8 + by) * 256 + id), "seat " + race.player.seat + " never heard that " + him.seat + " was hit by " + by + " with " + ITEMS[kind] + ", " + (all[0].tick - tick) + " ticks ago");
+        assert.equal(him.food.struck.id, victim.player.food.struck.id, "the last hit on " + him.seat);
+    }
+    for (const race of all) assert.deepEqual(laidThere(race), laidThere(all[0]), "what floats, for seat " + race.player.seat);
+    if (asleep) {
+        const ticks = [from, to].map(ms => all[0].tick - Math.round((Math.round(to * 0.06) + 60 * 12) - ms * 0.06));
+        for (const { race, tick } of hits) if (race === all[asleep.who]) assert.ok(tick < ticks[0] || tick > ticks[1] - 31, "hit while nobody was looking");
+    }
+});

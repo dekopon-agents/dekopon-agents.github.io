@@ -9,6 +9,7 @@ import { cleanOutfit } from "./sim/wardrobe.js";
 import { Save } from "./save.js";
 import { Worlds } from "./worlds.js";
 import { Beat, Judge } from "./pace.js";
+import { Flight, machine } from "./flight.js";
 import { App } from "./ui/app.js";
 
 /** The poster outfit. */
@@ -48,11 +49,13 @@ export class Game {
     async arrive(id, how) {
         // What is only half built is neither moved nor drawn.
         this.building = true;
+        // Behind the veil everything may take its time.
+        this.stage.ready.gentle = false;
         try { return await this.build(id, how); } finally { this.building = false; }
     }
 
     async build(id, how = {}) {
-        const world = await this.worlds.get(course(id)), moved = this.view.world !== world;
+        const world = await this.worlds.get(course(id)), moved = this.view.world !== world, bare = how.stocked !== false && !this.view.stocked;
         this.view.indoors(false);
         this.view.dark = this.dark;
         this.view.botanical = this.botanical;
@@ -63,7 +66,7 @@ export class Game {
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         // The first course has everything else to wait for as well.
-        if (moved && this.race && !this.manual) await this.view.unveil();
+        if ((moved || bare) && this.race && !this.manual) await this.view.unveil();
         return world;
     }
 
@@ -338,13 +341,30 @@ export class Game {
     /** Only while the player leaves the choice to us. */
     get auto() { return this.app?.save.data.settings.quality === "auto" && !this.chosen; }
 
+    /** What the ride report says about this moment. */
+    about() {
+        const { race, stage, friends } = this, room = friends?.room;
+        return {
+            doing: race.world.course.id + (race.mode === "tour" || race.mode === "attack" ? " " + race.time.toFixed(0) + " s in" : " with no race on") + (friends ? ", " + race.racers.length + " together" + (room.in ? "" : ", line down") : ""),
+            sharp: stage.level + " " + stage.scale, made: stage.ready.made,
+            ...friends && { behind: friends.behind ?? 0, offset: room.clock.offset, silent: performance.now() - room.last, trip: room.clock.answers.at(-1)?.took }
+        };
+    }
+
+    report() {
+        const { stage, canvas } = this;
+        return this.flight.text([machine(navigator.userAgent), stage.renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2", stage.level + " " + stage.scale, canvas.width + "×" + canvas.height, (navigator.hardwareConcurrency ?? "?") + " cores"].join(", "));
+    }
+
     run() {
-        const beat = new Beat(), judge = new Judge();
+        const beat = new Beat(), judge = new Judge(), { ready } = this.stage, ours = [0, 0];
+        const flight = this.flight = new Flight({ store: seat() });
         let last = performance.now(), drawn = null, until = 0;
-        document.addEventListener("visibilitychange", () => { drawn = null; });
+        document.addEventListener("visibilitychange", () => { drawn = null; flight.rest(); });
+        addEventListener("pagehide", () => flight.rest());
         this.stage.renderer.setAnimationLoop(now => {
             const due = beat.due(now);
-            if (this.manual || this.building || this.state === "loading" || !this.state) { last = now; drawn = null; judge.rest(); return; }
+            if (this.manual || this.building || this.state === "loading" || !this.state) { last = now; drawn = null; judge.rest(); flight.last = null; return; }
             if (!due) return;
             const gap = now - last, { still } = this;
             last = now;
@@ -356,13 +376,26 @@ export class Game {
                 if (now > until) { this.app.tick(); return; }
             }
             // Before drawing, because a new size clears the picture.
-            if (still === null && this.auto && judge.add(gap, beat.frame) && !this.stage.ease()) this.app.tooSlow();
+            if (still === null && this.auto && judge.add(gap, beat.frame)) {
+                const { half } = this.stage.ease() || { half: true };
+                if (half) { beat.half = true; this.app.tooSlow(); }
+            }
+            const riding = this.state === "race" && still === null;
+            if (riding) flight.frame({ gap, frame: beat.frame, ours, ...this.about() }); else if (flight.doing) flight.rest();
+            ready.gentle = riding;
+            const from = performance.now();
             this.update(Math.min(0.05, gap / 1000));
+            const between = performance.now();
             this.render();
+            ours[0] = between - from;
+            ours[1] = performance.now() - between;
             this.app?.tick();
         });
     }
 }
+
+/** Where the ride report outlives a page that the phone closes. */
+const seat = () => { try { return sessionStorage; } catch { return null; } };
 
 const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false, rear: false };
 

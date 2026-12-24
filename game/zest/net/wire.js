@@ -1,6 +1,7 @@
 // What goes over the wire between friends, as the server's PROTOCOL.md has it. Everything that arrives is checked here:
 // whatever doesn't fit comes out as null, and nothing in this file throws.
 import { LEVELS, newCraft } from "../sim/craft.js";
+import { LONG_AGO } from "../sim/items.js";
 import { SEATS } from "../sim/race.js";
 import { TRICKS, turned } from "../sim/tricks.js";
 import { cleanName } from "../name.js";
@@ -130,7 +131,7 @@ export function pack(c, { act, moved = false, shield = false, hop = Infinity, bo
     put(42, "Uint8", used * 50);
     out.setUint8(44, (struck?.kind ?? 0) & 7 | ((struck?.from ?? 0) & 7) << 3);
     put(45, "Uint8", struck?.id ?? 0);
-    since(46, struck?.age, 2);
+    since(46, struck && Math.min(LONG_AGO, struck.age), 2);
     put(47, "Uint8", crate?.id ?? NONE);
     since(48, crate?.age, 4);
     since(49, lever, 8);

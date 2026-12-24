@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { steps } from "../pace.js";
+import { readied } from "./ready.js";
 import { detail } from "./materials.js";
 import { Fn, builtinAOContext, cameraPosition, context, dot, exp, float, fog, length, max, mix, mrt, normalView, normalize, output, packNormalToRGB, pass, positionWorld, renderOutput, sample, saturate, screenUV, uniform, unpackRGBToNormal, vec3, vec4 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
@@ -63,7 +64,7 @@ export class Stage {
         this.steps = steps(this.quality);
     }
 
-    /** Give up the next thing on the list while playing, without rebuilding a material. False when there is nothing left. */
+    /** Give up the next thing on the list while playing, without rebuilding a material. Says what it was, or false when there is nothing left. half is for whoever keeps the beat. */
     ease() {
         const step = this.steps.shift();
         if (!step) return false;
@@ -71,7 +72,7 @@ export class Stage {
         // One last pass at no strength leaves the shade blank; render() then stops drawing it.
         if (step.occlusion === false) this.occlusion.intensity.value = 0;
         if (step.bloom === false) this.finish(this.plain);
-        return true;
+        return step;
     }
 
     finish(color) {
@@ -81,6 +82,7 @@ export class Stage {
 
     async init() {
         await this.renderer.init();
+        this.ready = readied(this.renderer, this.scene);
         const { scene, camera, quality, beneath } = this;
         // Nothing reads the separate samples afterwards, so they never have to leave the GPU's own tile memory.
         const main = pass(scene, camera, { samples: quality.samples, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
@@ -151,6 +153,7 @@ export class Stage {
     }
 
     render() {
+        this.ready.turn();
         this.pipeline.render();
         if (this.occlusion?.intensity.value === 0) this.occlusion.updateBeforeType = "none";
     }

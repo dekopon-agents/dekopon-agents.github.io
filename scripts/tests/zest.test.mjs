@@ -274,6 +274,9 @@ test("a screen that turns out faster is noticed, and a missed refresh is made up
     assert.equal(beat.every, 2);
     while (!beat.due(now += 1000 / 120));
     assert.ok(beat.due(now + 3000 / 120), "draws straight away after a late one");
+    beat.half = true;
+    assert.equal(beat.every, 4);
+    assert.equal(Math.round(1000 / beat.frame), 30);
 });
 
 test("Auto steps down for a slow machine, never for a hitch", () => {
@@ -291,13 +294,17 @@ test("Auto steps down for a slow machine, never for a hitch", () => {
     for (let i = 0; i < 1500; i++) if (judge.add(gap, 1000 / 60)) { gap *= 0.85; given++; }
     assert.ok(given >= 5, "keeps going while it helps");
     assert.equal(play(steady(200, 4)), 1, "very slow");
+    // One frame in seven late: hardly to be seen yet, and it only gets worse.
+    const warm = smooth.map((gap, i) => i % 7 === 3 ? gap * 2 : gap);
+    assert.equal(play(warm.slice(0, 60 * 5)), 0);
+    assert.ok(play(warm.slice(0, 60 * 9)) === 1);
     assert.equal(play(steady(1000 / 45, 20), 1000 / 45), 0, "45 is right on a 90 Hz screen");
 });
 
 test("Auto only gives up what the level has", () => {
     const names = quality => steps(quality).map(step => Object.keys(step)[0]);
-    assert.deepEqual(names({ occlusion: true, bloom: true }), ["sharp", "occlusion", "sharp", "bloom", "sharp"]);
-    assert.deepEqual(names({ occlusion: false, bloom: false }), ["sharp", "sharp", "sharp"]);
+    assert.deepEqual(names({ occlusion: true, bloom: true }), ["sharp", "occlusion", "sharp", "bloom", "sharp", "half"]);
+    assert.deepEqual(names({ occlusion: false, bloom: false }), ["sharp", "sharp", "sharp", "half"]);
 });
 
 /** How far the outline of a hull is inside the rocks, worked out apart from the rules' own check. */

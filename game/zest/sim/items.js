@@ -27,6 +27,8 @@ const LIFE = 45 * 60, LAID = 4;
 const ARMED = 30, OWN = 100;
 /** Ticks after which news of a throw is too old to act on. */
 const LATE = 20, STALE = 90;
+/** Ticks past which a hit is only said to be long ago. */
+export const LONG_AGO = 508;
 /** Ticks until a crate is back, and that the juicer rests between two riders. */
 const RESTOCK = 2 * 60, REST = 5 * 60;
 /** Ticks an unused juicer stays open. */
@@ -171,7 +173,7 @@ export class Items {
         // Only his own finds are decided here, and no two friends should find the same.
         if (race.friends && !racer.guest) this.seed = mixed(race.tick * 8 + slot + 1);
         racer.craft.netted = 0;
-        racer.food = { slot, held: 0, using: 0, used: 0, shots: 0, safe: 0, last: 0, next: 0, struck: null, crate: null, lever: null };
+        racer.food = { slot, held: 0, using: 0, used: 0, shots: 0, safe: 0, last: 0, next: 0, struck: null, hits: [], heard: new Map(), crate: null, lever: null };
     }
 
     /** What a rival makes of it all this tick. */
@@ -188,6 +190,8 @@ export class Items {
     act(racer) {
         const { food, craft: c, pressed } = racer;
         food.safe = Math.max(0, food.safe - STEP);
+        // His screen stood still. Nothing gets him in what is made up for, nor before he has had a look.
+        if (this.race.absent && !racer.guest) food.safe = Math.max(food.safe, 1);
         if (c.netted > 0) c.netted = Math.max(0, c.netted - STEP - (pressed.hop ? TUG : 0));
         if (!this.judged(racer)) {
             food.using = 0;
@@ -212,7 +216,7 @@ export class Items {
         const { craft: c } = racer;
         let best = null, least = Infinity;
         for (const other of this.race.racers) {
-            if (other === racer || !this.playing(other) || other.craft.down > 0 || this.safe(other)) continue;
+            if (other === racer || other.gone || !this.playing(other) || other.craft.down > 0 || this.safe(other)) continue;
             const dx = other.craft.x - c.x, dz = other.craft.z - c.z, d = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(dx, dz) - c.yaw));
             if (d < 2 || d > far || off > 0.75) continue;
             const score = d * (1 + off * 2);
@@ -258,7 +262,7 @@ export class Items {
     }
 
     /** Whoever is one place ahead of him. */
-    prey(racer) { return this.race.racers.filter(r => r !== racer && this.playing(r) && r.place < racer.place).sort((a, b) => b.place - a.place)[0]; }
+    prey(racer) { return this.race.racers.filter(r => r !== racer && !r.gone && this.playing(r) && r.place < racer.place).sort((a, b) => b.place - a.place)[0]; }
 
     /** Onto the water with it, or into the air, whoever threw it. */
     put(from, thing) {
@@ -309,6 +313,8 @@ export class Items {
             const age = tick - thing.born;
             if (age < 0) continue;
             if (laid(thing.kind)) { this.wait(thing, age, tick); continue; }
+            // It came down while this screen was somewhere else.
+            if (age > thing.span + LATE) { this.drop(thing); continue; }
             if (thing.kind === REAMER) { if (age >= thing.span) this.strike(thing); else if (!this.quarry(thing)) this.drop(thing); continue; }
             this.where(thing, tick, at);
             const k = at.k, wide = thing.kind === SEEDS ? 1.2 + k * 1.3 : thing.kind === NET ? 1.5 + k * 1.5 : 1.5, done = age >= thing.span;
@@ -388,6 +394,7 @@ export class Items {
         const blocked = race.shielded(racer);
         food.safe = GRACE;
         food.struck = { kind, from, id, tick: this.tick, blocked };
+        food.hits = [...food.hits.slice(-3), food.struck];
         if (!blocked) SUFFER[kind](c, nx, nz);
         this.tellHit(racer);
         return true;
@@ -461,10 +468,12 @@ export class Items {
 
     /** What his own craft's report says about all this. */
     report(racer) {
-        const { food } = racer, { tick } = this, mine = this.things.filter(t => t.from === food.slot && (laid(t.kind) || tick - t.born < t.span));
+        const { food } = racer, { tick } = this, turn = this.turn++, mine = this.things.filter(t => t.from === food.slot && (laid(t.kind) || tick - t.born < t.span));
         // The newest every other time, and the rest in turn.
-        const thing = !mine.length ? null : this.turn++ % 2 ? mine.at(-1) : mine[(this.turn >> 1) % mine.length], since = at => at ? tick - at.tick : null;
-        return { held: food.held, using: food.using, used: food.used, struck: food.struck && { ...food.struck, age: since(food.struck) }, crate: food.crate && { ...food.crate, age: since(food.crate) }, lever: food.lever === null ? null : tick - food.lever, thing: thing && { ...thing, age: tick - thing.born } };
+        const thing = !mine.length ? null : turn % 2 ? mine.at(-1) : mine[(turn >> 1) % mine.length], since = at => at ? tick - at.tick : null;
+        // Now and then one of the hits before the last, for whoever couldn't be reached at the time.
+        const before = food.hits.slice(0, -1), struck = turn % 4 || !before.length ? food.struck : before[(turn >> 2) % before.length];
+        return { held: food.held, using: food.using, used: food.used, struck: struck && { ...struck, age: since(struck) }, crate: food.crate && { ...food.crate, age: since(food.crate) }, lever: food.lever === null ? null : tick - food.lever, thing: thing && { ...thing, age: tick - thing.born } };
     }
 
     /** A friend's word on what lasts, true at a tick. Said again and again, so each thing is acted on once. */
@@ -472,19 +481,7 @@ export class Items {
         const { food } = racer, { press } = this, now = this.tick;
         if (!food) return;
         Object.assign(food, { held, using, used: used + (now - tick) * STEP });
-        if (struck) {
-            const at = tick - struck.age, was = food.struck;
-            if (!was || was.kind !== struck.kind || was.id !== struck.id || was.from !== struck.from || Math.abs(was.tick - at) > 60) {
-                food.struck = { ...struck, tick: at };
-                if (struck.kind === JUICER) { if (press.by === struck.from) this.shut(at); }
-                else {
-                    this.gone.set(struck.from * 256 + struck.id, at);
-                    const thing = this.things.find(t => t.from === struck.from && t.id === struck.id);
-                    if (thing) this.drop(thing);
-                }
-                if (now - at < STALE && this.playing(racer)) this.tellHit(racer);
-            }
-        }
+        if (struck) this.suffered(racer, struck, tick - struck.age);
         if (crate && crate.id < this.crates.length) {
             const at = tick - crate.age, was = food.crate;
             if (!was || was.id !== crate.id || Math.abs(was.tick - at) > 30) {
@@ -501,6 +498,22 @@ export class Items {
             } else if (lever === null && press.by === food.slot && tick > press.from + LATE) { press.by = null; food.lever = null; }
         }
         if (thing) this.learn(racer, { ...thing, born: tick - thing.age });
+    }
+
+    /** A friend was hit at a tick. The oldest news only says that it was at least so long ago. */
+    suffered(racer, struck, at) {
+        const { food } = racer, { press } = this, { kind, from, id } = struck, key = (kind * 8 + from) * 256 + id, known = food.heard.get(key);
+        if (known !== undefined && (Math.abs(known - at) <= 60 || struck.age >= LONG_AGO)) return;
+        food.heard.set(key, at);
+        if (kind === JUICER) { if (press.by === from && at >= press.from) this.shut(at); }
+        else {
+            this.gone.set(from * 256 + id, at);
+            const thing = this.things.find(t => t.from === from && t.id === id);
+            if (thing) this.drop(thing);
+        }
+        if (food.struck?.tick > at) return;
+        food.struck = { ...struck, tick: at };
+        if (this.tick - at < STALE && this.playing(racer)) this.tellHit(racer);
     }
 
     /** A throw as a friend's message has it, tagged with the tick the server passed it on. */
