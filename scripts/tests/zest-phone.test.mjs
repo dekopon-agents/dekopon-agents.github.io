@@ -48,6 +48,7 @@ test("the card is only given so much at a time, and one it never finishes doesn'
 test("while he rides a new thing waits its turn, and what covers the screen never does", () => {
     const scene = {}, drawn = [], things = new Map();
     const data = new Map(), renderer = {
+        _bindings: { deleteForRender() {} },
         _objects: { get: object => { if (!things.has(object)) things.set(object, { object }); return things.get(object); } },
         _pipelines: { get: thing => { if (!data.has(thing)) data.set(thing, {}); return data.get(thing); }, isReady: thing => Boolean(data.get(thing)?.pipeline), getForRender(thing, promises) { data.get(thing).pipeline ??= { later: promises !== null }; return data.get(thing).pipeline; } },
         _renderObjectDirect(object) { const thing = this._objects.get(object); this._pipelines.get(thing); drawn.push([object, this._pipelines.getForRender(thing).later]); }
@@ -133,4 +134,22 @@ test("a phone holds the pictures of a model at half their size, each once, and s
     assert.equal(small.data, kept[1]);
     assert.equal(odd.data, kept[2]);
     assert.equal(kept[2].closed, undefined);
+});
+
+test("a thing that goes away before its turn came takes nothing from the others", async () => {
+    const { default: Bindings } = await import("three/src/renderers/common/Bindings.js");
+    const held = new Set(), backend = {
+        createUniformBuffer: b => held.add(b), destroyUniformBuffer: b => held.delete(b), createBindings() {}, deleteBindGroupData() {},
+        updateBinding(b) { if (!held.has(b)) throw new Error("written to after it was destroyed"); }
+    };
+    const camera = { isUniformBuffer: true, isBuffer: true, updateRanges: [], update: () => true, release() {} }, shared = { bindings: [camera] };
+    const bindings = new Bindings(backend, { updateGroup: () => true }, {}, {}, {}, { createUniformBuffer() {}, destroyUniformBuffer() {} });
+    const thing = () => ({ getBindings: () => [shared] }), drawn = thing(), waiting = thing();
+    const renderer = { _renderObjectDirect() {}, _bindings: bindings, _pipelines: { getForRender() {} } };
+    readied(renderer, {});
+    bindings.updateForRender(drawn);
+    bindings.deleteForRender(waiting);
+    bindings.updateForRender(drawn);
+    bindings.deleteForRender(drawn);
+    assert.equal(held.size, 0);
 });
