@@ -1,5 +1,6 @@
 // Everybody in the room: who is here, what is being raced, how it went, and a name over every head.
 import * as THREE from "three/webgpu";
+import { Afar } from "./afar.js";
 import { ORDINAL, SEATS, clock, h, points } from "./dom.js";
 import { COURSES } from "../courses/index.js";
 import { NAME } from "../name.js";
@@ -74,6 +75,8 @@ export class Crew {
         this.friends = friends;
         this.app = friends.app;
         this.names = new Names();
+        this.afar = new Afar();
+        this.names.root.append(this.afar.root);
         this.count = h("p.crew-count", { role: "status" });
         this.body = h("div.crew-body");
         this.fold = h("button.crew-fold", { type: "button", onclick: () => { this.folded = !this.folded; this.draw(true); } });
@@ -227,6 +230,7 @@ export class Crew {
             if (performance.now() > this.until) this.news.replaceChildren();
         }
         this.names.update(friends.race, app.game.view, friends.state?.phase !== "race");
+        this.afar.update(friends.race, app.game.view);
         this.names.root.hidden = app.screen !== "race";
         this.tick();
     }

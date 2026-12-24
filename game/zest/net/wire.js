@@ -7,7 +7,7 @@ import { cleanName } from "../name.js";
 
 export const VERSION = 1;
 /** Goes up whenever two pages would disagree about a craft, a course or a body. Only equal ones race each other. */
-export const RULES = 2;
+export const RULES = 4;
 export const TICKS = 60;
 const TAU = Math.PI * 2;
 

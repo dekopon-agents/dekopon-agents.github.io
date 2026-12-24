@@ -193,7 +193,7 @@ export class Game {
         if (!player) return;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
         if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 4.3, up: 0.19, high: 0.52, fov: 46 });
-        else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time });
+        else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time, tow: race.player.tow });
         if (input?.took("wave")) this.wave();
         if (input?.took("recover")) race.recover();
     }
@@ -229,6 +229,10 @@ export class Game {
             view.rider(event.racer)?.hit(event, c);
             // Sinking softens the jolt.
             if (mine) { view.chase.kick(Math.min(1, event.hit * 0.09) * (1 - event.plunge * 0.5)); view.chase.thump(Math.min(16, event.hit) * event.plunge); }
+        }
+        if (event.type === "lurch") {
+            view.rider(event.racer)?.lurch(event.force, c);
+            if (mine) { view.chase.kick(0.25 + event.force * 0.45); view.chase.lurch(event.force); }
         }
         if (event.type === "buoy-hit") event.buoy.kick = 1;
         if (mine && ["bump", "wipeout", "pinch"].includes(event.type)) view.chase.kick(0.8);
