@@ -15,6 +15,17 @@ const tap = (type, name, key) => {
     if (real) type.prototype[name] = function (...args) { const from = performance.now(); try { return real.apply(this, args); } finally { count[key]++; spent.create += performance.now() - from; } };
 };
 const { GPUDevice, WebGL2RenderingContext: GL } = window;
+/** The programs made last: which, when, and how long the card took. */
+const cooked = [];
+if (GPUDevice) for (const name of ["createRenderPipeline", "createRenderPipelineAsync"]) {
+    const real = GPUDevice.prototype[name];
+    GPUDevice.prototype[name] = function (what) {
+        const one = [what.label || "?", performance.now(), name.endsWith("Async") ? "not yet" : "at once"], made = real.call(this, what);
+        cooked.push(one);
+        if (name.endsWith("Async")) made.then(() => one[2] = performance.now() - one[1], () => {});
+        return made;
+    };
+}
 // The system remembers programs it has made before, whichever page asked. A number that is new every time makes them all new, as they are on a phone after an update.
 if (plan.cold && GPUDevice) {
     const real = GPUDevice.prototype.createShaderModule, odd = (Math.random() * 1e-6).toExponential(6);
@@ -53,6 +64,8 @@ async function main() {
             offset = clock;
             tick = race.tick ?? 0;
         }
+        const at = pauses.at(-1);
+        if (plan.cold && at?.page === whole(now)) { at.cooked = cooked.filter(([, t]) => t > last - 1500).map(([what, t, took]) => [what, whole(t), Number(took) ? whole(took) : took]); }
         last = now; before = { ...count }; was = { ...time }; spentWas = spent.create;
         if (going) requestAnimationFrame(beat);
     };
