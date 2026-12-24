@@ -77,7 +77,7 @@ export class Game {
 
     /** Fetch what a course is made of and work out its ground and water ahead of time, so that entering it is quick. */
     async prepare(id) {
-        const { view, stage } = this, { kits = ["course", "beach", "land"], sky } = course(id), { clouds } = SKIES[sky] ?? sky, files = [...new Set([...kits, "pickups"])];
+        const { view, stage } = this, { kits = ["course", "beach", "land"], sky } = course(id), { clouds } = SKIES[sky] ?? sky, files = [...new Set([...kits, "pickups", "food"])];
         const all = Promise.all([
             stage.model("cast/fans").catch(() => {}),
             // One that failed is asked for again next time.
@@ -98,6 +98,7 @@ export class Game {
         race.drain();
         view.spray.clear();
         view.sparks.pool.clear();
+        view.larder?.clear();
         for (const thing of [view.duck, view.crater]) if (thing) thing.removeFromParent();
         view.dug = view.roar = 0;
     }
@@ -231,6 +232,7 @@ export class Game {
             rider?.settle();
             if (mine && event.asked) view.chase.reset(c);
         }
+        view.larder?.happened(event, race);
         if (event.type === "pickup") view.sparkle(event);
         if (event.type === "finale" && event.stage === "paid") view.finale?.paid(event.racer);
         this.app?.event(event);

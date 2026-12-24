@@ -7,7 +7,7 @@ import { Sheets } from "./sheet.js";
 const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, SIZE = 6, LIFE = 7, SPAN = 8, GROW = 9, DRAG = 10, KIND = 11, SPIN = 12, TURN = 13, FALL = 14, FLOOR = 15, CX = 16, CZ = 17, CY = 18, EACH = 19;
 
 /** A pool of camera-facing quads moved on the CPU. */
-class Pool {
+export class Pool {
     /** afloat: the shader wants to know how high the sea is under each piece. */
     constructor(count, material, build, { afloat = false } = {}) {
         this.count = count;

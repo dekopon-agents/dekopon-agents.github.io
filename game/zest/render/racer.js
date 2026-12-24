@@ -162,15 +162,15 @@ export class RacerView {
             if (this.emote.time > this.emote.length || c.down > 0) this.emote = null;
         }
         if (c.trick?.name === "mustache-twirl" && !this.emote) this.play("mustache-twirl", 1.1);
-        const e = this.emote;
-        const ease = e ? Math.min(1, e.time * 6, (e.length - e.time) * 6) : 0;
+        const e = this.emote, { carry } = this;
+        const ease = e ? Math.min(1, e.time * 6, (e.length - e.time) * 6) : carry?.ease ?? 0;
         if (c.down > 0) this.fall(dt, c, t);
         else {
             if (this.thrown) { this.thrown = 0; this.sat = null; deke.root.position.set(0, 0, 0); deke.root.rotation.set(0, 0, 0); this.squash = 0.7; }
-            deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? this.brace * 0.22 - 0.10 : 0, emote: e?.name, ease, time: t });
+            deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6, look: this.look, nod: c.flying ? this.brace * 0.22 - 0.10 : 0, emote: e?.name ?? carry?.pose, ease, time: e ? t : carry?.time ?? t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
-        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
+        if (!this.sat) deke.face(carry?.mood ? carry.mood : c.down > 0 || c.spinout > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
         this.press(dt, c, at, speed, sin, cos);
         this.wet(dt, c, at, speed, sin, cos, racer);
         // The sand that came up with him takes a while to rinse off.

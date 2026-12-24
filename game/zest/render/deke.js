@@ -190,7 +190,7 @@ export class Deke {
         this.turn("hips", 0.16 + crouch * 0.30 + pitch * 0.25 + fold * 0.26, 0, -lean * 0.16 - roll * 0.45);
         this.turn("chest", 0.04 + crouch * 0.12 + fold * 0.22, look * 0.25, -lean * 0.14);
         this.turn("head", -0.20 - crouch * 0.38 - pitch * 0.2 - fold * 0.30 + nod, look * 0.75, lean * 0.12);
-        const act = EMOTES[emote]?.(time, look) ?? NONE;
+        const act = (typeof emote === "function" ? emote : EMOTES[emote])?.(time, look) ?? NONE;
         for (const [side, s] of SIDES) {
             const foot = act["foot" + side], hand = act["hand" + side];
             goal.set(FIT.foot.x * s, FIT.foot.y, FIT.foot.z);

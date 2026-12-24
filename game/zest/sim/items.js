@@ -10,9 +10,9 @@ export const ITEMS = [null, "seeds", "fruit", "banana", "net", "mine", "reamer",
 const [, SEEDS, FRUIT, BANANA, NET, MINE, REAMER, JUICER] = ITEMS.keys();
 
 /** Seconds from the press until it leaves him, how many times, and how far apart. */
-const HANDS = { [SEEDS]: [0.55, 3, 0.34], [FRUIT]: [0.24], [BANANA]: [0.18], [NET]: [0.28], [MINE]: [0.18], [REAMER]: [0.30] };
+export const HANDS = { [SEEDS]: [0.55, 3, 0.34], [FRUIT]: [0.24], [BANANA]: [0.18], [NET]: [0.28], [MINE]: [0.18], [REAMER]: [0.30] };
 /** Seconds he goes on with the gesture after the last of it has left. */
-const AFTER = 0.4;
+export const AFTER = 0.4;
 /** Seconds after a hit, blocked or not, in which nothing else can touch him. */
 export const GRACE = 3;
 /** How long a net holds him, and what each tug at it takes off. */

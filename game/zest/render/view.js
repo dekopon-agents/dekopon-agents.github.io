@@ -15,6 +15,7 @@ import { Land, dress, shoreline } from "./land.js";
 import { RacerView } from "./racer.js";
 import { Chase } from "./camera.js";
 import { staged } from "./finale.js";
+import { Larder } from "./items.js";
 import { Markers, pointer } from "./markers.js";
 import { noise } from "../sim/terrain.js";
 import { ARCH } from "../sim/world.js";
@@ -244,7 +245,7 @@ export class View {
     async stock() {
         const { world, props, place } = this;
         if (this.stocked) return;
-        await props.load("pickups");
+        await props.load("pickups", "food");
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
         this.scenery.group.removeFromParent();
@@ -254,6 +255,8 @@ export class View {
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
         for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);
+        this.larder = new Larder(this);
+        place.add(this.larder.group);
         this.finale = staged(this, world);
         if (this.finale) place.add(this.finale.group);
         this.fresh = true;
@@ -434,6 +437,8 @@ export class View {
         this.crowd = null;
         for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
         this.buoys = this.pickups = this.floats = [];
+        this.larder?.dispose();
+        this.larder = null;
         this.markers?.dispose();
         this.finale?.dispose?.();
         this.finale = null;
@@ -578,6 +583,7 @@ export class View {
     /** Froth round everything that floats or stands near the camera. */
     fringe() {
         const { froth, world: { terrain }, sea, time, camera: { position: eye }, race } = this, near = (x, z) => Math.hypot(x - eye.x, z - eye.z) < FRINGE;
+        this.larder?.fringe(froth, near);
         for (const foot of this.rooted) if (near(foot.x, foot.z)) froth.ring(foot.x, foot.z, foot.yaw, foot, { wide: 0.85, seed: foot.x % 1 });
         for (const { name, list } of this.buoys) for (const b of list) {
             const big = b.big ?? 1;
@@ -615,6 +621,7 @@ export class View {
             this.crowd.update(dt, this.party || this.roar ? 1 : close < 45 ? 0.6 : 0.25);
         }
         this.finale?.update(dt, race, focus);
+        this.larder?.update(dt, race);
         if (this.party) this.friends?.update(dt, 1);
         this.markers.update(dt, race);
     }
@@ -624,6 +631,7 @@ export class View {
         const { sea, sight, time, world, top, camera: { position: eye } } = this;
         // Shadows reach no further than the sun's map, 20 m round the player.
         const seen = (x, y, z, radius) => sight.reach(x, y, z, radius + top, 30) !== Infinity;
+        this.larder?.float(seen);
         for (const { list, swarm, wide } of this.buoys) {
             let n = 0;
             for (let i = 0; i < list.length; i++) {
