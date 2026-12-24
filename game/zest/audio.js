@@ -111,7 +111,7 @@ export class Audio {
     }
 
     /** Called every frame with the player's craft, or null for silence. */
-    ride(c, t) {
+    ride(c, t, tow = 0) {
         if (!c) return this.halt();
         if (!this.context || !this.heard) return;
         if (!this.engine) this.motor();
@@ -133,9 +133,10 @@ export class Audio {
         for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
         low.frequency.setTargetAtTime(clear(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0) + roar * 700, 170), now, choke ? 0.03 : 0.06);
         out.gain.setTargetAtTime(c.down <= 0 ? (0.10 + c.throttle * 0.10 + roar * 0.05) * missing : 0, now, choke || cough ? 0.012 : 0.08);
-        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0;
-        amount.gain.setTargetAtTime(wet, now, 0.06);
-        band.frequency.setTargetAtTime(clear(600 + speed * 45, 240), now, choke ? 0.04 : 0.1);
+        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0, pull = c.down > 0 ? 0 : tow * tow;
+        // In somebody's wake the air rushes past, higher the better he sits in it.
+        amount.gain.setTargetAtTime(wet + pull * 0.34, now, 0.06);
+        band.frequency.setTargetAtTime(clear(600 + speed * 45, 240) + pull * 1500, now, choke ? 0.04 : 0.1);
     }
 
     /** held: as loud at the end as at the start, like a pipe, instead of dying away like a string. */
@@ -200,6 +201,14 @@ export class Audio {
                 if (deep > 0.3) this.hiss(0.3 + deep * 0.45, { from: 460, to: 110, gain: 0.55 * deep, delay: 0.04, q: 1.1 });
                 // What went up comes down again.
                 if (f > 0.4) this.hiss(0.5, { from: 3000, to: 2100, gain: 0.07 * f, delay: 0.42 });
+            },
+            lurch: () => {
+                // The hull slams and everything on it rattles.
+                const { force } = data;
+                this.hiss(0.16 + force * 0.12, { from: 3400, to: 380, gain: 0.25 + force * 0.5, q: 0.5 });
+                this.tone(45, 0.24, { type: "sine", gain: 0.3 + force * 0.45, slide: -17 });
+                this.tone(57, 0.09, { type: "square", gain: 0.10 * force, slide: -5, delay: 0.03 });
+                this.hiss(0.4, { from: 700, to: 160, gain: 0.35 * force, delay: 0.09, q: 0.9 });
             },
             surface: () => {
                 // The hole closes: a gulp, and bubbles after it.

@@ -648,7 +648,7 @@ test("once the clock has run out, crossing the line counts for nothing", () => {
 
 test("a ghost from under older rules is ignored and the best time kept", () => {
     const old = btoa("\0".repeat(200));
-    for (const words of [old, "2:" + old, "3:" + old, "4:" + old]) assert.equal(Ghost.read(words), null);
+    for (const words of [old, "2:" + old, "3:" + old, "4:" + old, "5:" + old]) assert.equal(Ghost.read(words), null);
     const save = tidy({ version: 1, attack: { "cedar-cove": 80, "sunny-side-up": 70 }, ghosts: { "sunny-side-up": old } });
     for (const id of ["cedar-cove", "sunny-side-up"]) assert.equal(save.attack[id], undefined, id + " has been laid out again since");
     assert.equal(tidy({ ...save, attack: { "sunny-side-up": 70 } }).attack["sunny-side-up"], 70);
