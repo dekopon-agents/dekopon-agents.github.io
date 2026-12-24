@@ -269,6 +269,7 @@ async function friend(page, name) {
         t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
         players: [{ seat: 0, name, rules: RULES, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: RULES, ready: false, loaded: false, away: false, points: 0 }]
     };
+    room.state = state;
     room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
     room.start = (course = "sunny-side-up", world = 2) => {
         const riders = state.players.map(({ seat, name }) => ({ seat, name, finish: null, place: null, points: 0 }));
@@ -324,6 +325,33 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     await page.getByRole("button", { name: "Back to the beach" }).click();
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("title");
     expect(new URL(page.url()).hash).toBe("");
+});
+
+test("leaving friends while their course is built ends at the beach, and a course that never arrives holds nobody up", async ({ page }) => {
+    const room = await friend(page, "Pip"), where = () => page.evaluate(() => { const { game } = window, { race, view, app } = game; return [app.screen, game.state, view.world?.course.id, race.world.course.id]; });
+    const follow = course => { Object.assign(room.state.setup, { course }); return page.evaluate(() => { location.hash = "#K7M2QX"; }); };
+    let late = null;
+    await page.route("**/far/sandbox-shoals.webp", route => { late = route; });
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    await page.evaluate(() => {
+        const { app, view } = window.game, { enter } = view;
+        app.save.data.name = "Deke";
+        void app.go("title");
+        // Out again the moment his friends' course starts to go up.
+        view.enter = (...what) => { view.enter = enter; const work = enter.apply(view, what); document.body.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true })); return work; };
+    });
+    await follow("cedar-cove");
+    await expect.poll(() => page.evaluate(() => { const { app, building, view } = window.game; return Boolean(view.world) && !app.friends && !app.behindIt && !building && app.screen; }), { timeout: 100000 }).toBe("title");
+    await expect.poll(where, { timeout: 60000 }).toEqual(["title", "title", "sunny-side-up", "sunny-side-up"]);
+    // A picture of the next one never comes, and the host goes somewhere else.
+    await follow("sandbox-shoals");
+    await expect.poll(() => late !== null, { timeout: 100000 }).toBe(true);
+    room.tell({ world: 7, load: 7, setup: { ...room.state.setup, course: "sunset-zest" } });
+    await expect.poll(where, { timeout: 100000 }).toEqual(["race", "race", "sunset-zest", "sunset-zest"]);
+    await expect(page.locator(".veil.on")).toHaveCount(0);
+    await late.continue();
 });
 
 test("the host moves a race to another course at once, on a server that can, and nothing of the old race is left", async ({ page }) => {
