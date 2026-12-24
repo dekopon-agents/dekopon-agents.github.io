@@ -198,6 +198,8 @@ export function settings(app, { from, said }) {
                 await app.redress();
             } }, "Erase"))),
         from === "title" && h("button.quiet", { type: "button", onclick: () => { app.audio.cue("press"); app.go("opening"); } }, "Watch the story again"),
+        // Nothing is sent anywhere: whoever it is for gets it from him.
+        h("button.quiet", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(app.game.report()); note.textContent = "Copied. Paste it to whoever is fixing the game."; } catch { note.textContent = "Couldn’t copy that."; } } }, "Copy ride report"),
         note);
 }
 

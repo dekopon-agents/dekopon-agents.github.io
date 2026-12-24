@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { build } from "esbuild";
 import { ORDINAL, PLACE, SEATS as COLORS, colorOf } from "../../game/zest/ui/dom.js";
 import { Driver } from "../../game/zest/sim/ai.js";
 import { STEP } from "../../game/zest/sim/craft.js";
@@ -134,4 +135,25 @@ test("friends come and go", () => {
     screen.step(GO);
     assert.deepEqual(screen.racers, [screen.player]);
     assert.equal(screen.player.place, 1);
+});
+
+test("whoever rode on while the line was down keeps every metre, and a page that starts afresh goes on from the last gate", async () => {
+    const { outputFiles: [bundle] } = await build({ entryPoints: ["game/zest/net/friends.js"], bundle: true, write: false, format: "esm", target: "es2022" });
+    const { Friends } = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
+    const back = (screen, told, mine) => { const friends = { race: screen, movedAt: null }; Friends.prototype.restore.call(friends, told, mine); return friends.movedAt; };
+    const told = { lap: 0, at: 40, away: 20 * 60, keep: JSON.stringify({ gate: 1, score: 300, meter: 50, level: 2 }) };
+    const on = race(0, { tick: 1000 });
+    for (let i = 0; i < 60 * 25; i++) on.step(on.player.driver?.steer(on.player, on.world, on.clock) ?? GO);
+    on.player.travelled = Math.max(on.player.travelled, 90);
+    const { x, z } = on.player.craft, { travelled, gate, score } = on.player;
+    assert.equal(back(on, told), null);
+    assert.deepEqual([on.player.craft.x, on.player.craft.z, on.player.travelled, on.player.gate, on.player.score], [x, z, travelled, gate, score]);
+    const afresh = race(0, { tick: 2500 });
+    assert.equal(back(afresh, told), 2500);
+    assert.equal(afresh.player.gate, 1);
+    assert.equal(afresh.player.score, 300);
+    // Home while he was away.
+    const home = race(0, { tick: 5000 });
+    back(home, told, { finish: 4000 });
+    assert.equal(home.player.finish, 3000 * STEP);
 });
