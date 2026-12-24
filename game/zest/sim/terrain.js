@@ -42,11 +42,13 @@ function outside(island, x, z) {
 }
 
 export class Terrain {
-    constructor({ size = 640, cells = 512, deep = 9, islands = [] }) {
+    /** made: the grid and top of the same land, worked out earlier. */
+    constructor({ size = 640, cells = 512, deep = 9, islands = [] }, made = null) {
         this.size = size;
         this.cells = cells;
         this.cell = size / (cells - 1);
         this.low = -deep;
+        if (made) { this.grid = made.grid; this.top = made.top; return; }
         this.grid = new Float32Array(cells * cells);
         let top = 0;
         for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {

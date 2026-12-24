@@ -2,7 +2,7 @@
 export { start } from "./stage.js";
 import { QUALITY } from "../render/stage.js";
 
-const { course, states, seconds, points, frames, without, set, quality, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const { course, states, seconds, points, frames, without, set, quality, dark = false, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body) });
 
@@ -159,6 +159,7 @@ async function main() {
     const ride = async () => { app.panel.replaceChildren(); await app.race(course, "tour"); game.autopilot = window.pilot(game.race); };
 
     app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true };
+    app.save.data.settings.dark = dark;
     app.audio.wake();
     app.panel.replaceChildren();
     const enter = {

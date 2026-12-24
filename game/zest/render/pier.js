@@ -1,9 +1,21 @@
 import * as THREE from "three/webgpu";
 import { normalWorldGeometry, positionWorld, smoothstep, texture, vec2, vec3 } from "three/tsl";
 import { noise } from "../sim/terrain.js";
+import { dark } from "./night.js";
 
 /** Rows down a pier and points round it. */
 const DOWN = 9, ROUND = 28;
+
+/** Every course's piers are the same stone. */
+const stones = new Map();
+function stoneOf(map) {
+    const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, side: THREE.DoubleSide }), p = positionWorld, side = normalWorldGeometry.x.abs().greaterThan(0.6).select(p.z, p.x);
+    const stone = texture(map, vec2(side, p.y).mul(1 / 2.6)).rgb;
+    // Dark and a little green where the sea has been at it.
+    material.colorNode = stone.mul(vec3(0.80, 0.82, 0.84)).mul(smoothstep(-2.6, -0.4, p.y).mul(0.25).add(0.70)).mul(vec3(0.94, 1, 0.97));
+    material.emissiveNode = material.colorNode.mul(0.18).mul(dark.mul(0.7).oneMinus());
+    return material;
+}
 
 /** Rough stone from the foot of each post down into the bed: the models stop just under the surface, and in a trough or clear water that shows. feet: { x, z, yaw, a } */
 export function piers(feet, terrain, map) {
@@ -24,12 +36,8 @@ export function piers(feet, terrain, map) {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(index);
     geometry.computeVertexNormals();
-    const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, side: THREE.DoubleSide }), p = positionWorld, side = normalWorldGeometry.x.abs().greaterThan(0.6).select(p.z, p.x);
-    const stone = texture(map, vec2(side, p.y).mul(1 / 2.6)).rgb;
-    // Dark and a little green where the sea has been at it.
-    material.colorNode = stone.mul(vec3(0.80, 0.82, 0.84)).mul(smoothstep(-2.6, -0.4, p.y).mul(0.25).add(0.70)).mul(vec3(0.94, 1, 0.97));
-    material.emissiveNode = material.colorNode.mul(0.18);
-    const mesh = new THREE.Mesh(geometry, material);
+    if (!stones.has(map)) stones.set(map, stoneOf(map));
+    const mesh = new THREE.Mesh(geometry, stones.get(map));
     mesh.receiveShadow = true;
     return mesh;
 }

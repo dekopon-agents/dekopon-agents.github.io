@@ -147,6 +147,7 @@ export class Sparks {
 
 export class Spray {
     constructor({ sheet, scale = 1, ...sea }) {
+        const { spray: shaded, white } = sea.colors;
         this.scale = scale;
         this.sheets = new Sheets(sea);
         this.tint = uniform(new THREE.Color(1, 1, 1));
@@ -170,7 +171,7 @@ export class Spray {
             const life = varying(extra.x);
             const wear = smoothstep(0.0, 0.5, life);
             // White where it's lit, sea-blue in its own shade.
-            material.colorNode = mix(vec3(0.52, 0.79, 0.92), vec3(1.08, 1.07, 1.05), smoothstep(0.50, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
+            material.colorNode = mix(shaded, white.mul(vec3(1.08, 1.07, 1.05)), smoothstep(0.50, 0.92, dot(s.rgb, vec3(0.3, 0.5, 0.2)))).mul(mix(vec3(1), this.tint, 0.18));
             // Thin parts vanish first, so splashes break up instead of fading.
             material.opacityNode = smoothstep(wear.oneMinus().mul(0.75), wear.oneMinus().mul(0.75).add(0.55), s.a).mul(smoothstep(0.0, 0.12, life)).mul(smoothstep(1.0, 0.93, life)).mul(smoothstep(-0.02, 0.16, above)).mul(clearing(place));
         }, { afloat: true });
@@ -189,8 +190,8 @@ export class Spray {
             const nz = sqrt(saturate(float(1).sub(r.mul(r))));
             const shine = smoothstep(0.34, 0.12, length(q.sub(vec2(-0.32, 0.40))));
             const low = smoothstep(0.55, 1.0, r).mul(saturate(q.y.mul(-0.7).add(0.55)));
-            const body = mix(vec3(0.97, 1.01, 1.02), vec3(0.50, 0.80, 0.90), saturate(q.x.mul(0.45).sub(q.y.mul(0.65)).add(r.mul(0.35))));
-            material.colorNode = mix(body, this.tint.mul(1.15), saturate(shine.add(low.mul(0.8))));
+            const body = mix(white, shaded, saturate(q.x.mul(0.45).sub(q.y.mul(0.65)).add(r.mul(0.35))));
+            material.colorNode = mix(body, white.mul(this.tint).mul(1.15), saturate(shine.add(low.mul(0.8))));
             material.opacityNode = smoothstep(1.0, 0.86, r).mul(smoothstep(0, 0.2, varying(extra.x))).mul(nz.oneMinus().mul(0.25).add(0.72).add(shine)).mul(clearing(place));
         });
     }

@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { inlineWorker } from "./inline-worker.mjs";
 import { oneThree } from "./one-three.mjs";
 import { copyFile, cp, mkdir, readFile, watch, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -23,7 +24,7 @@ async function compile() {
     await mkdir(zest, { recursive: true });
     await Promise.all([
         build({ entryPoints: ["game/zest/main.js"], bundle: true, minify: true, splitting: true, format: "esm", target: "es2022",
-            plugins: [oneThree], outdir: zest, chunkNames: "chunk-[hash]" }),
+            plugins: [oneThree, inlineWorker], outdir: zest, chunkNames: "chunk-[hash]" }),
         cp("game/zest/assets", zest, { recursive: true }),
         copyFile("game/zest/zest.css", zest + "/zest.css"),
         copyFile("node_modules/three/LICENSE", zest + "/three-license.txt"),
