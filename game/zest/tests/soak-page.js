@@ -2,7 +2,7 @@
 export { start } from "./stage.js";
 import { QUALITY } from "../render/stage.js";
 
-const { course, states, seconds, points, frames, without, set, quality, dark = false, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const { course, states, seconds, points, frames, without, set, quality, dark = false, show = false, botanical = false, size: [width, height] } = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = body => fetch("/heard", { method: "POST", body: JSON.stringify(body) });
 
@@ -159,8 +159,17 @@ async function main() {
     const ahead = async (long, stop = () => false) => { game.manual = true; for (let t = 0; t < long && !stop(); t += 1 / 60) { game.update(1 / 60); if (Math.round(t * 60) % 120 === 0) await wait(0); } };
     const ride = async () => { app.panel.replaceChildren(); await app.race(course, "tour"); game.autopilot = window.pilot(game.race); };
 
+    /** The most there can be to see at once: an animal in the air beside him, sparklers and fireworks. */
+    const spectacle = async () => {
+        const { race } = game, { leaps, player } = race;
+        player.leapt = -Infinity;
+        leaps.combo(player, { times: 4, paid: 3000 });
+        await ahead(3, () => leaps.list.length);
+        await ahead(0.5);
+    };
+
     app.save.data.seen = { opening: true, buoys: true, tricks: true, boost: true };
-    app.save.data.settings.dark = dark;
+    Object.assign(app.save.data.settings, { dark, botanical });
     app.audio.wake();
     app.panel.replaceChildren();
     const enter = {
@@ -186,12 +195,18 @@ async function main() {
         }
         await enter[state]();
         const loop = seconds ? await watch(seconds * 1000) : null, shots = [];
+        let late;
         if (state === "race") {
             await ride();
             let now = 0;
-            for (const t of points) { await ahead(t - now); now = t; shots.push(await press()); }
+            // At the start line first: whatever is drawn there was made ready before the race.
+            await press(3);
+            const { programs } = renderer.info.memory;
+            for (const t of points) { await ahead(t - now); now = t; if (show) await spectacle(); shots.push(await press()); }
+            // Shaders that were first needed in the middle of it.
+            late = renderer.info.memory.programs - programs;
         } else for (let i = 0; i < 3; i++) shots.push(await press());
-        await say({ state, loop, full: { ...merge(shots), ...totals() }, seen: document.visibilityState });
+        await say({ state, loop, full: { ...merge(shots), ...totals(), late }, seen: document.visibilityState });
     }
     await say({ done: true });
 }
