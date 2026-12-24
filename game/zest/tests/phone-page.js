@@ -29,7 +29,12 @@ if (GPUDevice) for (const name of ["createRenderPipeline", "createRenderPipeline
 // The system remembers programs it has made before, whichever page asked. A number that is new every time makes them all new, as they are on a phone after an update.
 if (plan.cold && GPUDevice) {
     const real = GPUDevice.prototype.createShaderModule, odd = (Math.random() * 1e-6).toExponential(6);
-    GPUDevice.prototype.createShaderModule = function (what) { return real.call(this, { ...what, code: what.code.replace(/(\n\s*)return output;/, "$1output.color = output.color + vec4<f32>( " + odd + " );$1return output;").replace(/(\n\s*)return varyings;/, "$1varyings.builtinClipSpace.x = varyings.builtinClipSpace.x + " + odd + ";$1return varyings;") }); };
+    GPUDevice.prototype.createShaderModule = function (what) {
+        const [, out] = what.code.match(/output\.(color|output) = /) ?? [];
+        let code = what.code.replace(/(\n\s*)return varyings;/, "$1varyings.builtinClipSpace.x = varyings.builtinClipSpace.x + " + odd + ";$1return varyings;");
+        if (out) code = code.replace(/(\n\s*)return output;/, "$1output." + out + " = output." + out + " + vec4<f32>( " + odd + " );$1return output;");
+        return real.call(this, { ...what, code });
+    };
 }
 tap(GPUDevice, "createRenderPipeline", "pipelines"); tap(GPUDevice, "createRenderPipelineAsync", "later"); tap(GPUDevice, "createShaderModule", "modules"); tap(GPUDevice, "createTexture", "textures"); tap(GPUDevice, "createBuffer", "buffers");
 tap(GL, "linkProgram", "pipelines"); tap(GL, "compileShader", "modules"); tap(GL, "texStorage2D", "textures"); tap(GL, "createBuffer", "buffers"); tap(GL, "getProgramParameter", "node");
