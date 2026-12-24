@@ -4,7 +4,7 @@ import { Driver } from "../../../game/zest/sim/ai.js";
 import { STEP } from "../../../game/zest/sim/craft.js";
 import { Race } from "../../../game/zest/sim/race.js";
 import { World } from "../../../game/zest/sim/world.js";
-import { hear, settle } from "../../../game/zest/net/guests.js";
+import { post, read, settle } from "../../../game/zest/net/guests.js";
 import { pack, packet, report } from "../../../game/zest/net/wire.js";
 
 export const MS = 1000 / 60;
@@ -48,36 +48,43 @@ export function told(race, moved) {
     return { seat: p.seat, tick, body: pack(p.craft, { act: p.act, moved, travelled: p.travelled }) };
 }
 
+/** The same line, with nothing getting through between two times: what was sent meanwhile comes all at once. */
+const stalled = (through, stalls) => at => { const due = through(at), stall = stalls.find(s => due > s.from && due < s.to); return due === null ? null : stall?.to ?? due; };
+
 /**
  * One race on several screens at once. clocks are how many ms each is wrong by; each(tick, screens) runs after every
- * tick. The server passes on the newest of everybody every other tick, as the real one does.
+ * tick. The server passes on the newest of everybody every other tick, as the real one does. stalls: { who, way: "up" or
+ * "down", from, to } in ms. asleep: { who, from, to }, when a screen draws nothing.
  */
-export function together({ screens, link: how = LINK, clocks = [], ticks, seed = 5, each }) {
-    const rnd = chance(seed), up = screens.map(() => link(how, rnd)), down = screens.map(() => link(how, rnd)), wrong = screens.map((_, i) => clocks[i] ?? 0);
-    const post = [], begin = screens[0].tick, moved = screens.map(() => -99);
+export function together({ screens, link: how = LINK, clocks = [], ticks, seed = 5, stalls = [], asleep = null, each }) {
+    const rnd = chance(seed), line = way => screens.map((_, i) => stalled(link(how, rnd), stalls.filter(s => s.who === i && s.way === way))), up = line("up"), down = line("down"), wrong = screens.map((_, i) => clocks[i] ?? 0);
+    const mail = [], begin = screens[0].tick, moved = screens.map(() => -99);
     let held = new Map();
     for (let n = 1; n <= ticks; n++) {
         const now = n * MS;
-        for (const m of post.filter(m => m.at <= now).sort((a, b) => a.at - b.at)) {
+        for (const m of mail.filter(m => m.at <= now).sort((a, b) => a.at - b.at)) {
             if (m.to === undefined) { for (const craft of packet(m.bytes).crafts) if (!(held.get(craft.seat)?.tick >= craft.tick)) held.set(craft.seat, craft); }
-            else for (const craft of packet(m.bytes).crafts) { const race = screens[m.to], racer = race.racers.find(r => r.seat === craft.seat); if (racer?.guest) hear(race, racer, craft); }
+            else for (const craft of packet(m.bytes).crafts) { const race = screens[m.to], racer = race.racers.find(r => r.seat === craft.seat); if (racer?.guest) post(racer, craft); }
         }
-        for (let i = post.length - 1; i >= 0; i--) if (post[i].at <= now) post.splice(i, 1);
+        for (let i = mail.length - 1; i >= 0; i--) if (mail[i].at <= now) mail.splice(i, 1);
         screens.forEach((race, i) => {
-            while (race.tick - begin < Math.floor((now + wrong[i]) / MS + 1e-6)) {
+            if (asleep?.who === i && now > asleep.from && now < asleep.to) return;
+            const due = begin + Math.floor((now + wrong[i]) / MS + 1e-6);
+            read(race, due);
+            while (race.tick < due) {
                 race.step(REST);
                 settle(race);
                 race.heard = race.drain();
                 if (race.heard.some(e => e.type === "recover" && e.racer === race.player)) moved[i] = race.tick;
                 if (race.tick % 2) continue;
                 const at = up[i](now);
-                if (at !== null) post.push({ at, bytes: report({ world: 1, ack: 0, crafts: [told(race, race.tick - moved[i] < 10)] }) });
+                if (at !== null) mail.push({ at, bytes: report({ world: 1, ack: 0, crafts: [told(race, race.tick - moved[i] < 10)] }) });
             }
         });
         if (n % 2 === 0) {
             screens.forEach((race, i) => {
                 const crafts = [...held.values()].filter(c => c.seat !== race.player.seat), at = crafts.length ? down[i](now) : null;
-                if (at !== null) post.push({ at, to: i, bytes: report({ world: 1, ack: 0, crafts }) });
+                if (at !== null) mail.push({ at, to: i, bytes: report({ world: 1, ack: 0, crafts }) });
             });
             held = new Map();
         }
