@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { uniform } from "three/tsl";
+import { CARDS } from "../../game/zest/render/backdrop.js";
+import { dress } from "../../game/zest/render/land.js";
+import { Lights, MOST, strung } from "../../game/zest/render/lights.js";
 import { WATERS, SKIES, lookOf } from "../../game/zest/render/look.js";
+import { lamps } from "../../game/zest/render/night.js";
 import { raise } from "../../game/zest/sim/raise.js";
+import { posts } from "../../game/zest/sim/garden.js";
 import { World } from "../../game/zest/sim/world.js";
+import { SONGS, placeOf } from "../../game/zest/music.js";
 
 const folder = "game/zest/courses/";
 const COURSES = readdirSync(folder).filter(name => name.endsWith(".json")).map(name => JSON.parse(readFileSync(folder + name, "utf8")));
@@ -50,8 +57,56 @@ test("a course's own pictures are in the game", () => {
         const { sky, ground, backdrop } = lookOf(course, dark);
         for (const name of ["clouds-" + sky.clouds, ground.shore, ground.floor, ...backdrop ? ["far/" + backdrop.picture] : []]) assert.ok(existsSync("game/zest/assets/tex/" + name + ".webp"), course.id + ": " + name);
         // An odd number of cards would not meet where the ring closes.
-        for (const { round } of backdrop?.cards ?? []) assert.equal(round % 2, 0, course.id);
+        for (const { round, within = 180 } of backdrop?.cards ?? []) assert.ok(round % 2 === 0 || within * 2 < 360 / round, course.id);
     }
+});
+
+test("every course sounds like itself", () => {
+    const bands = new Set(COURSES.map(({ id }) => SONGS[id].band));
+    assert.equal(bands.size, COURSES.length);
+    for (const { id } of COURSES) {
+        assert.ok(placeOf(id), id);
+        assert.equal(SONGS[id].lead.length, 64, id);
+    }
+});
+
+test("what is moored or built beside the line stops him", () => {
+    for (const course of COURSES) {
+        const world = new World(course);
+        const built = [...world.boats, ...(course.props ?? []).map(p => ({ ...p, yaw: (p.yaw ?? 0) * Math.PI / 180 }))].flatMap(posts);
+        for (const { x, z, r } of built) assert.ok(world.rocks.some(rock => rock.x === x && rock.z === z && rock.r === r), course.id);
+        // Nothing of it stands in the lane.
+        for (const { x, z, r } of built) assert.ok(world.route.nearest(x, z).distance > r + 5, course.id + " at " + x + " " + z);
+    }
+});
+
+/** The names of the models in a kit. */
+function models(kit) {
+    const file = readFileSync("game/zest/assets/props/" + kit + ".glb"), { nodes, scenes: [{ nodes: top }] } = JSON.parse(file.toString("utf8", 20, 20 + file.readUInt32LE(12)));
+    return top.map(i => nodes[i].name);
+}
+
+for (const course of COURSES) test("nothing that " + course.id + " asks for is left out without a word", () => {
+    const world = new World(course), { ground: { instead }, backdrop } = lookOf(course), has = new Set([...course.kits, "pickups"].flatMap(models));
+    // Made from the clumps as they are loaded.
+    if (has.has("tree-clump-1")) for (const i of [1, 2, 3]) has.add("conifers-" + i);
+    const missing = new Set(dress(world, { instead }).placed.map(({ name }) => name).filter(name => !has.has(name)));
+    assert.deepEqual([...missing], [], "models in none of its kits");
+    if (backdrop) assert.ok(backdrop.cards.length > 0 && backdrop.cards.length <= CARDS, backdrop.cards.length + " cards");
+    const { lights } = lookOf(course, true), points = strung(world, lights);
+    assert.ok(points.length <= MOST, points.length + " lights");
+    assert.ok(["lanterns", "bonfires", "fireworks", "glow"].includes(lights.kind), lights.kind);
+    if (lights.kind === "glow") assert.ok(course.night.water?.glow > 0.35, "water that glows is asked for in night.water");
+});
+
+test("a night without lamps isn't lit by those of the map before", () => {
+    const night = new Lights(uniform(0)), lit = () => lamps.places.array.filter(place => place.w > 0).length, world = new World(COURSES[0]);
+    night.lay(strung(world, { kind: "glow" }));
+    night.update(world.buoys[0], { x: 0, z: 1 });
+    assert.ok(lit() > 0);
+    night.lay(strung({ ...world, buoys: [], garden: [], arches: [] }, { kind: "fireworks" }));
+    night.update(world.buoys[0], { x: 0, z: 1 });
+    assert.equal(lit(), 0);
 });
 
 test("a world put together from a worker's parts is the same world", () => {

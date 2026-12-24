@@ -417,3 +417,29 @@ for (const [name, long, stalls, asleep] of [
         for (const { race, tick } of hits) if (race === all[asleep.who]) assert.ok(tick < ticks[0] || tick > ticks[1] - 31, "hit while nobody was looking");
     }
 });
+
+test("far behind his friends a hit is short, a push follows it, and his reamer is after the leader", () => {
+    const hurt = (behind, catchUp = true) => {
+        const [race] = screens("sunny-side-up", { count: 3, seed: 8, catchUp }), { player: p, items } = race;
+        while (race.time < 6) race.step(GO);
+        race.racers.forEach((r, i) => { r.travelled = i ? 400 - i * 40 : 400 - behind; r.place = i || 3; });
+        race.lead = 360;
+        Object.assign(p.craft, { spinout: 0, netted: 0, vx: 0, vz: 20 });
+        p.shield = false; p.food.safe = 0;
+        const plain = race.swift(p), prey = items.prey(p);
+        items.hit(p, { kind: REAMER, from: 1, id: 9 }, 0, 1);
+        return { kept: p.craft.vz / 20, spin: p.craft.spinout, push: race.swift(p) / plain, prey: race.racers.indexOf(prey) };
+    };
+    const far = hurt(100), near = hurt(50), alone = hurt(100, false);
+    assert.ok(far.kept > 0.6 && far.spin < near.spin && far.push > 1.1, JSON.stringify(far));
+    for (const other of [near, alone]) assert.ok(other.kept < 0.3 && Math.abs(other.push - 1) < 1e-9 && other.prey === 2, JSON.stringify(other));
+    assert.equal(far.prey, 1, "the one in front");
+});
+
+test("the juicer leaves room to go round it on every course", () => {
+    for (const id of COURSES) {
+        const { juicer, crates } = kitchen(world(id)), solid = world(id).solids.all.filter(l => l.y + l.high > -0.8);
+        for (const { x, z, r } of juicer.posts) for (const l of solid) assert.ok(Math.hypot(l.x - x, l.z - z) - l.r - r > 4, id + ", by a foot of the juicer");
+        for (const { x, z } of crates) for (const l of solid) assert.ok(Math.hypot(l.x - x, l.z - z) - l.r > 1.5, id + ", by a crate");
+    }
+});

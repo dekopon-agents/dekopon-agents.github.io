@@ -313,9 +313,12 @@ test.describe("on a phone that prefers less motion", () => {
         await ready(page);
         await page.evaluate(() => window.game.app.race("sunny-side-up", "tour"));
         await step(page, 3.5);
+        // With less motion every change of place still takes a hundredth of a millisecond, and shows a frame later.
+        await page.addStyleTag({ content: "* { transition: none !important; }" });
         for (const [width, height] of [[667, 375], [844, 390], [375, 667], [402, 874]]) for (const swapped of [false, true]) for (const hit of [false, true]) {
             await page.setViewportSize({ width, height });
-            await page.evaluate(({ swapped, hit }) => {
+            // Said and measured in one go, or what was said may be over.
+            const { boxes, lines } = await page.evaluate(({ swapped, hit }) => {
                 const { app, race } = window.game, { hud } = app;
                 app.save.data.settings.swapped = swapped;
                 hud.swap();
@@ -329,13 +332,14 @@ test.describe("on a phone that prefers less motion", () => {
                 if (hit) hud.note("bad", 60000, "Wriggle! ", app.key("hop", 1));
                 hud.shout("Final lap", "lap", 60000);
                 hud.update(race, 0.016);
-                // With less motion every change of place still takes a hundredth of a millisecond, so where things are shows in the next frame.
-                return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                const boxes = Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-item", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; }));
+                // These rows are wider than what is in them.
+                for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]]) {
+                    const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width);
+                    Object.assign(boxes[row], { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) });
+                }
+                return { boxes, lines: [...document.querySelectorAll(".hud-feed :is(.pop, .hud-tip > div)")].filter(e => e.offsetParent).length };
             }, { swapped, hit });
-            const boxes = await page.evaluate(() => Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-item", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; })));
-            // These rows are wider than what is in them.
-            for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]])
-                Object.assign(boxes[row], await page.evaluate(inside => { const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width); return { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)) }; }, inside));
             Object.assign(boxes[".hud-big div"], { left: width / 2 - 60, right: width / 2 + 60 });
             const where = width + "x" + height + (swapped ? " swapped" : "") + (hit ? " and hit" : "");
             for (const [name, a] of Object.entries(boxes)) {
@@ -345,7 +349,6 @@ test.describe("on a phone that prefers less motion", () => {
             // He is in the middle of the screen, from a third of the way down.
             expect(boxes[".hud-feed"].bottom, where).toBeLessThan(height * 0.42);
             expect(boxes[".hud-feed"].left, where).toBeGreaterThan(width < height ? width * 0.3 : width * 0.55);
-            const lines = await page.locator(".hud-feed :is(.pop, .hud-tip > div)").evaluateAll(all => all.filter(e => e.offsetParent).length);
             expect(lines, where).toBe(hit || width > height ? 1 : 2);
             await expect(page.locator(".hud-news p")).toHaveCount(hit ? 1 : 0);
             // The slider must not take the throw button's touches.
@@ -361,6 +364,7 @@ async function friend(page, name) {
         t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
         players: [{ seat: 0, name, rules: RULES, ready: true, loaded: true, away: false, points: 0 }, { seat: 1, name: "", rules: RULES, ready: false, loaded: false, away: false, points: 0 }]
     };
+    room.state = state;
     room.tell = more => room.sockets.at(-1).send(JSON.stringify({ ...Object.assign(state, more), now: now() }));
     room.start = (course = "sunny-side-up", world = 2) => {
         const riders = state.players.map(({ seat, name }) => ({ seat, name, finish: null, place: null, points: 0 }));
@@ -418,6 +422,33 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     expect(new URL(page.url()).hash).toBe("");
 });
 
+test("leaving friends while their course is built ends at the beach, and a course that never arrives holds nobody up", async ({ page }) => {
+    const room = await friend(page, "Pip"), where = () => page.evaluate(() => { const { game } = window, { race, view, app } = game; return [app.screen, game.state, view.world?.course.id, race.world.course.id]; });
+    const follow = course => { Object.assign(room.state.setup, { course }); return page.evaluate(() => { location.hash = "#K7M2QX"; }); };
+    let late = null;
+    await page.route("**/far/sandbox-shoals.webp", route => { late = route; });
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    await page.evaluate(() => {
+        const { app, view } = window.game, { enter } = view;
+        app.save.data.name = "Deke";
+        void app.go("title");
+        // Out again the moment his friends' course starts to go up.
+        view.enter = (...what) => { view.enter = enter; const work = enter.apply(view, what); document.body.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true })); return work; };
+    });
+    await follow("cedar-cove");
+    await expect.poll(() => page.evaluate(() => { const { app, building, view } = window.game; return Boolean(view.world) && !app.friends && !app.behindIt && !building && app.screen; }), { timeout: 100000 }).toBe("title");
+    await expect.poll(where, { timeout: 60000 }).toEqual(["title", "title", "sunny-side-up", "sunny-side-up"]);
+    // A picture of the next one never comes, and the host goes somewhere else.
+    await follow("sandbox-shoals");
+    await expect.poll(() => late !== null, { timeout: 100000 }).toBe(true);
+    room.tell({ world: 7, load: 7, setup: { ...room.state.setup, course: "sunset-zest" } });
+    await expect.poll(where, { timeout: 100000 }).toEqual(["race", "race", "sunset-zest", "sunset-zest"]);
+    await expect(page.locator(".veil.on")).toHaveCount(0);
+    await late.continue();
+});
+
 test("the host moves a race to another course at once, on a server that can, and nothing of the old race is left", async ({ page }) => {
     const room = await friend(page, "<img src=x>"), change = page.getByRole("button", { name: "Change course" }), news = page.locator(".news");
     const menu = async () => { await page.locator("#sea").focus(); await page.keyboard.press("Escape"); await step(page, 0.05); await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible(); };
@@ -438,6 +469,15 @@ test("the host moves a race to another course at once, on a server that can, and
     room.tell({ world: 9, setup: { ...plain, more: green } });
     await expect(patch).toBeChecked();
     await expect.poll(() => page.evaluate(() => { const { race, view } = window.game; return [race.botanical, view.crowded]; }), { timeout: 60000 }).toEqual([true, true]);
+    // And whether it is night, for everybody at once, day and night on the same water.
+    const night = page.getByRole("checkbox", { name: "After dark" }), dark = () => page.evaluate(() => window.game.view.look.dark);
+    await night.click();
+    await expect.poll(() => room.said.findLast(m => m.t === "setup")?.more).toBe('{"night":true,"botanical":true}');
+    room.tell({ world: 10, setup: { ...plain, more: '{"night":true}' } });
+    await expect(night).toBeChecked();
+    await expect.poll(dark, { timeout: 60000 }).toBe(true);
+    room.tell({ world: 11, setup: { ...plain, more: "" } });
+    await expect.poll(dark, { timeout: 60000 }).toBe(false);
     room.tell({ setup: plain });
     room.start();
     await expect.poll(() => page.evaluate(() => window.game.race.mode)).toBe("tour");

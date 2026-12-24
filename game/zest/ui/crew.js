@@ -194,14 +194,14 @@ export class Crew {
     /** What is raced next: the host picks, the others see. */
     setup({ setup: now }) {
         const { room } = this.friends, course = COURSES.find(c => c.id === now.course), options = readOptions(now.more);
-        if (!room.hosting) return h("p.crew-setup", (course?.name ?? "A new course") + ", " + now.laps + (now.laps === 1 ? " lap" : " laps") + (options.botanical ? ", botanical" : "") + (options.items ? "" : ", no food fight"));
+        if (!room.hosting) return h("p.crew-setup", (course?.name ?? "A new course") + ", " + now.laps + (now.laps === 1 ? " lap" : " laps") + (options.night ? ", after dark" : "") + (options.botanical ? ", botanical" : "") + (options.items ? "" : ", no food fight"));
         const say = more => room.say("setup", { ...now, ...more });
+        const choose = (key, label, title) => h("label", title && { title }, h("input", { type: "checkbox", "data-id": key, checked: options[key], onchange: e => say({ more: writeOptions({ ...options, [key]: e.target.checked }) }) }), label);
         const pick = (id, label, options, value, change) => h("select", { "data-id": id, "aria-label": label, onchange: e => { change(e.target.value); this.app.game.canvas.focus({ preventScroll: true }); } }, options.map(([v, text]) => h("option", { value: String(v), selected: v === value }, text)));
         return h("div.crew-setup", pick("course", "Course", COURSES.map(c => [c.id, c.name]), now.course, id => say({ course: id })),
             pick("laps", "Laps", [...new Set([...LAPS, now.laps])].map(n => [n, n + (n === 1 ? " lap" : " laps")]), now.laps, n => say({ laps: Number(n) })),
             h("label", { title: "Whoever is behind rides a little faster" }, h("input", { type: "checkbox", "data-id": "catch-up", checked: now.catch_up, onchange: e => say({ catch_up: e.target.checked }) }), "Help whoever is last"),
-            room.newer && h("label", { title: "Tomatoes are fruit too" }, h("input", { type: "checkbox", "data-id": "botanical", checked: options.botanical, onchange: e => say({ more: writeOptions({ ...options, botanical: e.target.checked }) }) }), "Botanical"),
-            room.newer && h("label", { title: "Crates with things to throw" }, h("input", { type: "checkbox", "data-id": "items", checked: options.items, onchange: e => say({ more: writeOptions({ ...options, items: e.target.checked }) }) }), "Food fight"));
+            room.newer && choose("night", "After dark"), room.newer && choose("botanical", "Botanical", "Tomatoes are fruit too"), room.newer && choose("items", "Food fight", "Crates with things to throw"));
     }
 
     foot({ players, race }, word) {

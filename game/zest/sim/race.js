@@ -232,6 +232,7 @@ export class Race {
         if (!racer.driver || racer.driver.taste.swift === 1) swift *= 1 + TOW.most * racer.tow;
         if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) : 1 - wait(this.lead - this.second);
         if (racer.craft.netted > 0) swift *= 0.5;
+        if (this.items) swift *= this.items.spur(racer);
         const { x, z } = racer.craft;
         if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
             swift *= 0.6;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newCraft, speedOf } from "../../game/zest/sim/craft.js";
 import { Race } from "../../game/zest/sim/race.js";
+import { TOW } from "../../game/zest/sim/pack.js";
 import { GONE, hear, post, read, settle } from "../../game/zest/net/guests.js";
 import { Missed } from "../../game/zest/net/missed.js";
 import { pack } from "../../game/zest/net/wire.js";
@@ -201,7 +202,11 @@ for (const [id, way, long, rtt] of [["sunny-side-up", "down", 1], ["sunny-side-u
     assert.ok(late < 4000, "still not back after " + late);
 });
 
-test("his own ride is the same whatever the line does", () => {
+test("his own ride is the same whatever the line does", t => {
+    // But for the pull of a friend's wake, which is wherever his screen has the friend.
+    const { most } = TOW;
+    TOW.most = 0;
+    t.after(() => { TOW.most = most; });
     const ride = stalls => { const all = screens("sunny-side-up", { count: 2, seed: 9 }), path = []; for (const race of all) { race.bump = () => {}; race.player.driver.steer = () => ({ ...GO, steer: Math.sin(race.tick / 90) * 0.4 }); } together({ screens: all, seed: 9, ticks: 60 * 20, stalls, each: () => { const { x, z } = all[0].player.craft; path.push(x, z); } }); return path; };
     assert.deepEqual(ride([{ who: 0, way: "down", from: 5000, to: 12000 }, { who: 0, way: "up", from: 9000, to: 14000 }]), ride([]));
 });

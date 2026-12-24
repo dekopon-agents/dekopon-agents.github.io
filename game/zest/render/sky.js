@@ -3,7 +3,7 @@ import { Backdrop } from "./backdrop.js";
 import { SKIES } from "./look.js";
 import { warmLight } from "./materials.js";
 import { dark } from "./night.js";
-import { Fn, attribute, cameraPosition, dot, float, floor, fract, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, attribute, cameraPosition, dot, float, floor, fract, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, saturate, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 
 /** Three's own filter scatters its samples by pixel, which leaves dots along every soft edge. These seven stay put. */
 const softShadow = Fn(({ depthTexture, shadowCoord, shadow }) => {
@@ -43,7 +43,9 @@ export class Sky {
         });
         this.sunDisc = Fn(([ray]) => {
             const toSun = saturate(dot(ray, u.sun));
-            return smoothstep(u.big.mul(1.3), u.big.mul(0.9), float(1).sub(toSun)).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
+            const rim = u.big.mul(1.1), soft = sqrt(u.big).mul(0.0028);
+            // As sharp an edge on a sun that fills the bay as on a small one.
+            return smoothstep(rim.add(soft), rim.sub(soft), float(1).sub(toSun)).mul(3.0).add(pow(toSun, 2600).mul(0.7)).mul(u.disc);
         });
         const look = normalize(normalWorldGeometry);
         // One star to a square of a grid laid over the dome, in most squares too faint to see.

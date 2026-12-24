@@ -19,6 +19,8 @@ export const AFTER = 0.4;
 export const GRACE = 3;
 /** How long a net holds him, and what each tug at it takes off. */
 export const NETTED = 2, TUG = 0.34;
+/** The push whoever trails gets after a hit. */
+const SPUR = { most: 0.2, ticks: 300 };
 /** Ticks from a reamer's arrival over somebody to its strike. */
 export const WARNING = 120;
 /** Ticks that something laid on the water lasts, and how many each rider can have there. */
@@ -81,7 +83,8 @@ export function kitchen(world) {
             // Bent water hides it until too late, and turns whoever comes out into the bank.
             const bend = Math.abs(wrap(route.at(s + 14).yaw - route.at(s - 26).yaw));
             const score = wide[0] + wide[1] + bend * 30;
-            if (Math.min(...wide) >= 7.5 && score < best) { best = score; juicer = { s, ...route.at(s) }; }
+            // Room to go round it, so never inside somebody else's arch.
+            if (Math.min(...wide) >= 12 && score < best) { best = score; juicer = { s, ...route.at(s) }; }
         }
     }
     const rows = course.crates ?? Array.from({ length: clamp(Math.round(length / 150), 3, 6) }, (_, i, all = clamp(Math.round(length / 150), 3, 6)) => ({ s: (i + 0.42) * length / all }));
@@ -187,7 +190,7 @@ export class Items {
     safe(racer) { return racer.guest ? Boolean(racer.food.struck) && this.tick - racer.food.struck.tick < GRACE * 60 : racer.food.safe > 0; }
 
     /** He was hit a moment ago. That has cost him enough: he comes down on his seat, however he lands. */
-    sore(racer) { const { struck } = racer.food; return Boolean(struck) && !struck.blocked && this.tick - struck.tick < 120; }
+    sore(racer, ticks = 120) { const { struck } = racer.food; return Boolean(struck) && !struck.blocked && this.tick - struck.tick < ticks; }
 
     /** One rider's hands, once it is known what he pressed. */
     act(racer) {
@@ -268,8 +271,11 @@ export class Items {
         this.race.emit("throw", racer, { item: ITEMS[kind], thing });
     }
 
-    /** Whoever is one place ahead of him. */
-    prey(racer) { return this.race.racers.filter(r => r !== racer && !r.gone && this.playing(r) && r.place < racer.place).sort((a, b) => b.place - a.place)[0]; }
+    /** Whoever is one place ahead of him; from far behind his friends, whoever leads. */
+    prey(racer) {
+        const ahead = this.race.racers.filter(r => r !== racer && !r.gone && this.playing(r) && r.place < racer.place).sort((a, b) => b.place - a.place);
+        return this.race.trails(racer) ? ahead.at(-1) : ahead[0];
+    }
 
     /** Onto the water with it, or into the air, whoever threw it. */
     put(from, thing) {
@@ -402,10 +408,18 @@ export class Items {
         food.safe = GRACE;
         food.struck = { kind, from, id, tick: this.tick, blocked };
         food.hits = [...food.hits.slice(-3), food.struck];
-        if (!blocked) SUFFER[kind](c, nx, nz, race.trails(racer));
+        if (!blocked) {
+            const { vx, vz } = c, trails = race.trails(racer);
+            SUFFER[kind](c, nx, nz, trails);
+            // Far behind his friends he is let off with half.
+            if (trails) { c.vx = (c.vx + vx) / 2; c.vz = (c.vz + vz) / 2; c.spinout = Math.min(c.spinout, ROUND); if (kind === NET) c.netted = NETTED / 2; }
+        }
         this.tellHit(racer);
         return true;
     }
+
+    /** What top speed gains for a while after a hit for whoever is far behind his friends. */
+    spur(racer) { return this.sore(racer, SPUR.ticks) && this.race.trails(racer) ? 1 + SPUR.most : 1; }
 
     tellHit(racer) {
         const { kind, from, id, blocked } = racer.food.struck, by = this.rider(from), { x, y, z } = racer.shown ?? racer.craft;

@@ -9,6 +9,7 @@ import { write } from "../sim/items.js";
 import { Race } from "../sim/race.js";
 import { cleanOutfit, option } from "../sim/wardrobe.js";
 import { reward } from "../sim/progress.js";
+import { Overtaken } from "../latest.js";
 import { PLACE } from "../ui/dom.js";
 import { Crew } from "../ui/crew.js";
 
@@ -125,6 +126,8 @@ export class Friends {
             this.hush();
             this.crew.tell(change, state.setup.course);
         }
+        // Nobody wants the course that is loading any more, so however slow it is, it holds nobody up.
+        if (this.loading && this.loading !== this.course(state)) this.game.trips.begin();
         void this.follow();
     }
 
@@ -195,7 +198,8 @@ export class Friends {
     async turn(state) {
         const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
-        game.botanical = readOptions((racing ? on : state.setup).more).botanical;
+        const { night, botanical } = readOptions((racing ? on : state.setup).more);
+        Object.assign(game, { dark: night, botanical });
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
@@ -243,18 +247,19 @@ export class Friends {
         return true;
     }
 
-    /** What enters a course, begun before the screen has faded. If the host has changed his mind by then, it enters the later one. */
+    /** What enters a course, begun before the screen has faded. If the host changes his mind it enters the later one, whatever became of the first. */
     build(course) {
-        const { game } = this, ready = game.prepare(course);
-        ready.catch(() => {});
+        const { game } = this, wanted = () => this.state ? this.course(this.state) : course;
+        game.prepare(course).catch(() => {});
         return async () => {
             try {
-                await ready;
-                for (let next; this.state && (next = this.course(this.state)) !== course && game.known(next); course = next) await game.prepare(next);
-                if (this.gone) return;
-                await game.enter(course);
-                this.built = course;
-            } catch (error) { if (!this.gone) throw error; }
+                while (!this.gone && game.known(course = wanted())) try {
+                    this.loading = course;
+                    await game.enter(course);
+                    this.built = course;
+                    return;
+                } catch (error) { if (!(error instanceof Overtaken) && !this.gone && wanted() === course) throw error; }
+            } finally { this.loading = null; }
         };
     }
 
