@@ -62,15 +62,17 @@ export function readied(renderer, scene) {
     let left = null;
     slices.gentle = false;
     renderer._renderObjectDirect = function (object, material, from, camera, lights, group, clipping, pass) {
-        const all = () => draw.call(this, object, material, from, camera, lights, group, clipping, pass);
-        if (!slices.gentle || from !== scene) return all();
+        // Drawing one thing can mean drawing others on the way, for a shadow or a mirror. Each has a list of its own, and the first goes on with its own afterwards.
+        const all = list => {
+            const outer = left;
+            left = list;
+            try { draw.call(this, object, material, from, camera, lights, group, clipping, pass); } finally { left = outer; }
+        };
+        if (!slices.gentle || from !== scene) return all(null);
         const { _pipelines: pipelines } = this, thing = this._objects.get(object, material, from, camera, lights, this._currentRenderContext, clipping, pass);
         if (!pipelines.get(thing).pipeline) {
-            if (slices.free) slices.take(promises => {
-                left = promises;
-                try { all(); } finally { left = null; }
-            });
-        } else all();
+            if (slices.free) slices.take(all);
+        } else all(null);
         if (!pipelines.isReady(thing)) slices.missing++;
     };
     const { _pipelines: pipelines } = renderer, find = pipelines.getForRender;

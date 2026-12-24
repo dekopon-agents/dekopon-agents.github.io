@@ -153,3 +153,18 @@ test("a thing that goes away before its turn came takes nothing from the others"
     bindings.deleteForRender(drawn);
     assert.equal(held.size, 0);
 });
+
+test("a thing that has another drawn on its way, for its shadow, still doesn't hold anybody up", () => {
+    const scene = {}, data = new Map(), how = [], renderer = {
+        _bindings: { deleteForRender() {} },
+        _objects: { get: object => object },
+        _pipelines: { get: thing => { if (!data.has(thing)) data.set(thing, {}); return data.get(thing); }, isReady: () => true, getForRender(thing, promises) { data.get(thing).pipeline = {}; how.push([thing.name, promises]); promises?.push(new Promise(() => {})); } },
+        _renderObjectDirect(object) { object.first?.(); this._pipelines.get(object); this._pipelines.getForRender(object); }
+    };
+    const slices = readied(renderer, scene), draw = (object, from = scene) => renderer._renderObjectDirect(object, null, from);
+    Object.assign(slices, { gentle: true, pace: { ...slices.pace, cooking: 9 } });
+    const shadow = { name: "shadow" }, cover = { name: "cover" };
+    draw({ name: "coat", first() { draw(shadow); draw(cover, {}); } });
+    assert.deepEqual(how.map(([name, promises]) => [name, Array.isArray(promises)]), [["shadow", true], ["cover", false], ["coat", true]]);
+    assert.equal(slices.cooking.length, 2);
+});
