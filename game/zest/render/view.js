@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { mx_noise_float, positionWorld, screenUV, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { Stage } from "./stage.js";
+import { RIDING, VEILED } from "./ready.js";
 import { STUDIO, Sky } from "./sky.js";
 import { SeaNodes, Water } from "./water.js";
 import { lookOf, skyOf, waterOf } from "./look.js";
@@ -43,7 +44,9 @@ const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quat
 export const tall = course => Math.max(1, (course.waves.swells ?? []).reduce((sum, s) => sum + (s.height ?? 0) / 2, 0) * 1.55);
 
 /** Lets the page catch its breath between two pieces of work. */
-const breath = () => new Promise(done => setTimeout(done));
+const breath = ms => new Promise(done => setTimeout(done, ms));
+/** Milliseconds he may be kept waiting for the picture to be whole. The rest comes while he rides. */
+const LONGEST = 8000;
 
 export class View {
     constructor(canvas, options = {}) {
@@ -231,18 +234,23 @@ export class View {
         this.spray.clear();
     }
 
-    /** Draw what was just built a few things at a time, while nobody is looking: readied all at once they would freeze the page. */
+    /** Draw everything there is until none of it is new, while nobody is looking: readied all at once it would freeze the page, and in the race it would freeze him. */
     async unveil() {
-        const { world } = this, was = [], fresh = [];
+        const { world, stage } = this, { ready } = stage, was = [], from = performance.now();
         await breath();
-        // Also what is out of sight, or comes up later in the race.
-        this.place.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = !o.isMesh; o.frustumCulled = false; if (o.isMesh) fresh.push(o); });
-        while (fresh.length && this.world === world) {
-            for (const o of fresh.splice(0, 8)) o.visible = true;
-            this.stage.render();
-            await breath();
+        // Also what is out of sight, or comes up later in the race: spray, sparks and fireworks have nothing to draw yet, but can be made ready.
+        stage.scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+        const { gentle } = ready;
+        Object.assign(ready, { gentle: true, pace: VEILED });
+        try {
+            do {
+                stage.render();
+                await breath(8);
+            } while (ready.missing && ready.busy && this.world === world && performance.now() - from < LONGEST);
+        } finally {
+            Object.assign(ready, { gentle, pace: RIDING });
+            for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
         }
-        for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
 
     /** Froth round whatever of this stands in the sea, and stone from the arches down to the bed. things: [{ name, matrix }] */

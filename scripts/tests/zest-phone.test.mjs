@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Flight, machine } from "../../game/zest/flight.js";
-import { Slices, readied } from "../../game/zest/render/ready.js";
+import { shrink } from "../../game/zest/render/shrink.js";
+import { Slices, VEILED, readied } from "../../game/zest/render/ready.js";
 
 test("forty new things at once are made one after another, with room to ride in between", async () => {
     let now = 0;
@@ -48,7 +49,7 @@ test("while he rides a new thing waits its turn, and what covers the screen neve
     const scene = {}, drawn = [], things = new Map();
     const data = new Map(), renderer = {
         _objects: { get: object => { if (!things.has(object)) things.set(object, { object }); return things.get(object); } },
-        _pipelines: { get: thing => { if (!data.has(thing)) data.set(thing, {}); return data.get(thing); }, getForRender(thing, promises) { data.get(thing).pipeline ??= { later: promises !== null }; return data.get(thing).pipeline; } },
+        _pipelines: { get: thing => { if (!data.has(thing)) data.set(thing, {}); return data.get(thing); }, isReady: thing => Boolean(data.get(thing)?.pipeline), getForRender(thing, promises) { data.get(thing).pipeline ??= { later: promises !== null }; return data.get(thing).pipeline; } },
         _renderObjectDirect(object) { const thing = this._objects.get(object); this._pipelines.get(thing); drawn.push([object, this._pipelines.getForRender(thing).later]); }
     };
     let now = 0;
@@ -63,10 +64,20 @@ test("while he rides a new thing waits its turn, and what covers the screen neve
     slices.take = function (work) { return take.call(this, left => { now += 20; work(left); }); };
     draw("a"); draw("b"); draw("early"); draw("cover", {});
     assert.deepEqual(drawn.splice(0), [["a", true], ["early", false], ["cover", false]]);
+    assert.equal(slices.missing, 1);
     now += 16; slices.turn(); draw("a"); draw("b");
     assert.deepEqual(drawn.splice(0).map(([object]) => object), ["a"]);
     now += 60; slices.turn(); draw("b");
     assert.deepEqual(drawn.splice(0).map(([object]) => object), ["b"]);
+    assert.equal(slices.missing, 0);
+    // Behind the veil there is more at a time, and an end to it.
+    slices.pace = VEILED;
+    let frames = 0;
+    do { now += 8; slices.turn(); for (const c of "cdefgh") draw(c); frames++; } while (slices.missing && slices.busy);
+    assert.equal(frames, 3);
+    assert.equal(slices.busy, true);
+    now += 8; slices.turn();
+    assert.equal(slices.busy, false);
 });
 
 const store = () => { const kept = new Map(); return { kept, getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) }; };
@@ -105,4 +116,21 @@ test("the report says what kind of machine it is and no more", () => {
     assert.equal(machine("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1"), "iPhone 27.3, Safari 27");
     assert.equal(machine("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36"), "Android 16, Chrome 150");
     assert.equal(machine(""), "unknown");
+});
+
+test("a phone holds the pictures of a model at half their size, each once, and small ones as they are", async () => {
+    const picture = (width, height) => ({ width, height, close() { this.closed = true; } });
+    const sheet = { data: picture(2048, 1024) }, small = { data: picture(512, 512) }, odd = { data: picture(1024, 1024), stubborn: true };
+    odd.data.stubborn = true;
+    const map = source => ({ isTexture: true, source }), kept = [sheet.data, small.data, odd.data];
+    const materials = [{ map: map(sheet), roughnessMap: map(sheet), side: 2, normalMap: null }, { map: map(small) }, { map: map(odd) }];
+    const scene = { traverse(look) { look({}); look({ material: materials[0] }); look({ material: materials.slice(1) }); } };
+    let made = 0;
+    globalThis.createImageBitmap = async (data, { resizeWidth, resizeHeight }) => { made++; if (data.stubborn) throw new Error("no"); return picture(resizeWidth, resizeHeight); };
+    try { await shrink({ scene }); } finally { delete globalThis.createImageBitmap; }
+    assert.equal(made, 2);
+    assert.deepEqual([sheet.data.width, sheet.data.height, sheet.needsUpdate, kept[0].closed], [1024, 512, true, true]);
+    assert.equal(small.data, kept[1]);
+    assert.equal(odd.data, kept[2]);
+    assert.equal(kept[2].closed, undefined);
 });

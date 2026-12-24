@@ -66,7 +66,7 @@ export class Game {
         // The title goes without, and a race there may come next.
         if (how.stocked !== false) await this.view.stock();
         // The first course has everything else to wait for as well.
-        if ((moved || bare) && this.race && !this.manual) await this.view.unveil();
+        if ((moved || bare) && !this.manual) await this.view.unveil();
         return world;
     }
 
@@ -77,6 +77,8 @@ export class Game {
         this.race = new Race(world, { botanical: this.botanical, ...options });
         await view.seatRacers(this.race, racer => racer.wear(this.outfit));
         await view.haunt(ghost, this.outfit);
+        // Them too.
+        if (!this.manual) await view.unveil();
         // The party afterwards is at sunset.
         void view.painted("dusk").catch(() => {});
         view.party = false;
@@ -380,7 +382,7 @@ export class Game {
             }
             const riding = this.state === "race" && still === null;
             if (riding) flight.frame({ gap, frame: beat.frame, ours, ...this.about() }); else if (flight.doing) flight.rest();
-            ready.gentle = riding;
+            ready.gentle = this.state === "race" || this.state === "party";
             const from = performance.now();
             this.update(Math.min(0.05, gap / 1000));
             const between = performance.now();

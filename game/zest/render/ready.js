@@ -2,12 +2,16 @@
 // go there, and a phone stands still for all of that. While somebody rides it happens a little at a time: what isn't ready is left out of
 // the picture for a moment.
 
-/** Milliseconds a frame may spend on it, and how much longer than what was spent until there is more. */
-const SPEND = 5, REST = 2;
-/** Programs the card may be working on at once, and how long one of them counts: a card that never answers must not hold up the rest. */
-const COOKING = 1, FORGET = 2000;
-/** The most it waits after one of those for as long as that took. In Safari the card draws nothing meanwhile, so the picture has to catch up. */
-const BREATHER = 300;
+/**
+ * spend: milliseconds a frame may take for it. rest: how much longer than what was spent until there is more. cooking: programs the card may be
+ * working on at once. breather: the most it waits after one of those for as long as that took. In Safari the card draws nothing meanwhile,
+ * so the picture has to catch up.
+ */
+export const RIDING = { spend: 5, rest: 2, cooking: 1, breather: 300 };
+/** Behind the veil, where there is no picture to keep up, only a page that must not hang. */
+export const VEILED = { spend: 40, rest: 0, cooking: 4, breather: 0 };
+/** Milliseconds one program counts: a card that never answers must not hold up the rest. */
+const FORGET = 2000;
 
 /** Decides when there is time for one more. */
 export class Slices {
@@ -16,19 +20,25 @@ export class Slices {
         this.cooking = [];
         this.spent = 0;
         this.until = -Infinity;
+        this.pace = RIDING;
         /** Everything it did, for the ride report. */
         this.made = 0;
+        /** Things left out of this frame. */
+        this.missing = 0;
     }
 
     /** A new frame. */
     turn() {
         const now = this.now();
-        if (this.spent) this.until = now + this.spent * REST;
-        this.spent = 0;
+        if (this.spent) this.until = now + this.spent * this.pace.rest;
+        this.spent = this.missing = 0;
         this.cooking = this.cooking.filter(one => now - one.since < FORGET);
     }
 
-    get free() { return this.spent < SPEND && this.cooking.length < COOKING && this.now() >= this.until; }
+    get free() { return this.spent < this.pace.spend && this.cooking.length < this.pace.cooking && this.now() >= this.until; }
+
+    /** Whether waiting will bring anything. */
+    get busy() { return this.spent > 0 || this.cooking.length > 0; }
 
     /** Do one thing. work gets a list to put the promises in that it leaves behind. */
     take(work) {
@@ -40,7 +50,7 @@ export class Slices {
             void promise.finally(() => {
                 this.cooking = this.cooking.filter(other => other !== one);
                 const now = this.now();
-                this.until = Math.max(this.until, now + Math.min(BREATHER, now - from));
+                this.until = Math.max(this.until, now + Math.min(this.pace.breather, now - from));
             });
         }
     }
@@ -55,12 +65,13 @@ export function readied(renderer, scene) {
         const all = () => draw.call(this, object, material, from, camera, lights, group, clipping, pass);
         if (!slices.gentle || from !== scene) return all();
         const { _pipelines: pipelines } = this, thing = this._objects.get(object, material, from, camera, lights, this._currentRenderContext, clipping, pass);
-        if (pipelines.get(thing).pipeline) return all();
-        if (!slices.free) return;
-        slices.take(promises => {
-            left = promises;
-            try { all(); } finally { left = null; }
-        });
+        if (!pipelines.get(thing).pipeline) {
+            if (slices.free) slices.take(promises => {
+                left = promises;
+                try { all(); } finally { left = null; }
+            });
+        } else all();
+        if (!pipelines.isReady(thing)) slices.missing++;
     };
     const { _pipelines: pipelines } = renderer, find = pipelines.getForRender;
     pipelines.getForRender = function (thing, promises = null) { return find.call(this, thing, promises ?? left); };
