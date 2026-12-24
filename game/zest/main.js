@@ -49,6 +49,8 @@ export class Game {
     async arrive(id, how) {
         // What is only half built is neither moved nor drawn.
         this.building = true;
+        // Behind the veil everything may take its time.
+        this.stage.ready.gentle = false;
         try { return await this.build(id, how); } finally { this.building = false; }
     }
 

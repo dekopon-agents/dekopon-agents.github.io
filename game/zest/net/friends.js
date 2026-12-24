@@ -279,7 +279,7 @@ export class Friends {
         const on2 = before && !moved && !racing;
         if (on2) for (const racer of race.racers) {
             const was = before.racers.find(r => r.seat === racer.seat);
-            if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent"]) if (was[key] !== undefined) racer[key] = was[key];
+            if (was) for (const key of ["craft", "s", "net", "shown", "act", "silent", "gone"]) if (was[key] !== undefined) racer[key] = was[key];
         }
         this.world = state.world;
         this.key = racing ? room.code + "#" + on.race : null;
