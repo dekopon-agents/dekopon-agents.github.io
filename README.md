@@ -69,8 +69,6 @@ Eleventy is pinned to `4.0.0-alpha.10`, an upstream prerelease, because the stab
 
 Eleventy reads `src/` and writes `_site/`. `_site/` is generated output and is not committed. Assets under `src/assets/` and static files under `src/static/` are copied through unchanged.
 
-The site also serves `/.well-known/wasm-pkg/registry.json`, allowing `wkg` to map Dekopon WIT package names to the `ghcr.io/dekopon-agents/` OCI namespace.
-
 ## Brand assets
 
 The surfing Dekopon mascot is stored as a transparent 1024 px WebP plus 64, 128, 256, and 512 px derivatives. Header and footer markup use responsive sources. `social-card.svg` is the editable sharing image and `social-card.png` is its flattened 1200×630 counterpart used by page metadata.
