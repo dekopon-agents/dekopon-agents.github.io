@@ -2,31 +2,54 @@
 .home-page .hero-copy .reveal { opacity: 1; transform: none; }
 /* Homepage orientation, security story, and provider ecosystem */
 
-/* Keep the homepage introduction compact without shrinking its copy. */
+/* Keep the citrus landscape, but put the architecture and headline first. */
 .home-page .hero {
   min-height: 0;
-  padding: 110px 0 80px;
+  padding: calc(var(--header-height) + var(--space-8)) 0 var(--space-20);
 }
 
+.home-page .hero-mesh {
+  background: linear-gradient(125deg, #fcf6ff 0%, #eef4ff 48%, #fff3dc 100%);
+}
+
+.home-page .mesh-blob {
+  animation: none;
+  opacity: 0.22;
+  will-change: auto;
+}
+
+.home-page .mesh-lines { opacity: 0.22; }
+
 .home-page .hero h1 {
-  font-size: clamp(48px, 4.7vw, 68px);
-  margin-bottom: 20px;
+  font-size: clamp(40px, 4.7vw, 68px);
+  margin-bottom: var(--space-5);
+}
+
+.home-page .gradient-text {
+  color: var(--focus-ring);
+  background: none;
+  animation: none;
 }
 
 .home-page .hero-lede {
-  margin-bottom: 22px;
+  max-width: 55ch;
+  margin-bottom: var(--space-6);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 650px) {
   .home-page .hero {
-    padding: 100px 0 50px;
+    padding-block: calc(var(--header-height) + var(--space-6)) var(--space-12);
+  }
+
+  .home-page .hero h1 {
+    font-size: clamp(40px, 8.7vw, 52px);
   }
 }
 
 .hero-release {
-  margin: 18px 0 0;
-  color: rgba(10, 37, 64, 0.62);
-  font-size: 12px;
+  margin: var(--space-4) 0 0;
+  color: var(--slate);
+  font-size: 13px;
 }
 
 .hero-release a {
@@ -40,7 +63,7 @@
 /* The diagram stays in document flow with readable, unscaled labels. */
 .home-page .hero-grid {
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 40px;
+  gap: var(--space-10);
 }
 
 .home-page .hero-visual.hero-diagram {
@@ -51,29 +74,12 @@
   perspective: none;
 }
 
-/* Adapt the original citrus-float's seven-second rock to the whole diagram.
-   Keep the rotation small, and leave mobile/reduced-motion layouts still. */
-@keyframes hero-diagram-float {
-  0%, 100% { transform: rotate(-1deg) translateY(0); }
-  50% { transform: rotate(1deg) translateY(-6px); }
-}
-
-@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
-  .home-page .hero-visual.hero-diagram {
-    animation: hero-diagram-float 7s ease-in-out infinite;
-  }
-
-  .home-page .hero-visual.hero-diagram:hover {
-    animation-play-state: paused;
-  }
-}
-
 .hero-diagram {
-  padding: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 20px 60px rgba(80, 48, 24, 0.1);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -296,19 +302,18 @@
 @media (max-width: 900px) {
   .home-page .hero-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: var(--space-8);
   }
 
   .home-page .hero-visual.hero-diagram {
     max-width: 620px;
-    margin-inline: auto;
+    margin-inline: 0;
   }
 }
 
 @media (max-width: 500px) {
   .hero-diagram {
-    padding: 14px;
-    border-radius: 16px;
+    padding: var(--space-3);
   }
 
   .hero-diagram-top {

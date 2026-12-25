@@ -42,7 +42,10 @@ mobileNav?.querySelectorAll("a").forEach((link) => {
 });
 
 document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeMenu();
+    if (event.key === "Escape" && menuToggle?.getAttribute("aria-expanded") === "true") {
+        closeMenu();
+        menuToggle.focus();
+    }
 });
 
 window.addEventListener("resize", () => {
