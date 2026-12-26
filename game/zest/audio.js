@@ -189,6 +189,9 @@ export class Audio {
                 this.notes([57, 52], 0.11, { type: "square", gain: 0.12 });
                 for (const delay of [0.05, 0.42, 0.95]) { this.hiss(0.09, { from: 900, to: 180, gain: 0.5, delay, q: 0.6 }); this.tone(38, 0.12, { type: "square", gain: 0.2, slide: -10, delay }); }
             },
+            engine: () => this.notes([72, 76, 79].map(n => n + data.level * 2), 0.05, { type: "triangle", gain: 0.24 }),
+            shave: () => this.hiss(0.22, { from: 2600, to: 5200, gain: 0.2, q: 2 }),
+            rush: () => { this.hiss(0.7, { from: 500, to: 3200, gain: 0.32, q: 1.2 }); this.tone(55, 0.4, { type: "triangle", gain: 0.16, slide: 14 }); },
             "buoy-hit": () => { this.tone(50, 0.5, { type: "square", gain: 0.2, slide: -14 }); this.tone(88, 0.6, { type: "sine", gain: 0.2 }); },
             hop: () => this.tone(55, 0.16, { type: "triangle", gain: 0.24, slide: 9 }),
             launch: () => { this.hiss(0.5, { from: 500, to: 2400, gain: 0.30 }); this.tone(52, 0.4, { type: "triangle", gain: 0.2, slide: 16 }); },
@@ -221,7 +224,7 @@ export class Audio {
             "trick-start": () => this.hiss(0.25, { from: 700, to: 2600, gain: 0.16, q: 2 }),
             trick: () => this.notes([76, 81, 85], 0.045, { type: "square", gain: 0.10 }),
             combo: () => this.notes([72, 76, 79, 84, 88].slice(0, 2 + data.times).map(n => n + data.times), 0.055, { type: "triangle", gain: 0.28 }),
-            pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 }) : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
+            pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 }) : data.of ? this.notes([76 + data.got % 12, 83 + data.got % 12], 0.06, { type: "triangle", gain: 0.26 }) : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
             duck: () => this.squeak(),
             shield: () => this.notes([84, 79, 91], 0.05, { type: "sine", gain: 0.3 }),
             bump: () => { this.tone(43, 0.16, { type: "square", gain: 0.2, slide: -7 }); this.hiss(0.2, { from: 800, to: 300, gain: 0.3 }); },

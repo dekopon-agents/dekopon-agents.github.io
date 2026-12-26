@@ -277,7 +277,7 @@ export class Game {
         const { party, title } = race.world.course, spot = this.home = view.podium(party ?? title ?? c, results.place);
         // After dark the night stays as it is.
         if (!view.dark) { const { sky, water } = resultsOf(race.world.course); view.setLook(sky, water, tall(race.world.course)); }
-        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
+        Object.assign(c, { x: spot.x, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, vy: 0, y: 0, flying: false, down: 0, spinout: 0, whirl: 0, rush: 0, trick: null, flip: 0, twist: 0, barrel: 0, lean: 0, landing: 0, boosting: false, throttle: 0, steer: 0 });
         settled(c);
         view.own.jump(c);
         view.own.settle();

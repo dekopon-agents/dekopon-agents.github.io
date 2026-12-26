@@ -11,7 +11,7 @@ As of 26 December 2026. Main is live and healthy. The branches below are pushed 
 
 ## The rules number
 
-Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 6, since Yangzest. **Cedar Cove and the food fight both still say 6: whichever merges first takes 7, the other 8.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
+Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 6, since Yangzest, and free lines on Yangzest take 7. **Cedar Cove and the food fight both still say 6: whichever merges first takes 8, the other 9.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
 
 ## In this order
 

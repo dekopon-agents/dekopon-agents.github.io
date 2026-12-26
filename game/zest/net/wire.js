@@ -7,7 +7,7 @@ import { cleanName } from "../name.js";
 
 export const VERSION = 1;
 /** Goes up whenever two pages would disagree about a craft, a course or a body. Only equal ones race each other. */
-export const RULES = 6;
+export const RULES = 7;
 export const TICKS = 60;
 const TAU = Math.PI * 2;
 
@@ -100,13 +100,13 @@ const PLAIN = [
     ["air", 25, "Uint8", 50], ["wobble", 27, "Uint8", 100], ["hopRest", 29, "Uint8", 100],
     // The landing he is still in the water from.
     ["plunge", 31, "Uint8", 255], ["hard", 32, "Uint8", 180], ["deep", 33, "Uint8", 250], ["grade", 34, "Uint8", 255], ["tip", 35, "Int8", 16], ["rock", 36, "Int8", 32], ["leant", 37, "Uint8", 200],
-    ["cough", 40, "Uint8", 100]
+    ["cough", 40, "Uint8", 100], ["whirl", 41, "Uint8", 100], ["rush", 42, "Uint8", 100]
 ];
 const FASTEST = 45;
 const RANGE = { Int8: [-128, 127], Uint8: [0, 255], Int16: [-32768, 32767] };
 const HOP = 1, BOOST = 2, BOOSTING = 4, FLYING = 8, DOWN = 16, MOVED = 32, SHIELD = 64, PERCHED = 128, BACKWARD = 1 << 14, WAITING = 1 << 15;
 const NAMES = [null, "leaf-spin", "peel-flip", "cedar-roll", "mustache-twirl"];
-const BODY = 41, NEVER = 15;
+const BODY = 43, NEVER = 15;
 
 /**
  * A craft as bytes. act is what is held; moved says he has just been put somewhere; taps are ticks since hop and boost

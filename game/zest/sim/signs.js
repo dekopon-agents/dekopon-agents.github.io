@@ -16,6 +16,8 @@ const GATE = 95;
 const OUTSIDE = 13;
 /** Metres he covers in the half second it takes to look. */
 export const LOOK = 10;
+/** Between walls he sees which way it goes for longer without a sign. */
+export const look = ({ course }) => course.guides ? LOOK * 3 : LOOK;
 const PINS = 34, BACKS = 15;
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -28,11 +30,11 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
 
 /** What tells a rider at s where to go: a sign, one of the next two buoys or the start gate, or null when he would have to guess. */
 export function lead(world, turns, s) {
-    const { route, buoys } = world, here = route.at(s), gate = route.at(0);
+    const { route, buoys, strips = [] } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
     const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? strips.find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -65,7 +67,7 @@ export function blind(world, turns, s, most = 60) {
 function bends(world, keep) {
     const { route, terrain } = world, turns = [];
     for (let s = 0; s < route.length; s += 2) {
-        if (blind(world, turns, s) <= LOOK) continue;
+        if (blind(world, turns, s) <= look(world)) continue;
         const from = route.at(s);
         let best = null, most = 0;
         // Of all the places that would do, the one that is of use for longest.

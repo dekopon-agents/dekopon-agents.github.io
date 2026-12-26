@@ -82,9 +82,12 @@ export class Markers {
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
+        // Where he is free to choose his way, nothing points at one.
+        const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
+        if (this.world.flow) return last && p.s > this.world.route.length - 90 ? { ...this.world.route.at(0), side: 0, color: "yellow" } : null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
-        if (race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1 && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };
+        if (last && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };
         // Level with one, he is already looking for the one after.
         return this.world.route.ahead(p.s, buoys[i].s) < 7 ? buoys[(i + 1) % buoys.length] : buoys[i];
     }

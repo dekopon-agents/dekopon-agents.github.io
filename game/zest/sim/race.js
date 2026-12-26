@@ -1,4 +1,5 @@
-import { COUGH, LEVELS, STEP, newCraft, ride, speedOf } from "./craft.js";
+import { COUGH, LEVELS, STEP, WHIRL, newCraft, ride, speedOf } from "./craft.js";
+import { GAIN, build, change } from "./flow.js";
 import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver } from "./ai.js";
@@ -23,6 +24,10 @@ const WEDGED = 0.7;
 const GRAZE = 0.9;
 const CHAIN = 9;
 const FILL = { buoy: 0.09, trick: 0.20, landing: 0.05, "zest-segment": 0.07 };
+/** What there is one of in a race, however often he comes by. */
+export const ONCE = new Set(["golden-dekopon", "buoy-yellow"]);
+/** Points for a buoy picked up, and for the last of them. */
+const BUOY = 250, EVERY_BUOY = 5000;
 const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 
 /** Scratch for the solids' answer. */
@@ -78,7 +83,7 @@ export class Race {
         const racer = {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, bucket: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
-            score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
+            score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], buoysClean: 0, buoysMissed: 0, streak: 0, built: 0, close: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
             leap: null, bonus: 0, cut: false, tow: 0, towedBy: null, ...more
         };
         this.racers.push(racer);
@@ -161,6 +166,7 @@ export class Race {
             }
             if (go) {
                 this.track(racer);
+                if (world.flow) build(this, racer);
                 this.finale?.watch(racer);
                 this.beach(racer);
             }
@@ -204,7 +210,7 @@ export class Race {
         perform(c, act, NOBODY, emit);
         ride(c, act, this.world, t, emit, this.swift(racer));
         // Too sudden to wait for word of it: he would be drawn riding on through.
-        for (const buoy of this.world.buoys) if (this.touches(racer, buoy, t) && !racer.shield && !c.spinout) this.spun(racer);
+        for (const buoy of this.world.buoys) if (this.touches(racer, buoy, t) && !racer.shield && !c.whirl) this.spun(racer, buoy);
     }
 
     press(racer, act) {
@@ -263,6 +269,7 @@ export class Race {
         const c = racer.craft;
         const done = c.tricks.splice(0);
         if (clean) c.meter = Math.min(1, c.meter + FILL.landing);
+        if (this.world.flow) change(this, racer, (clean ? GAIN.landing : 0) + done.filter(name => name !== BIG_ZEST).length * GAIN.trick);
         if (!done.length || (done.length === 1 && done[0] === BIG_ZEST && c.peak < 1.5)) return;
         let paid = 0;
         for (const name of done) {
@@ -291,7 +298,8 @@ export class Race {
         if (sandy) { c.vx *= 0.3; c.vz *= 0.3; }
         c.trick = null;
         c.flip = c.twist = c.barrel = 0;
-        c.spinout = 0;
+        c.spinout = c.whirl = 0;
+        racer.built = 0;
         c.boosting = false;
         racer.chain = [];
         racer.wipeouts++;
@@ -387,7 +395,7 @@ export class Race {
         const { route, gates, buoys } = this.world, racer = this.player, from = lap * route.length + (gate ? gates[gate - 1] : 0);
         const travelled = Math.max(from, Math.min(lap * route.length + gates[gate] - 1, at)), s = travelled - lap * route.length;
         Object.assign(racer, { lap, gate, travelled, s, wrong: 0, sectorClean: false, next: Math.max(0, buoys.findIndex(b => b.s > s)) });
-        Object.assign(racer.craft, { down: 0, spinout: 0, cough: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
+        Object.assign(racer.craft, { down: 0, spinout: 0, whirl: 0, cough: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
         this.replace(racer);
         this.setGoing(racer.craft);
         this.emit("recover", racer, { asked: true });
@@ -405,7 +413,7 @@ export class Race {
             if (!this.touches(racer, buoy, t)) continue;
             this.emit("buoy-hit", racer, { buoy });
             if (this.shielded(racer)) continue;
-            this.spun(racer);
+            this.spun(racer, buoy);
             racer.streak = 0;
         }
         for (const ramp of world.ramps) {
@@ -427,12 +435,12 @@ export class Race {
         return true;
     }
 
-    /** What a buoy does to whoever runs into it. */
-    spun(racer) {
-        const c = racer.craft;
-        c.spinout = 0.95;
-        if (!this.trails(racer)) c.level = 0;
-        c.vx *= 0.45; c.vz *= 0.45;
+    /** A buoy sends him spinning, a little to one side and a little slower, still going. */
+    spun(racer, buoy) {
+        const c = racer.craft, sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), side = (buoy.x - c.x) * -cos + (buoy.z - c.z) * sin > 0 ? -1 : 1;
+        c.whirl = WHIRL;
+        if (!this.trails(racer)) c.level = Math.max(0, c.level - 1);
+        c.vx = c.vx * 0.85 - cos * side * 3; c.vz = c.vz * 0.85 + sin * side * 3;
     }
 
     /** Turned back by land too high to ride, wherever along the hull he meets it. */
@@ -491,6 +499,7 @@ export class Race {
         } else if (into > 3.5) {
             if (what !== "sand" && !c.spinout && !this.shielded(racer)) c.spinout = 0.6;
             this.emit("bump", racer, { force: into });
+            if (this.world.flow) change(this, racer, GAIN.bump);
         }
     }
 
@@ -509,7 +518,9 @@ export class Race {
         c.vx = Math.sin(yaw) * along * 0.85 + dx / d * 2.5;
         c.vz = Math.cos(yaw) * along * 0.85 + dz / d * 2.5;
         c.yaw += wrap(yaw - c.yaw) * 0.5;
-        if (into > 3.5) this.emit("bump", racer, { force: Math.min(into, 9) });
+        if (into <= 3.5) return;
+        this.emit("bump", racer, { force: Math.min(into, 9) });
+        if (this.world.flow) change(this, racer, GAIN.bump);
     }
 
     /** Hulls shove each other apart. A guest's shove is kept: whatever is heard from before it has to have it done again. */
@@ -579,7 +590,7 @@ export class Race {
             const buoy = buoys[racer.next];
             const until = route.ahead(racer.s, buoy.s);
             if (racer.travelled < 0 || until > 0 || until < -60) break;
-            if (racer.finish === null && !racer.cut) this.judge(racer, buoy);
+            if (racer.finish === null && !racer.cut && !world.flow) this.judge(racer, buoy);
             racer.next = (racer.next + 1) % buoys.length;
         }
         if (this.mode !== "stunt") this.sectors(racer, from);
@@ -648,7 +659,7 @@ export class Race {
         for (const p of this.world.pickups) {
             const dx = p.x - c.x, dz = p.z - c.z;
             if (dx * dx + dz * dz > REACH * REACH) continue;
-            if (this.taken.has(p.id) && (p.kind === "golden-dekopon" || this.taken.get(p.id) > t)) continue;
+            if (this.taken.has(p.id) && (ONCE.has(p.kind) || this.taken.get(p.id) > t)) continue;
             if (racer.driver && p.kind !== "zest-segment") continue;
             const y = p.lift ? p.lift + 0.6 + this.world.sea.level : this.world.sea.height(p.x, p.z, t) + 0.7;
             if (Math.abs(c.y + 0.7 - y) > 1.9) continue;
@@ -661,6 +672,10 @@ export class Race {
         const c = racer.craft;
         if (p.kind === "zest-segment") { c.meter = Math.min(1, c.meter + FILL[p.kind]); racer.segments++; }
         if (p.kind === "golden-dekopon") racer.golden.push(p.id);
+        if (p.kind === "buoy-yellow") {
+            racer.buoysClean++;
+            racer.score += BUOY + (racer.buoysClean === this.world.loose ? EVERY_BUOY : 0);
+        }
         if (p.kind === "leaf-shield") racer.shield = true;
         if (p.kind === "bucket-spade") racer.bucket = true;
         if (p.kind === "rubber-duck") {
@@ -672,7 +687,7 @@ export class Race {
                 this.emit("duck", racer, { name: rival.name, x: at.x, z: at.z });
             }
         }
-        this.emit("pickup", racer, { kind: p.kind, id: p.id, x: p.x, z: p.z });
+        this.emit("pickup", racer, { kind: p.kind, id: p.id, x: p.x, z: p.z, ...(p.kind === "buoy-yellow" ? { got: racer.buoysClean, of: this.world.loose } : {}) });
     }
 
     /** The order among friends, front first. */
@@ -720,7 +735,7 @@ export class Race {
         still.sort((a, b) => a.place - b.place);
         return {
             mode: this.friends ? "friends" : this.mode, course: this.world.course.id, finished: p.finish !== null, time: p.finish, place: p.place, laps: p.lapTimes, order: still,
-            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, golden: p.golden, longest: p.longest,
+            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: this.world.flow ? this.world.loose - p.buoysClean : p.buoysMissed }, golden: p.golden, longest: p.longest,
             finale: this.finale ? { name: this.world.course.finale.name, paid: p.bonus } : null,
             tricks: p.tricksLanded, wipeouts: p.wipeouts, segments: p.segments
         };

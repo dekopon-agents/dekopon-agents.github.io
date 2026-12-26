@@ -111,3 +111,12 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 | `benches` | Lower ground in the walls, `[x, z, how far round it, how high]`, to build on |
 
 `height`, `beach`, `shelf` and the rest work as on an island. `guides: true` on the course itself makes its rock walls turn back whoever grazes them, along the river and still going; riding straight at one still throws him off. In `garden`, `reach` plants nothing further from the line than that, `also` names other places that are seen from close by, `lane` keeps the line that clear of rocks (6.5), `tall` stretches the columns on cliffs and `sheer` checks the foot of every tree twice, for ground as broken as a gorge.
+
+## Free lines
+
+`flow: true` on a course takes away the slalom. No side of a buoy is the right one, and the engine builds by riding fast (`sim/flow.js`): sooner close beside rock, for clean landings and for tricks. Dawdling, walls and falls cost some of it. Only Yangzest has it so far.
+
+- `buoys` are then only markers. Red ones on sharp bends are enough. Whoever hits one spins once round and rides on, as on every map.
+- `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Try each alone before keeping it: on the wrong side of a bend it throws him at the next wall. Lay them on more than one way round.
+- `buoy-yellow` in `pickups` floats free and is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
+- No arrow points the way, so signs, strips and walls have to. The test that says so counts them.

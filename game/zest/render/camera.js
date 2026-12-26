@@ -39,7 +39,7 @@ export class Chase {
         const heading = speed > 3 ? p.yaw + turn(Math.atan2(c.vx, c.vz) - p.yaw) * 0.35 : p.yaw;
         this.yaw += turn(heading - this.yaw) * Math.min(1, dt * (c.flying ? 2.2 : 5.2));
         this.air += ((c.flying ? Math.min(1, c.air * 1.8) : 0) - this.air) * Math.min(1, dt * (c.flying ? 3.5 : 2.6));
-        this.pull += ((c.boosting ? 1 : tow * 0.6) - this.pull) * Math.min(1, dt * 4);
+        this.pull += ((c.boosting ? 1 : Math.max(tow * 0.6, Math.min(0.8, c.rush))) - this.pull) * Math.min(1, dt * 4);
         this.y += (p.y - this.y) * Math.min(1, dt * (c.flying ? 5 : 6.5));
         // Tricks with real height get seen from the side, low, against the sky.
         const show = c.flying && c.trick && c.peak > 1.1 && !this.steady && !rear ? 1 : 0;
