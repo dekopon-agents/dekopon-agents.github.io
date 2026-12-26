@@ -828,6 +828,31 @@ for (const world of SURPRISES) test("the last lap of " + world.course.name + " h
     assert.equal(save.points - plain.points, 150);
 });
 
+test("a river runs where its route does, and nobody can ride out of it", () => {
+    for (const { course, route, terrain } of WORLDS) for (const { river } of course.land.islands) {
+        if (!river) continue;
+        assert.deepEqual(river.path.map(([x, z]) => [x, z]), course.route);
+        for (let s = 0; s < route.length; s += 5) assert.ok(terrain.height(route.at(s).x, route.at(s).z) < -3, course.id + " is shallow at " + s);
+        // All the water that joins up with the start, two metres at a time.
+        const { x, z } = route.at(0), start = [Math.round(x / 2), Math.round(z / 2)], seen = new Set([start.join()]), next = [start];
+        while (next.length) {
+            const [i, j] = next.pop();
+            assert.ok(Math.max(Math.abs(i), Math.abs(j)) * 2 < terrain.size / 2 - 6, course.id + " runs out to sea at " + i * 2 + ", " + j * 2);
+            for (const to of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (!seen.has(to.join()) && terrain.height(to[0] * 2, to[1] * 2) < 0.9) { seen.add(to.join()); next.push(to); }
+        }
+        assert.ok(seen.has([Math.round(course.secret.x / 2), Math.round(course.secret.z / 2)].join()), "and its secret can be reached");
+    }
+});
+
+test("the lock's gates stop a craft while they are shut and let it through when they are open", () => {
+    const world = WORLDS.find(w => w.finale?.gates), { finale: site } = world, out = {};
+    for (const gate of site.gates) for (const across of [-4, -2, 0, 2, 4]) {
+        const hit = k => [-3, -2, -1, 0, 1, 2, 3].some(along => site.touch({ ...gate.at(along, across), y: 0, yaw: gate.yaw }, k, out));
+        assert.ok(hit(0), "shut, " + across + " across");
+        assert.ok(!hit(1), "open, " + across + " across");
+    }
+});
+
 test("the surprise is open from the start for practice, and Free Ride pays nothing", () => {
     for (const world of SURPRISES) {
         for (const mode of ["free", "stunt"]) assert.equal(new Race(world, { mode }).finale.k, 1);

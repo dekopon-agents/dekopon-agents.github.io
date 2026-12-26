@@ -25,6 +25,7 @@ import { wrap } from "./route.js";
 export const ANIMALS = {
     "flying-fish": { many: 5, gap: 0.13, air: 1.6, high: 1.75, out: 2.7, ahead: 3.4, long: 4.0, room: 0.9, turn: 0.86, rear: 24, stand: 0, walk: 0, roll: 0, beat: [5.5, 0.9], sway: [2.2, 0.5], big: 1.55, voice: "flutter" },
     salmon: { many: 3, gap: 0.24, air: 1.5, high: 2.0, out: 2.8, ahead: 3.2, long: 4.0, room: 0.8, turn: 0.90, rear: 38, stand: 0, walk: 0, roll: 1, beat: [4, 0.8], sway: [2.6, 1], big: 1.45, voice: "slap" },
+    carp: { many: 2, gap: 0.30, air: 1.7, high: 2.3, out: 2.9, ahead: 3.2, long: 4.0, room: 0.9, turn: 0.90, rear: 46, stand: 0, walk: 0, roll: 0, beat: [3, 0.8], sway: [2.2, 1], big: 1.6, voice: "slap" },
     frog: { many: 1, gap: 0, air: 1.6, high: 2.1, out: 3.2, ahead: 3.1, long: 3.0, room: 1.1, turn: 0.95, rear: 0, stand: 0, walk: 0, roll: 0, beat: [0, 1], sway: [1.5, 0.8], big: 1.35, voice: "ribbit" },
     manta: { many: 1, gap: 0, air: 1.95, high: 2.5, out: 4.2, ahead: 4.6, long: 4.0, room: 1.9, turn: 0.95, rear: 88, stand: 90, walk: 0, roll: 0, beat: [1.6, 0.75], sway: [1.0, 1], big: 1.15, voice: "whale" },
     sailfish: { many: 1, gap: 0, air: 2.1, high: 1.5, out: 3.6, ahead: 4.0, long: 5.0, room: 1.3, turn: 0.68, rear: 52, stand: 0, walk: 1, roll: 0, beat: [3, 0.6], sway: [3.4, 0.8], big: 1.5, voice: "slap" }

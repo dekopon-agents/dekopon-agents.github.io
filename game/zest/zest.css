@@ -65,7 +65,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .pick-ticks .dark:has(:checked) { color: #dce8ff; background: #1d3470; border-color: #4a6fa5; }
 .pick-ticks .botanical:has(:checked) { color: #fff; background: #6a2f9e; border-color: #3f8f3a; }
 .pick-ticks input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--orange); }
-.courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: .9rem; }
+.courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .9rem; }
 .course { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 0; overflow: hidden; text-align: left; background: var(--paper); border: .22rem solid var(--line); border-radius: 1.3rem; }
 .course:not(:disabled):hover, .course:focus-visible { border-color: var(--orange); }
 .course img { display: block; flex: none; width: 100%; height: auto; aspect-ratio: 16/6.6; object-fit: cover; background: #7fd0d8; }

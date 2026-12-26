@@ -134,7 +134,7 @@ test("a good rider and a clumsier one stay in sight of each other, and the bette
 });
 
 test("the last lap's surprise comes at its tick for everybody, and late news of it leaves nobody inside it", () => {
-    for (const id of ["cedar-cove", "sandbox-shoals", "sunny-side-up", "sunset-zest"]) {
+    for (const id of ["cedar-cove", "sandbox-shoals", "sunny-side-up", "sunset-zest", "yangzest"]) {
         const place = world(id), on = lastLap => new Race(place, { riders: riders(0), tick: 2000, start: 1000, lastLap });
         const told = on(2060);
         for (let i = 0; i < 59; i++) told.step(REST);

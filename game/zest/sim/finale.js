@@ -235,6 +235,75 @@ class Tide {
     }
 }
 
+/** Half the opening between the lock's hinges, how long a gate leaf is, and how thick with the hull beside it. */
+export const LOCK = { hinge: 7.4, leaf: 6.9, slab: 0.3, tower: 1.3 };
+
+/** Yangzest: a lock beside the river. Its two pairs of red gates swing open, and the way through is shorter than the bend. */
+class Lock extends Tide {
+    constructor(world, { gates, ...place }) {
+        super(world, { drop: 0, ...place });
+        this.takes = 4;
+        /** Where each pair hangs, looking down the lock. The first is what he sees. */
+        this.gates = gates.map(along => { const { spot } = this.part(along), [x, z] = this.at(along); return new Spot(x, z, spot.yaw); });
+        [this.spot] = this.gates;
+        [this.gateAt] = gates;
+        this.deep = LOCK.leaf;
+    }
+
+    part(along) {
+        for (const part of this.parts) { if (along <= part.long || part === this.parts.at(-1)) return part; along -= part.long; }
+    }
+
+    set() {}
+
+    /** He is on his way through once he is between the first pair of gates, and until he comes out or turns back. */
+    guide(racer, near) {
+        const { along, off } = this.on(racer.craft), was = racer.cut, gate = this.gateAt;
+        racer.cut = off < this.wide && along < this.long - 1 && along > gate - 10 && (was || along < gate + 10 && Math.abs(racer.s - this.s) < gate + 30);
+        if (racer.cut) near.s = this.s + (this.to - this.s) * along / this.long;
+        if (racer.cut && !was) racer.leap = { along };
+        if (was && !racer.cut && racer.leap) racer.leap = { through: along >= this.long - 1 };
+        return racer.cut;
+    }
+
+    line(racer, reach) {
+        const { craft: c, s, cut } = racer, past = s - this.s;
+        if (!cut && (past < -6 || past > this.gateAt + 6)) return null;
+        const [x, z] = this.at(this.on(c).along + Math.max(reach * 0.8, 8));
+        return { x, z };
+    }
+
+    /** How far the leaves have swung, in radians: with the race until they lie along the walls. */
+    swing(k) { return k * 1.42; }
+
+    /** The deepest overlap with a hull: a tower or a leaf. */
+    touch(c, k, out) {
+        out.deep = 0;
+        if (c.y > 6) return false;
+        const swing = this.swing(k), { hinge, leaf, slab, tower } = LOCK;
+        for (const gate of this.gates) {
+            const u0 = gate.along(c.x, c.z), v0 = gate.across(c.x, c.z);
+            if (Math.abs(u0) > 10 || Math.abs(v0) > 12) continue;
+            const turn = c.yaw - gate.yaw;
+            for (const on of [0.42, 0, -0.42]) {
+                const u = u0 + Math.cos(turn) * on, v = v0 - Math.sin(turn) * on;
+                for (const side of [-1, 1]) {
+                    const du = Math.sin(swing), dv = -side * Math.cos(swing), reach = clamp(u * du + (v - side * hinge) * dv, 0, leaf);
+                    for (const [pu, pv, r] of [[u - du * reach, v - side * hinge - dv * reach, slab], [u, v - side * (hinge + tower * 0.6), tower]]) {
+                        const d = Math.hypot(pu, pv), far = HULL + r - d;
+                        if (far <= out.deep) continue;
+                        const nu = d > 0.01 ? pu / d : -1, nv = d > 0.01 ? pv / d : 0;
+                        out.deep = far;
+                        out.nx = nu * gate.sin - nv * gate.cos;
+                        out.nz = nu * gate.cos + nv * gate.sin;
+                    }
+                }
+            }
+        }
+        return out.deep > 0;
+    }
+}
+
 /** Sunset Zest: the biggest ramp there is, past the crowd, with a rocket or two under whoever leaves it. */
 class Jump {
     constructor(world, { s, offset, turn, long, wide, high, kick, air }) {
@@ -263,7 +332,7 @@ class Jump {
 }
 
 const NONE = [];
-const KINDS = { vault: Vault, wave: Wave, tide: Tide, jump: Jump };
+const KINDS = { vault: Vault, wave: Wave, tide: Tide, lock: Lock, jump: Jump };
 
 /** What a course has in store, where it stands. */
 export function setPiece(world) {

@@ -23,7 +23,7 @@ Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up
 3. **Hang Tangerine**, from its brief.
 4. **Strait Squeeze.** It waits for nothing else, and it's the first really new toy: moving ships.
 5. **Marsh Melon.** It builds one-way runs, the tide and the current.
-6. **Yangzest.** One grey fall first. Then **Pulp Malebo**, which reuses all of it.
+6. **Yangzest's falls.** The level river is built. One grey fall first. Then **Pulp Malebo**, which reuses all of it.
 7. **Juice on the Loose**, after its prototype has frightened somebody. **Normandy** and **Rind de Janeiro** fit in anywhere.
 8. **Menus for twelve.** Opening maps one at a time would be a slog, so they become three weekends of four. Finishing two maps opens the next weekend. Friends can race any map, as now.
 

@@ -131,28 +131,35 @@ def flying_fish():
     return pieces, moves
 
 
-def salmon():
+SALMON = dict(coat=("#ff8f6b", "#e0322f", "#a81d2a", "#ff7d5c"), head=("#fff3d8", "#7dab3f", "#4c7a2a"), spot="#4a1420", fins=("#d93a35", "#ff9c78", "#8d1a28"))
+CARP = dict(coat=("#fff0b8", "#ffb21f", "#e07d0c", "#ffe88a"), head=("#fff6da", "#ffc02e", "#ee8a12"), spot="#e8590c", fins=("#ff8f1a", "#ffe08a", "#c9560a"))
+
+
+def salmon(dress=SALMON, whiskers=False):
     """Dressed for the run: red coat, green head, jaw to match."""
+    (belly, side, ridge, glint), (chin, cheek, brow) = dress["coat"], dress["head"]
     body = union(ellipsoid((0, -0.12, 0), (0.200, 0.450, 0.245)), ellipsoid((0, -0.42, 0.010), (0.170, 0.210, 0.185)), cone((0, 0.20, 0.0), (0, 0.66, 0.015), 0.135, 0.050), k=0.10)
     snout = union(body, cone((0, -0.58, 0.035), (0, -0.665, 0.005), 0.085, 0.055), k=0.06)
+    if whiskers:
+        snout = union(snout, *[cone((s * 0.075, -0.60, -0.02), (s * 0.17, -0.655, -0.13), 0.022, 0.012) for s in (-1, 1)], k=0.02)
     spots = np.random.default_rng(3).uniform((-0.2, -0.36, 0.07), (0.2, 0.55, 0.25), (46, 3))
 
     def color(p):
         head = 1 - smooth(p[:, 1] + 0.10 * np.abs(p[:, 2]), -0.335, -0.300)
-        coat = mix("#ff8f6b", "#e0322f", smooth(p[:, 2], -0.17, 0.02))
-        coat = mix(coat, "#a81d2a", smooth(p[:, 2], 0.10, 0.24))
+        coat = mix(belly, side, smooth(p[:, 2], -0.17, 0.02))
+        coat = mix(coat, ridge, smooth(p[:, 2], 0.10, 0.24))
         scale = np.sin(p[:, 1] * 62) * np.sin((p[:, 2] + p[:, 1] * 0.3) * 62)
-        coat = mix(coat, "#ff7d5c", smooth(scale, 0.35, 0.95) * 0.28)
-        skin = mix("#fff3d8", "#7dab3f", smooth(p[:, 2] + 0.05 * smooth(-p[:, 1], 0.5, 0.66), -0.050, 0.010))
-        skin = mix(skin, "#4c7a2a", smooth(p[:, 2], 0.08, 0.18) * 0.85)
+        coat = mix(coat, glint, smooth(scale, 0.35, 0.95) * 0.28)
+        skin = mix(chin, cheek, smooth(p[:, 2] + 0.05 * smooth(-p[:, 1], 0.5, 0.66), -0.050, 0.010))
+        skin = mix(skin, brow, smooth(p[:, 2], 0.08, 0.18) * 0.85)
         tone = mix(coat, skin, head)
         near = np.min(np.linalg.norm(p[:, None] * (1, 1, 0.8) - spots[None] * (1, 1, 0.8), axis=2) if len(p) < 4000 else np.concatenate([np.linalg.norm(q[:, None] * (1, 1, 0.8) - spots[None] * (1, 1, 0.8), axis=2) for q in np.array_split(p, len(p) // 4000 + 1)]), 1)
-        tone = mix(tone, "#4a1420", (1 - smooth(near, 0.018, 0.028)) * 0.85)
+        tone = mix(tone, dress["spot"], (1 - smooth(near, 0.018, 0.028)) * 0.85)
         return blushing(tone, p, (0.150, -0.045), 0.045, strength=0.40)
     face = Face(snout, (0, 0.040), 0.165)
     pieces = [part("body", snout, ((-0.25, -0.75, -0.28), (0.25, 0.74, 0.28)), color, 620, "body", cell=0.008, extra=face.mouth(wide=1.10, top=-0.34, tall=0.62, teeth=0.30))]
     pieces += [eye((s * 0.112, -0.520, 0.125), 0.080, (s * 0.22, -1, 0.02), "body", iris="#d99a22", pupil=0.50) for s in (-1, 1)]
-    red, pale, line = "#d93a35", "#ff9c78", "#8d1a28"
+    red, pale, line = dress["fins"]
     for up in (1, -1):
         lobe = lambda u, v, up=up: np.stack([0 * u, 0.64 + 0.24 * u + v * 0.105 * np.sqrt(np.clip(1 - u ** 3, 0, 1)), 0.015 + up * (0.02 + 0.26 * u)], 1)
         pieces.append(fin(lobe, lambda u, v: rays(u, v, 5, red, pale, line), 0.016, "body", light=(3, 2)))
@@ -169,6 +176,11 @@ def salmon():
             p = turn_about(p, (s * 0.155, -0.24, -0.09), y=-s * 42)
         return curved(p, 0.30 if key == "bend" else 0.12, -0.10, 0.85)
     return pieces, moves
+
+
+def carp():
+    """The salmon's cousin from the gorge: all gold, with whiskers."""
+    return salmon(CARP, whiskers=True)
 
 
 FROG_ARM = ((0.20, 0.0, 0.08), (0.42, -0.03, 0.15), (0.585, -0.07, 0.36))
@@ -403,7 +415,7 @@ def crab():
     return pieces, moves
 
 
-ANIMALS = {"flying-fish": flying_fish, "salmon": salmon, "frog": frog, "manta": manta, "sailfish": sailfish, "crab": crab}
+ANIMALS = {"flying-fish": flying_fish, "salmon": salmon, "carp": carp, "frog": frog, "manta": manta, "sailfish": sailfish, "crab": crab}
 KEYS = {"crab": ("step", "wave", "pinch")}
 
 
@@ -441,7 +453,7 @@ def preview_animal(out, name):
         if ".low" in obj.name:
             obj.hide_render = True
     keys = KEYS.get(name, ("beat", "bend"))
-    wide = {"manta": 3.7, "sailfish": 3.0, "salmon": 1.8, "flying-fish": 1.8, "crab": 1.9}.get(name, 1.75)
+    wide = {"manta": 3.7, "sailfish": 3.0, "salmon": 1.8, "carp": 1.8, "flying-fish": 1.8, "crab": 1.9}.get(name, 1.75)
     rest = [points_of(high) for high, *_ in pieces]
     looks = [("rest", lambda who, p: p)] + [(key, lambda who, p, key=key: moves(key, who, p)) for key in keys]
     for label, move in looks:
