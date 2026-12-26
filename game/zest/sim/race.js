@@ -3,7 +3,7 @@ import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver } from "./ai.js";
 import { castOf, field } from "./casts.js";
-import { Finale } from "./finale.js";
+import { turnAt } from "./finale.js";
 import { Crabs } from "./crabs.js";
 import { Leaps } from "./leap.js";
 import { wrap } from "./route.js";
@@ -40,8 +40,10 @@ const PASS = { by: 1, after: 0.3 };
  * one is out on the water without being in the race. Time is then the shared tick, and start is the tick of Go.
  */
 export class Race {
-    constructor(world, { mode = "tour", botanical = false, laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false } = {}) {
+    constructor(world, { mode = "tour", botanical = false, laps = world.course.laps ?? 2, seed = 5, player = null, riders = null, tick = 0, start = tick, lastLap, catchUp = false, chance = riders ? start : seed } = {}) {
         this.world = world;
+        /** Whatever is left to chance follows from this and the clock. Friends share the tick they started at. */
+        this.chance = chance;
         this.mode = mode;
         this.laps = laps;
         this.friends = Boolean(riders);
@@ -57,7 +59,7 @@ export class Race {
         this.taken = new Map();
         this.floats = world.floats.map(f => ({ ...f, y: 0, vx: 0, vy: 0, vz: 0, spin: 0 }));
         this.racers = [];
-        this.finale = world.finale && new Finale(this);
+        this.finale = turnAt(this);
         if (riders) riders.forEach((rider, i) => this.admit(rider, i, player));
         else {
             this.add("deke", player, { name: "Deke" });

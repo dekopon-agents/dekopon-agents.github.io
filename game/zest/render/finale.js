@@ -162,9 +162,10 @@ class LockView {
     }
 
     update(dt, race, focus) {
-        const { view, site, leaves } = this, k = race?.finale?.k ?? 0, swing = site.swing(k), { time } = view;
-        this.beacon.update(dt, race?.player.bonus || race?.player.cut ? 0 : k);
+        const { view, site, leaves } = this, both = race?.finale?.both ?? [0, 0], { time } = view;
+        this.beacon.update(dt, race?.player.cut ? 0 : both[0]);
         for (const { leaf, gate, side } of leaves) {
+            const k = both[site.gates.indexOf(gate)], swing = site.swing(k);
             // The way a leaf points: across the lock while it is shut, along it when it is open.
             const dx = Math.sin(swing) * gate.sin + side * Math.cos(swing) * gate.cos, dz = Math.sin(swing) * gate.cos - side * Math.cos(swing) * gate.sin;
             leaf.rotation.y = Math.atan2(-dz, dx);

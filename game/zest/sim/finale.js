@@ -238,7 +238,7 @@ class Tide {
 /** Half the opening between the lock's hinges, how long a gate leaf is, and how thick with the hull beside it. */
 export const LOCK = { hinge: 7.4, leaf: 6.9, slab: 0.3, tower: 1.3 };
 
-/** Yangzest: a lock beside the river. Its two pairs of red gates swing open, and the way through is shorter than the bend. */
+/** Yangzest: a lock beside the river. Its two pairs of red gates open and shut all race long, and the way through is shorter than the bend. */
 class Lock extends Tide {
     constructor(world, { gates, ...place }) {
         super(world, { drop: 0, ...place });
@@ -246,7 +246,7 @@ class Lock extends Tide {
         /** Where each pair hangs, looking down the lock. The first is what he sees. */
         this.gates = gates.map(along => { const { spot } = this.part(along), [x, z] = this.at(along); return new Spot(x, z, spot.yaw); });
         [this.spot] = this.gates;
-        [this.gateAt] = gates;
+        [this.gateAt, this.last] = gates;
         this.deep = LOCK.leaf;
     }
 
@@ -256,12 +256,12 @@ class Lock extends Tide {
 
     set() {}
 
-    /** He is on his way through once he is between the first pair of gates, and until he comes out or turns back. */
-    guide(racer, near) {
-        const { along, off } = this.on(racer.craft), was = racer.cut, gate = this.gateAt;
-        racer.cut = off < this.wide && along < this.long - 1 && along > gate - 10 && (was || along < gate + 10 && Math.abs(racer.s - this.s) < gate + 30);
+    /** He is on his way through from just before the first gates, if they are open, until he comes out or turns back. Whoever is between the gates belongs there, whatever they do behind him. */
+    guide(racer, near, open) {
+        const { along, off } = this.on(racer.craft), was = racer.cut, gate = this.gateAt, front = along < gate + 10 && Math.abs(racer.s - this.s) < gate + 30;
+        racer.cut = off < this.wide + (was ? 4 : 0) && along < this.long - 1 && along > gate - 10 && (was || front && open || along > gate + 1 && along < this.last);
         if (racer.cut) near.s = this.s + (this.to - this.s) * along / this.long;
-        if (racer.cut && !was) racer.leap = { along };
+        if (racer.cut && !was && front) racer.leap = { along };
         if (was && !racer.cut && racer.leap) racer.leap = { through: along >= this.long - 1 };
         return racer.cut;
     }
@@ -276,12 +276,13 @@ class Lock extends Tide {
     /** How far the leaves have swung, in radians: with the race until they lie along the walls. */
     swing(k) { return k * 1.42; }
 
-    /** The deepest overlap with a hull: a tower or a leaf. */
+    /** The deepest overlap with a hull: a tower or a leaf. k is how far each pair is open. */
     touch(c, k, out) {
         out.deep = 0;
         if (c.y > 6) return false;
-        const swing = this.swing(k), { hinge, leaf, slab, tower } = LOCK;
-        for (const gate of this.gates) {
+        const { hinge, leaf, slab, tower } = LOCK;
+        for (const [i, gate] of this.gates.entries()) {
+            const swing = this.swing(k[i]);
             const u0 = gate.along(c.x, c.z), v0 = gate.across(c.x, c.z);
             if (Math.abs(u0) > 10 || Math.abs(v0) > 12) continue;
             const turn = c.yaw - gate.yaw;
@@ -342,8 +343,11 @@ export function setPiece(world) {
 
 const found = {};
 
+/** The race's turn at whatever its course has in store, or null. */
+export const turnAt = race => race.world.finale && new (race.world.finale.gates ? LockTurn : Finale)(race);
+
 /** One race's turn at it. */
-export class Finale {
+class Finale {
     constructor(race) {
         this.race = race;
         this.site = race.world.finale;
@@ -445,4 +449,78 @@ export class Finale {
 
     /** Where a rider who fancies it should steer, or null. */
     line(racer, reach) { return this.k > 0.95 && !(racer.bonus && racer.leap === null) ? this.site.line(racer, reach, this.race.clock) : null; }
+}
+
+/** Seconds from one opening of the lock to about the next, how much of that is chance, how long it stays open, and how much longer the far gates do, so nobody who got in is shut in. */
+const ROUND = 32, LATE = 6, STAY = 17, LONGER = 6, CLEAR = 6;
+
+/** 0 to 1, the same for everybody who asks about the same round of the same race. */
+function chance(seed, n) {
+    let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(n + 77, 0xc2b2ae35);
+    h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d);
+    h = Math.imul(h ^ h >>> 12, 0x297a2d39);
+    return ((h ^ h >>> 15) >>> 0) / 4294967296;
+}
+
+/** How far a lock's gates are open at a time in the race, 0 to 1: nothing but the clock and the race's own number decide. */
+export function gatesAt(seed, time, takes, far = false) {
+    // Races don't all start at the same point of a round.
+    time += chance(seed, -9) * ROUND;
+    const now = Math.floor(time / ROUND);
+    let most = 0;
+    for (const n of [now - 1, now]) {
+        const since = time - n * ROUND - 3 - chance(seed, n * 2) * LATE, left = STAY + chance(seed, n * 2 + 1) * LONGER + (far ? CLEAR : 0) - since;
+        most = Math.max(most, Math.min(clamp(since / takes, 0, 1), clamp(left / takes + 1, 0, 1)));
+    }
+    return smooth(most);
+}
+
+/** The lock isn't kept for the last lap: it opens and shuts by itself, and whoever comes by at the right moment goes through. */
+class LockTurn extends Finale {
+    /** Both pairs, at a moment from now. */
+    gates(later = 0) {
+        const { race, site } = this;
+        return this.resting ? [0, 0] : [false, true].map(far => gatesAt(race.chance, race.time + later, site.takes, far));
+    }
+
+    get k() { return this.both[0]; }
+
+    set() {
+        this.both = this.gates();
+        this.open = this.k > 0.95;
+    }
+
+    rest() {
+        this.resting = true;
+        this.set();
+    }
+
+    /** Will both pairs still be open when he gets to them? */
+    makes({ craft: c, s }) {
+        const { race, site } = this, until = race.world.route.ahead(s, site.s) + site.gateAt, speed = Math.max(9, Math.hypot(c.vx, c.vz));
+        const [first] = this.gates(until / speed), far = this.gates((until + site.last - site.gateAt) / speed)[1];
+        return first > 0.95 && far > 0.95;
+    }
+
+    step() {
+        this.set();
+        const { race, site } = this, { player } = race;
+        if (race.time < 0 || player.finish !== null) return;
+        const until = race.world.route.ahead(player.s, site.s), lap = Math.floor(player.travelled / race.world.route.length);
+        if (until < 8 || until > TELL || this.told.lap === lap) return;
+        this.told.lap = lap;
+        const stage = this.makes(player) ? "near" : "soon";
+        race.emit("finale", player, { stage, ...race.world.course.finale });
+    }
+
+    block(racer) { for (let i = 0; i < 4 && this.site.touch(racer.craft, this.both, found); i++) this.race.crash(racer, found.nx, found.nz, found.deep + 0.01, "vault"); }
+
+    guide(racer, near) { this.site.guide(racer, near, this.open); }
+
+    /** Whoever fancies it makes up his mind where the ways part: turning in late ends on a tower. */
+    line(racer, reach) {
+        const past = racer.s - this.site.s;
+        if (past < 8) racer.fancies = past > -6 && this.makes(racer);
+        return racer.cut || racer.fancies ? this.site.line(racer, reach) : null;
+    }
 }

@@ -16,6 +16,7 @@ const { outputFiles: [bundle] } = await build({
             export { LUMPS, lumps, turned } from "./sim/garden.js";
             export { SHAPES } from "./sim/shapes.js";
             export { Race } from "./sim/race.js";
+            export { gatesAt } from "./sim/finale.js";
             export { Driver } from "./sim/ai.js";
             export { newCraft, ride, STEP } from "./sim/craft.js";
             export { SLOTS, PRESETS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy } from "./sim/wardrobe.js";
@@ -31,7 +32,7 @@ const { outputFiles: [bundle] } = await build({
     bundle: true, write: false, format: "esm"
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
-const { COURSES, World, Race, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
+const { COURSES, World, Race, gatesAt, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -805,7 +806,7 @@ const play = (world, { mode = "tour", seed = 3, dare = true, rivals } = {}) => {
     }
     return { race, told, results: race.results() };
 };
-const SURPRISES = WORLDS.filter(world => world.finale);
+const SURPRISES = WORLDS.filter(world => world.finale && !world.finale.gates), LOCKED = WORLDS.find(world => world.finale?.gates);
 
 for (const world of SURPRISES) test("the last lap of " + world.course.name + " has a surprise that is announced, optional and pays once", () => {
     const rides = [1, 2, 3, 4, 5, 6].map(seed => play(world, { seed })), won = rides.filter(ride => ride.results.finale.paid), [{ race, told, results }] = won;
@@ -863,12 +864,60 @@ test("a river's wall turns back whoever grazes it, and throws off whoever rides 
 });
 
 test("the lock's gates stop a craft while they are shut and let it through when they are open", () => {
-    const world = WORLDS.find(w => w.finale?.gates), { finale: site } = world, out = {};
+    const { finale: site } = LOCKED, out = {};
     for (const gate of site.gates) for (const across of [-4, -2, 0, 2, 4]) {
-        const hit = k => [-3, -2, -1, 0, 1, 2, 3].some(along => site.touch({ ...gate.at(along, across), y: 0, yaw: gate.yaw }, k, out));
+        const hit = k => [-3, -2, -1, 0, 1, 2, 3].some(along => site.touch({ ...gate.at(along, across), y: 0, yaw: gate.yaw }, [k, k], out));
         assert.ok(hit(0), "shut, " + across + " across");
         assert.ok(!hit(1), "open, " + across + " across");
     }
+});
+
+test("the lock opens and shuts by chance, for long enough to use, and never shuts anybody in", () => {
+    const patterns = new Set();
+    for (let seed = 0; seed < 40; seed++) {
+        let open = 0, since = null, shut = null;
+        const starts = [];
+        for (let i = 0; i < 1200; i++) {
+            const time = i / 10, near = gatesAt(seed, time, 4) > 0.95, far = gatesAt(seed, time, 4, true) > 0.95;
+            open += near;
+            if (near) assert.ok(far, "the far gates are open whenever the near ones are");
+            if (near && since === null) { since = time; starts.push(i); }
+            if (!near && since !== null) { if (since > 0) assert.ok(time - since > 10, "open for " + (time - since)); since = null; shut = time; }
+            if (shut !== null && time - shut < 5.5) assert.ok(far, "time to get out");
+        }
+        assert.ok(open / 1200 > 0.3 && open / 1200 < 0.75, "open " + open / 1200);
+        patterns.add(starts.join());
+    }
+    assert.ok(patterns.size > 35, "no two races alike");
+});
+
+test("the lock is a way round like any other: on any lap, paid once, and nothing in it says he is off the course", () => {
+    const { finale: site, route } = LOCKED, laps = new Set(), { pins, backs } = posts.signs(LOCKED);
+    for (const post of [...pins, ...backs]) assert.ok(site.on(post).off > site.wide, "a keep-out sign in the lock");
+    let through = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+        const race = new Race(LOCKED, { seed, player: new Driver({ ...PILOT, dare: true }, seed) }), { player } = race;
+        let paid = 0;
+        while (!race.done && race.time < 200) {
+            const missed = player.buoysMissed;
+            race.step(null);
+            if (player.cut) { assert.equal(player.lost, 0); assert.equal(player.buoysMissed, missed); }
+            for (const e of race.drain()) if (e.stage === "paid") { paid++; laps.add(player.lap); }
+        }
+        assert.ok(player.finish && paid <= 1 && player.bonus === paid * 10000);
+        through += paid;
+    }
+    assert.ok(through >= 5, through + " of 12");
+    assert.equal(laps.size, 2, "not only on the last lap");
+    // Shut behind him, he is still where he should be.
+    const race = new Race(LOCKED, { mode: "tour", rivals: [] }), { player } = race, { spot } = site.part(60), [x, z] = site.at(60);
+    Object.assign(player, { s: 520, travelled: 520, next: 11 });
+    race.time = 1;
+    race.finale.rest();
+    Object.assign(player.craft, { x, z, yaw: spot.yaw, vx: 0, vz: 0 });
+    for (let i = 0; i < 60 * 5; i++) race.step(REST);
+    assert.ok(player.cut && !player.lost && route.nearest(player.craft.x, player.craft.z).distance > guide.OFF);
+    assert.ok(!race.drain().some(e => ["lost", "recover"].includes(e.type)));
 });
 
 test("the surprise is open from the start for practice, and Free Ride pays nothing", () => {

@@ -227,6 +227,7 @@ export class Hud {
     /** Every frame; touches the page only where something changed. */
     update(race, dt) {
         const p = race.player, c = p.craft;
+        if (race.finale?.site.gates && this.last.gates !== race.finale.open) this.mark.classList.toggle("on", this.last.gates = race.finale.open);
         if (race.mode === "tour") {
             this.text("place", this.place, p.place, n => ORDINAL[n].slice(0, 1));
             this.text("small", this.placeSmall, p.place, n => ORDINAL[n].slice(1));
@@ -406,7 +407,7 @@ export class Hud {
         if (stage === "paid") {
             this.pops.replaceChildren();
             this.pop(name + "!", paid ? "+" + points(paid) : "Pays in a race", "gold");
-            if (race.mode !== "free") this.mark.classList.remove("on");
+            if (race.mode !== "free" && !race.finale.site.gates) this.mark.classList.remove("on");
         }
     }
 

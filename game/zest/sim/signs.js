@@ -43,6 +43,9 @@ function surprise(finale) {
     return Array.from({ length: 25 }, (_, i) => finale.spot.at(i * 4 - 48, 0));
 }
 
+/** The way through a lock is part of the course: nothing along it may tell him to keep out. */
+const within = ({ finale }, at) => Boolean(finale?.gates) && finale.on(at).off < finale.wide + 3;
+
 /** Is there room for a sign here, out of the way of everything he rides over, into or after? */
 function clear(world, keep, at, room) {
     const { ramps, rocks, arches, pickups, zones, buoys } = world;
@@ -88,7 +91,7 @@ function edges(world, keep, turns) {
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
         const at = route.at((i + (side > 0 ? 0.5 : 0)) * route.length / count, side * EDGE);
         if (world.terrain.height(at.x, at.z) > -1.2 || route.nearest(at.x, at.z).distance < EDGE - 1) continue;
-        if ([...pins, ...turns].some(p => far(at, p) < 16) || !clear(world, keep, at, 6)) continue;
+        if ([...pins, ...turns].some(p => far(at, p) < 16) || !clear(world, keep, at, 6) || within(world, at)) continue;
         pins.push({ x: at.x, z: at.z, yaw: at.yaw });
     }
     return pins;
@@ -99,7 +102,7 @@ function limits(world) {
     const { route, terrain, course } = world, bound = (course.bounds ?? FAR) - 3, list = [], count = Math.round(route.length / BACKS);
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
         const at = route.at(i * route.length / count, side * bound);
-        if (terrain.height(at.x, at.z) > -0.8 || route.nearest(at.x, at.z).distance < bound - 2 || list.some(p => far(at, p) < 11)) continue;
+        if (terrain.height(at.x, at.z) > -0.8 || route.nearest(at.x, at.z).distance < bound - 2 || list.some(p => far(at, p) < 11) || within(world, at)) continue;
         list.push({ x: at.x, z: at.z, yaw: at.yaw - side * Math.PI / 2 });
     }
     return list;

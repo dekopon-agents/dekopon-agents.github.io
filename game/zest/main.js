@@ -89,7 +89,9 @@ export class Game {
 
     async start(id = COURSES[0].id, { ghost = null, ...options } = {}) {
         const { view } = this, step = this.setOff(), world = await this.enter(id, {}, step);
-        this.race = new Race(world, { botanical: this.botanical, ...options });
+        // Against the clock every try is the same, so times and ghosts compare.
+        const chance = this.manual || options.mode === "attack" ? undefined : Math.floor(Math.random() * 1e6);
+        this.race = new Race(world, { botanical: this.botanical, chance, ...options });
         await step(view.seatRacers(this.race, racer => racer.wear(this.outfit)));
         await view.haunt(ghost, this.outfit);
         // Them too.

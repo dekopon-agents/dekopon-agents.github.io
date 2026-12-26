@@ -134,7 +134,7 @@ test("a good rider and a clumsier one stay in sight of each other, and the bette
 });
 
 test("the last lap's surprise comes at its tick for everybody, and late news of it leaves nobody inside it", () => {
-    for (const id of ["cedar-cove", "sandbox-shoals", "sunny-side-up", "sunset-zest", "yangzest"]) {
+    for (const id of ["cedar-cove", "sandbox-shoals", "sunny-side-up", "sunset-zest"]) {
         const place = world(id), on = lastLap => new Race(place, { riders: riders(0), tick: 2000, start: 1000, lastLap });
         const told = on(2060);
         for (let i = 0; i < 59; i++) told.step(REST);
@@ -152,6 +152,19 @@ test("the last lap's surprise comes at its tick for everybody, and late news of 
         assert.ok(!place.finale.touch?.(late.player.craft, late.finale.k, {}) && !place.solids.touch(late.player.craft, {}), id);
         late.finale.rest();
     }
+});
+
+test("the lock is open or shut on every friend's screen alike, whenever they joined", () => {
+    const place = world("yangzest"), on = tick => new Race(place, { riders: riders(0), tick, start: 1000, lastLap: null }), early = on(1000), seen = new Set();
+    for (let tick = 1000; tick < 1000 + 60 * 90; tick++) {
+        early.step(REST);
+        if (tick % 97) continue;
+        const late = on(tick);
+        late.step(REST);
+        assert.deepEqual(late.finale.both, early.finale.both);
+        seen.add(early.finale.open);
+    }
+    assert.equal(seen.size, 2, "it does both");
 });
 
 test("only riders in the race shove each other", () => {
