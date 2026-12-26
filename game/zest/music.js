@@ -58,6 +58,21 @@ const BANDS = {
         if (step % 8 === 4) { a.hiss(0.22, { from: 1900, to: 1200, gain: 0.50, delay, q: 0.6, out: to }); a.tone(50, 0.12, { type: "triangle", gain: 0.3, slide: -9, delay, to }); }
         if (step % 4 === 2) a.hiss(0.05, { from: 7600, to: 6600, gain: 0.18, delay, q: 1.5, out: to });
         if (bar % 4 === 3 && step > 11) a.tone(57 - (step - 12) * 4, 0.24, { type: "sine", gain: 0.7, slide: -8, delay, to });
+    },
+    /** Plucked strings that ring off the cliffs, a low flute and one deep drum. */
+    strings(a, { step, bar, chord, note, length, delay, to }) {
+        const pluck = (n, gain, at = 0) => { a.tone(n, length * 5, { type: "triangle", gain, delay: delay + at, to }); a.tone(n + 12.04, length * 1.6, { type: "sawtooth", gain: gain * 0.14, delay: delay + at, to }); };
+        if (step === 0) for (const n of [chord[0] - 24, chord[0] - 12]) a.tone(n, length * 15, { type: "triangle", gain: 0.22, delay, to, held: true });
+        if (step % 2 === 0) pluck(chord[[0, 1, 2, 1][step / 2 % 4]] - (step % 8 ? 0 : 12), step % 8 ? 0.09 : 0.16);
+        if (note !== undefined) {
+            pluck(note, 0.30);
+            // The far wall answers.
+            pluck(note, 0.07, length * 3);
+            if (bar % 4 > 1) a.tone(note, length * 3.4, { type: "sine", gain: 0.12, delay, to, held: true });
+        }
+        if (step % 8 === 0) a.tone(step ? 40 : 33, 0.22, { type: "sine", gain: step ? 0.45 : 0.95, slide: -9, delay, to });
+        if (step === 6 || step === 14) a.tone(45, 0.10, { type: "sine", gain: 0.30, slide: -6, delay, to });
+        if (step % 4 === 2) a.hiss(0.04, { from: 4200, to: 3600, gain: 0.11, delay, q: 2, out: to });
     }
 };
 
@@ -88,6 +103,11 @@ const PLACES = {
         // Very large water, breathing.
         a.hiss(3.4, { from: 90, to: 260 + r() * 120, gain: 0.34, q: 0.8 });
         if (r() < 0.4) for (const at of [0, 0.5]) a.tone(43, 0.5, { type: "sine", gain: 0.10, slide: -3, delay: 1 + at });
+    } },
+    "yangzest": { every: [3.5, 8], make(a, r) {
+        // Water dripping in the gorge, or a bird high on the wall and its echo.
+        if (r() < 0.5) for (let i = 0, n = 2 + r() * 3; i < n; i++) a.tone(84 + r() * 7, 0.09, { type: "sine", gain: 0.06, slide: 5, delay: i * (0.2 + r() * 0.2) });
+        else for (const [at, gain] of [[0, 0.05], [0.7, 0.02], [1.3, 0.008]]) for (let i = 0; i < 3; i++) a.tone(93 - i * 2, 0.15, { type: "sine", gain, slide: 3, delay: at + i * 0.17 });
     } }
 };
 
@@ -103,6 +123,8 @@ export const SONGS = {
         lead: [0, _, _, 0, 4, _, 7, _, _, 4, _, _, 0, _, _, _, 5, _, _, 5, 9, _, 12, _, _, 9, _, _, 5, _, _, _, 7, _, 4, _, 0, _, 4, _, 7, _, 9, _, 7, _, _, _, 2, _, _, 4, _, _, 2, _, -1, _, _, _, _, _, _, _] },
     "sunset-zest": { band: "neon", pace: 128, key: 69, chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
         lead: [0, _, 3, _, 7, _, 3, _, 10, _, 7, _, 3, _, 0, _, -4, _, 0, _, 3, _, 8, _, 7, _, _, 3, _, _, 0, _, 3, _, 7, _, 12, _, 10, _, 7, _, _, 10, _, _, 12, _, 10, _, _, 7, _, _, 2, _, 5, _, 3, _, 2, _, -2, _] },
+    "yangzest": { band: "strings", pace: 116, key: 67, chords: [[55, 59, 62], [52, 55, 59], [60, 64, 67], [50, 57, 62]],
+        lead: [0, _, _, 2, 4, _, 7, _, 9, _, _, 7, _, _, 4, _, 9, _, _, 7, 4, _, 2, _, 4, _, _, _, _, _, _, _, 5, _, _, 9, 12, _, 9, _, 14, _, 12, _, 9, _, 7, _, 9, _, 7, _, 4, _, 2, _, 0, _, _, 2, _, _, _, _] },
     party: { band: "surf", pace: 132, key: 72, chords: [[60, 64, 67], [65, 69, 72], [60, 64, 67], [67, 71, 74]],
         lead: [12, _, _, 7, _, _, 4, _, 7, _, _, _, 12, _, _, _, 14, _, _, 9, _, _, 5, _, 9, _, _, _, 14, _, _, _, 16, _, 14, _, 12, _, 7, _, 9, _, 7, _, 4, _, _, _, 7, _, 9, _, 11, _, 12, _, 14, _, _, _, 7, _, _, _] }
 };

@@ -12,7 +12,7 @@ const REACH = 30;
 /** How high in the lighthouse's model its lamp hangs. */
 const LANTERN = 9.2;
 /** How high above its foot something else carries its light. */
-const HUNG = { "lantern-post": 2.1, cabin: 1.9, "pier-bay": 7.2, pavilion: 9.4, "helter-skelter": 11 };
+const HUNG = { "lantern-post": 2.1, cabin: 1.9, "pier-bay": 7.2, pavilion: 9.4, "helter-skelter": 11, "lock-tower": 8, pagoda: 9, footbridge: 4, terrace: 3 };
 const BUOYS = { red: "#ff4a26", yellow: "#ffc22a" };
 
 /** Every lamp, fire, firefly and rocket on a map after dark, as soft discs in one draw. */

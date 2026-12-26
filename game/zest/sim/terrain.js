@@ -1,6 +1,8 @@
 // Seabed and islands as one height map, built from a course's island list. Physics reads it for depth
 // and beaches, the water shader for colour and surf, and render/land.js for the visible ground.
 
+import { Route } from "./route.js";
+
 const hash = (x, y) => {
     let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -21,8 +23,32 @@ const smooth = (a, b, x) => {
     return t * t * (3 - 2 * t);
 };
 
+/** How finely a river's bends are followed, in metres. */
+const REACH = 6;
+
+/** A river as pieces [ax, az, half the width there, dx, dz, change of it, one over the length squared]. */
+function reaches({ path, creeks = [] }) {
+    const course = new Route(path), corners = path.map(([x, z]) => course.nearest(x, z).s), count = Math.round(course.length / REACH), lines = creeks.map(creek => [...creek]);
+    lines.push(Array.from({ length: count + 1 }, (_, i) => {
+        const s = i % count * course.length / count, { x, z } = course.at(s);
+        const next = (corners.findIndex(c => c > s) + path.length) % path.length, last = (next || path.length) - 1, room = (corners[next] - corners[last] + course.length) % course.length;
+        const f = smooth(0, 1, (s - corners[last] + course.length) % course.length / room);
+        return [x, z, path[last][2] + (path[next][2] - path[last][2]) * f];
+    }));
+    return lines.flatMap(line => line.slice(1).map(([bx, bz, br], i) => { const [ax, az, ar] = line[i], dx = bx - ax, dz = bz - az; return [ax, az, ar, dx, dz, br - ar, 1 / (dx * dx + dz * dz)]; }));
+}
+
 /** Metres outside (+) or inside (-) an island's shoreline before wobble. */
 function outside(island, x, z) {
+    if (island.pieces) {
+        // The other way round from an island: water along the river, land on both sides of it as far as its banks are thick.
+        let wet = -Infinity;
+        for (const [ax, az, ar, dx, dz, dr, k] of island.pieces) {
+            const px = x - ax, pz = z - az, t = Math.min(1, Math.max(0, (px * dx + pz * dz) * k)), ex = px - dx * t, ez = pz - dz * t;
+            wet = Math.max(wet, ar + dr * t - Math.sqrt(ex * ex + ez * ez));
+        }
+        return Math.max(wet, -wet - island.thick);
+    }
     if (island.path) {
         // A coast: a thick line through points, each [x, z, radius].
         let best = Infinity;
@@ -52,13 +78,19 @@ export function run(steps) {
 export function* survey({ size = 640, cells = 512, deep = 9, islands = [] }) {
     const cell = size / (cells - 1), grid = new Float32Array(cells * cells);
     let top = 0;
+    islands = islands.map(island => island.river ? { thick: 34, ...island, pieces: reaches(island.river) } : island);
     for (let j = 0; j < cells; j++, yield) for (let i = 0; i < cells; i++) {
         const x = i * cell - size / 2, z = j * cell - size / 2;
         let h = -deep + noise(x * 0.03, z * 0.03) * 0.8;
         for (const island of islands) {
-            const { beach = 9, shelf = 26, height = 0.9, rugged = 0, wobble = 3, inland = 14 } = island;
+            const { beach = 9, shelf = 26, rugged = 0, wobble = 3, inland = 14, benches = [] } = island;
+            let { height = 0.9 } = island;
+            // One step along the row changes the distance by no more than its length, so far from land most steps need no look.
+            if (x < island.until && z === island.row) continue;
             let d = outside(island, x, z);
-            if (d > shelf + 12) continue;
+            if (d > shelf + 12) { if (island.pieces) { island.row = z; island.until = x + d - shelf - 12; } continue; }
+            // Lower ground in a cliff: [x, z, how far round it, how high].
+            for (const [bx, bz, r, high] of benches) height += (Math.min(high, height) - height) * smooth(r + 16, r, Math.hypot(x - bx, z - bz));
             d += noise(x * 0.045 + 7, z * 0.045) * wobble + noise(x * 0.13, z * 0.13 + 3) * wobble * 0.3;
             let land;
             if (d > 0) {

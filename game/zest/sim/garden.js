@@ -14,6 +14,9 @@ export const LUMPS = {
     "boulder-pink-1": [[0, 0.55, 0, 0.80, 1.08], [0.85, 0.25, -0.10, 0.60, 0.78], [-0.72, 0.20, 0.18, 0.56, 0.70]],
     "boulder-pink-2": [[0, 0.45, 0, 0.95, 0.85], [-0.95, 0.12, -0.05, 0.56, 0.55]],
     "boulder-pink-3": [[-0.42, 0.75, 0, 0.61, 1.43], [0.42, 0.50, -0.08, 0.63, 1.08], [1.02, 0.15, 0.05, 0.49, 0.60], [0.02, 0.10, 0.55, 0.48, 0.53]],
+    "boulder-karst-1": [[0, 0.80, 0, 0.46, 1.15], [0.46, 0.50, -0.12, 0.40, 0.85], [-0.44, 0.62, 0.10, 0.42, 0.95], [0.12, 0.35, 0.42, 0.38, 0.75], [-0.16, 0.45, -0.42, 0.40, 0.80]],
+    "boulder-karst-2": [[0, 0.50, 0, 0.54, 0.85], [0.50, 0.32, 0.12, 0.42, 0.65], [-0.48, 0.38, -0.14, 0.46, 0.72], [0.06, 0.25, -0.46, 0.40, 0.58]],
+    "boulder-karst-3": [[-0.24, 0.95, 0, 0.45, 1.40], [0.30, 0.70, -0.10, 0.47, 1.10], [0.02, 0.45, 0.42, 0.40, 0.85], [0.66, 0.35, 0.12, 0.34, 0.65]],
     "boulder-basalt-1": [[-0.15, 0.60, -0.25, 0.62, 0.95], [-0.30, 0.45, 0.25, 0.62, 0.75], [0.50, 0.40, -0.10, 0.58, 0.72], [0.15, 0.30, 0.35, 0.55, 0.60]],
     "boulder-basalt-2": [[0, 0.35, 0, 0.85, 0.52], [0.42, 0.25, 0, 0.60, 0.42], [-0.45, 0.25, 0.10, 0.60, 0.50]],
     "boulder-basalt-3": [[0, 0.80, 0, 0.50, 1.12], [0.30, 0.60, -0.25, 0.50, 1.00], [-0.35, 0.50, -0.20, 0.50, 0.75], [0.20, 0.40, 0.30, 0.50, 0.70], [-0.30, 0.30, 0.30, 0.45, 0.50]]
@@ -24,6 +27,7 @@ export const POSTS = {
     "basalt-arch": [[-14, -2.4, 3.6], [-14, 2.4, 3.6], [-18, 0, 3.4], [14, -2.4, 3.6], [14, 2.4, 3.6], [18, 0, 3.4]],
     "lantern-boat": [[-2, 0, 1.3], [0, 0, 1.35], [2, 0, 1.3]],
     "pier-bay": [[-2.65, 0, 0.45], [2.65, 0, 0.45]],
+    terrace: [[-3.6, -1.2, 1.5], [-1.2, -1.2, 1.5], [1.2, -1.2, 1.5], [3.6, -1.2, 1.5]],
     "snow-jetty": [[-1.55, -0.5, 0.3], [1.55, -0.5, 0.3], [0, -2, 1.6]],
     "log-boom": [[0, -5, 0.6], [0, -3, 0.6], [0, -1, 0.6], [0, 1, 0.6], [0, 3, 0.6], [0, 5, 0.6]],
     "flip-flop": [[0.2, 5.2, 2.2], [0.3, 2.6, 2.7], [0, 0, 2.3], [0, -2.6, 2.2], [0.1, -5, 2.2]]
@@ -99,9 +103,10 @@ export const lumps = ({ name, x, y, z, turn, size: [w, h] }) => LUMPS[name].map(
 
 /** Water that has to stay open: the line, the way to every pickup, off every ramp, and wherever he is put down. */
 function open(world) {
-    const { route, course, ramps, buoys, floats, pickups, arches } = world, spots = [];
-    for (let s = 0; s < route.length; s += 2) spots.push({ ...route.at(s), r: 6.5 });
+    const { route, course, ramps, buoys, floats, pickups, arches, finale } = world, spots = [];
+    for (let s = 0; s < route.length; s += 2) spots.push({ ...route.at(s), r: course.garden?.lane ?? 6.5 });
     for (const ramp of ramps) for (let d = -16; d <= (ramp.finale ? 60 : 32); d += 4) spots.push({ x: ramp.x + Math.sin(ramp.yaw) * d, z: ramp.z + Math.cos(ramp.yaw) * d, r: 4 });
+    if (finale?.gates) for (let along = 0; along < finale.long; along += 2) { const [x, z] = finale.at(along); spots.push({ x, z, r: 6.5 }); }
     for (const p of [...buoys, ...arches]) spots.push({ x: p.x, z: p.z, r: 5.5 });
     for (const p of pickups) if (!p.lift) spots.push({ x: p.x, z: p.z, r: 4 });
     for (const p of floats) spots.push({ x: p.x, z: p.z, r: 3 });
@@ -118,10 +123,13 @@ export function* planting(world) {
     let seed = 91;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const slope = (x, z) => Math.hypot(terrain.height(x + 1.5, z) - terrain.height(x - 1.5, z), terrain.height(x, z + 1.5) - terrain.height(x, z - 1.5)) / 3;
-    const style = { trees: 1, palms: 1, boulders: 1, stone: "pink", cedars: 0, cell: 4.6, scale: 1, ...course.garden };
+    const style = { trees: 1, palms: 1, boulders: 1, stone: "pink", cedars: 0, cell: 4.6, scale: 1, reach: Infinity, tall: 1, sheer: false, ...course.garden };
     const clear = (x, z, r) => !(course.keep ?? []).some(k => Math.hypot(k.x - x, k.z - z) < k.r + r);
     const patchy = (x, z) => noise(x * 0.05 + 40, z * 0.05);
-    const half = terrain.size / 2 - 4, { cell } = style;
+    const half = terrain.size / 2 - 4, { cell } = style, sights = [];
+    if (style.reach < Infinity) for (let s = 0; s < world.route.length; s += 6) sights.push(world.route.at(s));
+    for (const [x, z] of course.garden?.also ?? []) sights.push({ x, z });
+    const beyond = (x, z, r) => !sights.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
     const add = thing => {
         if (!thing) return;
         if (SPARE.test(thing.name)) thing.spare = placed.length * 0.618034 % 1;
@@ -129,7 +137,13 @@ export function* planting(world) {
     };
     const plant = (name, x, z, { size, sink = 0.1 }) => {
         const yaw = random() * TAU, wide = typeof size === "number";
-        add(seat(terrain, name, x, z, { yaw, size: wide ? size * style.scale : size.map(s => s * style.scale), sink: wide ? sink * size * style.scale : sink }));
+        const thing = seat(terrain, name, x, z, { yaw, size: wide ? size * style.scale : size.map(s => s * style.scale), sink: wide ? sink * size * style.scale : sink });
+        if (thing && style.sheer && name.startsWith("tree")) {
+            const low = gap(terrain, thing);
+            if (low > 0.5) return;
+            thing.y -= low;
+        }
+        add(thing);
     };
     // He can cross a sandbar, so only land that stops him anyway has boulders.
     const shore = (x, z) => { for (let a = 0; a < TAU; a += TAU / 12) for (const d of [4, 8]) if (terrain.height(x + Math.cos(a) * d, z + Math.sin(a) * d) > 1) return true; return false; };
@@ -142,6 +156,8 @@ export function* planting(world) {
         const x = gx + random() * cell, z = gz + random() * cell, pick = random(), more = random();
         const h = terrain.height(x, z);
         if (h < -2.8) continue;
+        // Behind the first ridge nobody sees what grows.
+        if (style.reach < Infinity && beyond(x, z, style.reach)) continue;
         if (h < -0.7 && style.coral && noise(x * 0.11, z * 0.11 + 9) > -0.15 && pick < style.coral) {
             for (let i = 0; i < 1 + more * 2.5; i++) {
                 const name = "coral-" + CORALS[Math.floor(random() * 4)], cx = x + random() * 3.4, cz = z + random() * 3.4, big = 0.6 + random() * 0.4;
@@ -166,7 +182,7 @@ export function* planting(world) {
         if (h > 0.6 && steep > 0.85 && clear(x, z, 2)) for (let i = 0, n = Math.min(3, steep * 1.05 * style.boulders + random()); i < n - 1; i++) {
             const px = x + random() * cell, pz = z + random() * cell, wide = 2.6 + random() * 2.2, high = 2.6 + random() * 2.4;
             random();
-            rock(stone, px, pz, { size: [wide, high], sink: 1.5 });
+            rock(stone, px, pz, { size: [wide, high * style.tall], sink: 1.5 * style.tall });
         }
         // Green spills down the face between them.
         if (h > 5 && steep >= 0.9 && steep < 2.6 && more < 0.62 * style.trees) plant("tree-clump-" + (1 + Math.floor(random() * 3)), x, z, { size: 1.1 + random() * 0.9, sink: 0 });
@@ -184,6 +200,17 @@ export function* planting(world) {
     });
     for (const { name, x, z, yaw = 0, size = 1, y, sink = 0 } of course.props ?? []) add(stood(terrain, name, x, z, { yaw: yaw * Math.PI / 180, size, y, sink: sink * size }));
     return placed;
+}
+
+/** How far a plant's foot hangs over a dip that seat() stepped across, felt every half metre. For ground as broken as a cliff. */
+function gap(terrain, { name, x, y, z, turn, size: [w, h] }) {
+    const { foot, rim } = SHAPES[name], wide = Math.max(...foot) * w / Math.cos(TAU / 16);
+    let most = 0;
+    for (let r = 0.5; r < wide + 0.5; r += 0.5) for (let a = 0; a < TAU; a += 0.5 / r) {
+        const p = turned(turn, [Math.cos(a) * Math.min(r, wide), rim * h, Math.sin(a) * Math.min(r, wide)]);
+        most = Math.max(most, y + p[1] - terrain.floor(x + p[0], z + p[2]));
+    }
+    return most;
 }
 
 /** Furniture: upright, at the height it is given or with its foot just in the ground. */

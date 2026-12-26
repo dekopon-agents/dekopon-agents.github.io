@@ -57,7 +57,7 @@ export class Markers {
     turnBack(dt, race) {
         const { view: { sea, time }, swarm } = this;
         if (!swarm) return;
-        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
+        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && !race.player.cut && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
         let n = 0;
         for (const b of free ? this.rim : this.backs) {
             const on = leaving && Math.hypot(b.x - c.x, b.z - c.z) < (free ? 90 : 36);
@@ -76,11 +76,11 @@ export class Markers {
         // On the title screen he sits in a Free Ride that never starts.
         if (race.mode === "free" && race.time < 0) return null;
         const { player: p } = race, { buoys } = this.world;
-        if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (p.cut) {
             const on = race.finale.line(p, 24);
             return on && { ...on, yaw: 0, side: 0, color: "yellow" };
         }
+        if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.

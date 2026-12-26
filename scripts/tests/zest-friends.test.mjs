@@ -154,6 +154,19 @@ test("the last lap's surprise comes at its tick for everybody, and late news of 
     }
 });
 
+test("the lock is open or shut on every friend's screen alike, whenever they joined", () => {
+    const place = world("yangzest"), on = tick => new Race(place, { riders: riders(0), tick, start: 1000, lastLap: null }), early = on(1000), seen = new Set();
+    for (let tick = 1000; tick < 1000 + 60 * 90; tick++) {
+        early.step(REST);
+        if (tick % 97) continue;
+        const late = on(tick);
+        late.step(REST);
+        assert.deepEqual(late.finale.both, early.finale.both);
+        seen.add(early.finale.open);
+    }
+    assert.equal(seen.size, 2, "it does both");
+});
+
 test("only riders in the race shove each other", () => {
     for (const loose of [false, true]) {
         const screen = new Race(world("sunny-side-up"), { riders: [{ seat: 0, mine: true }, { seat: 1, loose }], tick: 1000 }), [me, them] = screen.racers;

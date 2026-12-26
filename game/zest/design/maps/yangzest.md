@@ -4,7 +4,19 @@ Down a staircase of jade pools and out through the biggest locks in the world.
 
 ![Yangzest](yangzest.webp)
 
-**Status: designed, not started. The big one, and the riskiest.** Needs one-way runs, current and water that isn't level: [ENGINE](../ENGINE.md), sections 1 and 2.
+**Status: the level version is live. The staircase is designed, not started.** The staircase needs one-way runs, current and water that isn't level: [ENGINE](../ENGINE.md), sections 1 and 2.
+
+## What is built
+
+The fallback below, as a guided ride: two laps of an 808 m river between sheer limestone walls, on level water.
+
+- **You can't leave the river.** The walls do the guiding, so it is the opposite of an open bay. Graze one and it turns you back along the river. Ride straight at it and you still fall off. Water is 26 m wide at its narrowest and about 50 m at the start.
+- **Only here:** a red lock beside the river, on every lap. Its gates open and shut by chance, about half the time each, and the way through cuts off a bend. The far gates shut six seconds after the near ones, so nobody who got in is shut in. The clock and the race's own number decide, so eight screens agree, and Time Attack has the same openings every try.
+- **Secret:** the Carp Pool, up a narrow creek between the terraces and the pagoda. Calm and unscored.
+- **Its own models:** `models/gorge.py` has the limestone, lock, pagoda, footbridge, terrace and orange tree. The carp is the salmon in gold, with whiskers.
+- **Far cliffs:** painted by a script in the game's style, not by the painter. A painted set would be better.
+- **Not built:** falls, current, one-way runs, gates on a beat, the ship lift, white mist in separate bands.
+- **Still to do:** a Chinese reader for the text, and pomelos and kumquats in the crowd.
 
 ## What you play
 

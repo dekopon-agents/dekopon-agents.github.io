@@ -73,6 +73,10 @@ Painted land behind the map: `{ picture, cards }`. The picture is `assets/tex/fa
 
 `fans` are stretches of beach with a fence, umbrellas and bunting. A stretch with `up` is a line of fans standing that high on something built there instead, with nothing else round them, and `size` makes them bigger. `boats` moors `{ name, s, offset, turn }` beside the line with some of the crowd in each. They are solid, as is everything in `POSTS` in `sim/garden.js`.
 
+## school
+
+`{ x, z, r, many }`: that many of the course's animal swim round and round just under the surface there. Only for show.
+
 ## rides
 
 What moves by itself: `{ kind: "wheel", x, y, z, yaw, size }`, `{ kind: "kites", model, look, at: [[x, y, z, size], …] }`, which face `look` and `{ kind: "jets", x, y, z, reach, high }` for a sprinkler.
@@ -95,3 +99,15 @@ Any course can be raced after dark. Its night is worked out from its day and kee
 | `sky`, `water` | Any sky or water field, for the night only. `water.glow` is 0.35 at night unless it says otherwise |
 
 Buoys, signs and pickups light themselves on every map. To the rest of the game night is one setting: `game.dark`, read when a course is entered. A course keeps one set of records, day and night.
+
+## A river
+
+Not a look but land, and new with Yangzest. One of `land.islands` can be a river, with walls on both sides, instead of an island:
+
+| Field | What it does |
+| --- | --- |
+| `river` | `{ path, creeks }`. `path` is a closed loop of `[x, z, half as wide as the water]`. Give it the same points as `route`: both are smoothed the same way. `creeks` are open lines of the same points: side channels and hidden arms |
+| `thick` | How far the land goes on behind each bank (34). Beyond that it is sea again, which nobody sees |
+| `benches` | Lower ground in the walls, `[x, z, how far round it, how high]`, to build on |
+
+`height`, `beach`, `shelf` and the rest work as on an island. `guides: true` on the course itself makes its rock walls turn back whoever grazes them, along the river and still going; riding straight at one still throws him off. In `garden`, `reach` plants nothing further from the line than that, `also` names other places that are seen from close by, `lane` keeps the line that clear of rocks (6.5), `tall` stretches the columns on cliffs and `sheer` checks the foot of every tree twice, for ground as broken as a gorge.

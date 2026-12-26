@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { LOCK } from "../sim/finale.js";
 import { hoard } from "./night.js";
 
 const m4 = new THREE.Matrix4(), size = new THREE.Vector3();
@@ -140,6 +141,46 @@ class TideView {
     paid(racer) { burst(this.view, racer.craft); }
 }
 
+class LockView {
+    constructor(view, world, site) {
+        Object.assign(this, { view, world, site });
+        this.group = new THREE.Group();
+        this.leaves = [];
+        const [x, z] = site.at(6);
+        this.beacon = new Beacon(view, { x, z }, 5);
+        this.group.add(this.beacon.model);
+        if (!view.props.has("lock-leaf")) return;
+        // Seen from the front his right is the model's left.
+        for (const gate of site.gates) for (const side of [-1, 1]) {
+            const hinge = gate.at(0, side * LOCK.hinge), post = gate.at(0, side * (LOCK.hinge + LOCK.tower * 0.6)), leaf = new THREE.Group().add(view.props.single("lock-leaf")), tower = new THREE.Group().add(view.props.single("lock-tower"));
+            leaf.position.set(hinge.x, 0, hinge.z);
+            tower.position.set(post.x, 0, post.z);
+            tower.rotation.y = gate.yaw;
+            this.leaves.push({ leaf, gate, side });
+            this.group.add(leaf, tower);
+        }
+    }
+
+    update(dt, race, focus) {
+        const { view, site, leaves } = this, both = race?.finale?.both ?? [0, 0], { time } = view;
+        this.beacon.update(dt, race?.player.cut ? 0 : both[0]);
+        for (const { leaf, gate, side } of leaves) {
+            const k = both[site.gates.indexOf(gate)], swing = site.swing(k);
+            // The way a leaf points: across the lock while it is shut, along it when it is open.
+            const dx = Math.sin(swing) * gate.sin + side * Math.cos(swing) * gate.cos, dz = Math.sin(swing) * gate.cos - side * Math.cos(swing) * gate.sin;
+            leaf.rotation.y = Math.atan2(-dz, dx);
+            const { x, z } = leaf.position, near = Math.hypot(x - focus.x, z - focus.z);
+            if (near > 90 || k <= 0) continue;
+            // Water pours round the edges as they give.
+            const along = Math.random() * LOCK.leaf, px = x + dx * along, pz = z + dz * along;
+            if (k < 1) view.wake.stamp(px, pz, 2.4, 2.2 * dt);
+            if (k < 1 && !view.calm && Math.random() < dt * 34) view.spray.burst(px, view.sea.height(px, pz, time) + 0.1, pz, gate.sin * 1.2, 2.4, gate.cos * 1.2, 1.4, 1.2);
+        }
+    }
+
+    paid(racer) { burst(this.view, racer.craft); }
+}
+
 class JumpView {
     constructor(view, world, site) {
         Object.assign(this, { view, world, site });
@@ -176,4 +217,4 @@ function burst(view, c) {
     view.roar = 3;
 }
 
-const KINDS = { vault: VaultView, wave: WaveView, tide: TideView, jump: JumpView };
+const KINDS = { vault: VaultView, wave: WaveView, tide: TideView, lock: LockView, jump: JumpView };

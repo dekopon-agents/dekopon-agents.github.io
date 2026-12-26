@@ -89,7 +89,7 @@ export class Life {
     update(dt, race, focus) {
         if (!race) return;
         this.beach(dt, race, focus);
-        this.leap(dt, race);
+        this.leap(dt, race, focus);
         this.react(dt, race);
         for (const show of this.shows) this.sparkle(show, dt);
         this.shows = this.shows.filter(show => show.left > 0);
@@ -141,7 +141,7 @@ export class Life {
         herd.mesh.castShadow = shown > 0 && near[0].away < 26 * 26;
     }
 
-    leap(dt, race) {
+    leap(dt, race, focus) {
         const { leapers: herd, view, kind, above } = this;
         if (!herd) return;
         let n = 0;
@@ -164,6 +164,13 @@ export class Life {
                 }
                 if (up && !view.calm && dt > 0 && Math.random() < dt * 26 * (1 - p.show * 0.55)) view.spray.burst(x + (Math.random() - 0.5) * kind.room, y - kind.room * 0.3, z + (Math.random() - 0.5) * kind.room, sin * 3, 0.3, cos * 3, 0.45, 0.6, sin * 4, cos * 4);
             }
+        }
+        // Where a course keeps some, they go round and round just under the top.
+        const { school } = this.world.course;
+        if (school && Math.hypot(school.x - focus.x, school.z - focus.z) < 90) for (let i = 0; i < school.many && n < herd.count; i++) {
+            const r = school.r * (0.35 + 0.65 * (i * 0.618 % 1)), way = i % 3 ? 1 : -1, a = i * 2.4 + way * view.time * 1.5 / r, x = school.x + Math.sin(a) * r, z = school.z + Math.cos(a) * r;
+            euler.set(0, a + way * Math.PI / 2, 0, "YXZ");
+            herd.set(n++, m4.compose(pos.set(x, view.sea.height(x, z, view.time) - 0.08 + 0.10 * Math.sin(view.time * 0.8 + i), z), quat.setFromEuler(euler), size.setScalar(kind.big)), 0.3 * Math.sin(view.time * 3 + i), Math.sin(view.time * 4 + i));
         }
         herd.flush(n);
     }

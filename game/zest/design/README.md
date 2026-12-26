@@ -12,7 +12,7 @@ Everything needed to pick this game up on another machine: what's live, what's h
 | [ENGINE](ENGINE.md) | The big jobs: one-way runs, water that isn't level, tide, ships, chasing wave |
 | [PALETTES](PALETTES.md) | Twelve sets of colours, tuned together |
 | [ART](ART.md) | Style, how the paintings were made, how models are built |
-| [maps/](maps) | A brief for each map, with its painting. [The first four](maps/first-four.md) are live |
+| [maps/](maps) | A brief for each map, with its painting. [The first four](maps/first-four.md) and [Yangzest](maps/yangzest.md) are live |
 
 ![Twelve maps](twelve-maps.webp)
 
@@ -32,7 +32,7 @@ Everything needed to pick this game up on another machine: what's live, what's h
 | [Marsh Melon](maps/marsh-melon.md) | Pale October morning | Tea-brown, dead flat | The creek drains as you race | Designed |
 | [Juice on the Loose](maps/juice-on-the-loose.md) | Mint | Pale pink, thin | A 12 m wave chases you | Designed |
 | [Strait Squeeze](maps/strait-squeeze.md) | Orange dust storm | Dark petrol green | Jumping the wakes of moving ships | Designed |
-| [Yangzest](maps/yangzest.md) | White mist in bands | Milky jade steps | A staircase of falls and locks | Designed |
+| [Yangzest](maps/yangzest.md) | Pearl white, mist | Milky jade, level | A river between cliffs, and a lock that opens | Level version live, falls designed |
 | [Pulp Malebo](maps/pulp-malebo.md) | Green-black storm | Cola brown, standing waves | Boils that throw you | Designed |
 
 Each also gets its own crowd, leaping animal, music, last-lap surprise, far-off secret, results screen and night.

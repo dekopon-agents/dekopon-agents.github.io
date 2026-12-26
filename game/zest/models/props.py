@@ -34,6 +34,11 @@ wild      sea-stack, cliff-segment                           waterline
 basalt    boulder-basalt-1..3                                ground, a little of each below it
           basalt-arch                                        waterline, middle of the opening
           lantern-boat                                       waterline, bow toward +x
+gorge     boulder-karst-1..3                                 ground, a little of each below it
+          lock-tower, terrace                                waterline
+          lock-leaf                                          waterline at its hinge, reaching toward +x
+          pagoda, orange-tree                                ground
+          footbridge                                         middle of the deck's two ends
 camp      pier                                               waterline, deck 0.72 above it
           beach-chair, towel, surfboard-rack, surfboard-sun,
           surfboard-sea, sandcastle, scallop, starfish,
@@ -49,6 +54,7 @@ import course
 import cove
 import dusk
 import garage
+import gorge
 import greens
 import land
 import lodge
@@ -57,9 +63,9 @@ import pickups
 import prom
 import wild
 
-GROUPS = {"basalt": (basalt, 2048), "prom": (prom, 2048), "lodge": (lodge, 2048), "paddling": (paddling, 2048), "course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"basalt": (basalt, 2048), "gorge": (gorge, 2048), "prom": (prom, 2048), "lodge": (lodge, 2048), "paddling": (paddling, 2048), "course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
 
-SETTINGS = {"basalt": dict(quality=74), "prom": dict(quality=78), "lodge": dict(quality=78), "paddling": dict(quality=78), "land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
+SETTINGS = {"basalt": dict(quality=74), "gorge": dict(quality=76), "prom": dict(quality=78), "lodge": dict(quality=78), "paddling": dict(quality=78), "land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
 
 def build(name, size=None, samples=32, only=None):
@@ -142,6 +148,8 @@ preview("arch", "cove", ["arch", "buoy", "vault"], [("cedar-arch", 0, 0, 0, 0, 1
 preview("vault", "cove", ["vault"], [("vault", -4.5, 0, 1.2, 0, 1), ("vault-door", -6.0, -1.62, 1.2, 0, 1), ("vault", 4.5, 0, 1.2, 0, 1), ("vault-door", 3.0, -1.62, 1.2, -125, 1)], [dict(target=(0, 0, 2.6), distance=19, height=1.0, yaw=14, lens=50), dict(target=(4.5, 0, 2.6), distance=10, height=0.4, lens=45)])
 preview("reef", "cove", ["coral"], [(f"coral-{c}", -2.4 + 1.6 * i, 0, 0, 0, 1) for i, c in enumerate(("pink", "gold", "plum", "rust"))], [dict(target=(0, 0, 0.35), distance=8, height=3, lens=55)])
 preview("wild", "wild", ["cedars", "stack", "cliff"], [("cedar-tree-1", -6, -3, 0, 0, 1), ("cedar-tree-2", 0, -3, 0, 0, 1), ("sea-stack", 6.5, -2, 0, 0, 1), ("cliff-segment", 0, 8, 0, 0, 1)], [dict(target=(0, 0, 3.0), distance=26, height=3, lens=45), dict(target=(-3, -3, 3.0), distance=13, height=1.0, lens=45)])
+preview("gorge", "gorge", None, [("lock-tower", -8, 2, 0, 0, 1), ("lock-leaf", -7.4, 2, 0, 0, 1), ("lock-tower", 8, 2, 0, 0, 1), ("lock-leaf", 7.4, 2, 0, 180, 1), ("pagoda", 26, 14, 0, 0, 1), ("terrace", -20, 4, 0, 0, 1), ("orange-tree", -22, 5.6, 2.4, 0, 1), ("orange-tree", -18, 5.8, 2.4, 80, 1), *[(f"boulder-karst-{i}", -6 + i * 3, -7, 0, i * 40, 1.5) for i in (1, 2, 3)], ("footbridge", 0, 30, 9, 0, 1)],
+        [dict(target=(2, 8, 6), distance=62, height=6, lens=42), dict(target=(0, 2, 4), distance=26, height=1, lens=45), dict(target=(26, 14, 10), distance=40, height=2, lens=48), dict(target=(-20, 4, 2.4), distance=15, height=1.5, lens=45), dict(target=(0, -7, 1.2), distance=12, height=1.5, lens=50)])
 preview("basalt", "basalt", ["boulders", "arch", "boat"], [("boulder-basalt-1", -4, -8, 0, 0, 2.2), ("boulder-basalt-2", 0.5, -8, 0, 30, 2.2), ("boulder-basalt-3", 5, -8, 0, 60, 2.2), ("basalt-arch", 0, 22, 0, 0, 1), ("lantern-boat", 0, 4, 0, 0, 1)],
         [dict(target=(0, 10, 6.0), distance=52, height=4, lens=45), dict(target=(0, -8, 1.8), distance=16, height=2, lens=45), dict(target=(0, 4, 1.7), distance=11, height=2, lens=50)])
 preview("camp", "camp", ["chair", "towel", "surfboards", "driftwood", "pier", "lifeguard", "hut"], [("beach-hut", -5, 3, 0, 15, 1), ("lifeguard-chair", 0.2, 2, 0, -12, 1), ("surfboard-rack", 4, 1.6, 0, 0, 1), ("beach-chair", -1.8, -2, 0, 35, 1), ("towel", 0.6, -2.4, 0, 20, 1), ("driftwood", 3.4, -2, 0, 10, 1), ("pier", 8, 2, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=17, height=3, lens=40), dict(target=(-4.6, 2, 1.7), distance=9, height=1.0, lens=45), dict(target=(1.0, -1, 0.9), distance=8, height=1.8, lens=45)])
