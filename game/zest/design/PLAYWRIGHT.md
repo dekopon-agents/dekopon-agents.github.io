@@ -18,7 +18,7 @@ const browser = await chromium.launch({ channel: "chromium", args: ["--enable-un
 ```js
 const { base, close, dress } = await serve({ quality: "high" });     // webgl: true for the other path
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-await dress(page, { app: true });                                     // app: with menus and saves
+await dress(page);                                                    // only the scene; { app: true } brings menus, saves and the opening
 await page.goto(base + "/play/zest-coast/");
 await page.waitForFunction(() => window.game || window.failed);       // failed says why
 await page.evaluate(async () => {
@@ -79,6 +79,7 @@ It has no `window.game`, so play it as a person does:
 
 - `page.click("#start")`, then press `Escape` every few seconds until a button you know is visible: that skips the opening.
 - Find things by what they say: `page.getByRole("button", { name: "Free Ride" })`, `page.getByLabel("Your name")`. Course buttons start with the course's name, so match `/^Sunset Zest/`.
+- A new browser is a new player, for whom only the first course is open. Put a save with medals in `localStorage` first (`KEY` in `save.js`).
 - Ride with `page.keyboard.down("w")`. Give a course nine seconds to load and count down.
 - Always collect `console` errors, `pageerror` and responses of 400 and above, and print them at the end.
 - `page.on("websocket", ws => ws.on("framereceived", …))` hears everything the race server says. That is the way to know what happened, rather than reading the screen.

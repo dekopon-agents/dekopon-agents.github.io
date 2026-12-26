@@ -53,6 +53,8 @@ In simulation, items leave eight friends 97 to 103 m apart from first to last, a
 - **Nobody has tried the current build on a real iPhone.**
 - Six races in a row on each new map, at phone speed, for pauses and memory: `tools/phone-rounds.sh`. Only the old first map has had it.
 - The new music and sounds play without errors, but nobody has listened to them critically.
+- **To fix:** `tools/live-look.mjs` can only open Sunny Side Up. It starts as a new player, for whom the other courses are shut, and times out on their buttons. Give it a save with medals before the page loads.
+- `tools/phone-rounds.sh`, `food-friends.mjs`, `food-hud.mjs` and the three `wave` tools were tidied for this folder and not run since.
 - **Asked for:** buying without confirming every item, once you're rich. Trying on is free and "Buy for 250" is the only thing that spends; an option to skip that button for people with thousands of points would do it.
 
 ## Shipping

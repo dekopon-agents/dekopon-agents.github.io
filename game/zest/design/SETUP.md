@@ -30,6 +30,14 @@ git worktree add ../zest-food zest/food-fight
 - Browser tests listen on port 8314. Give each tree its own: `PLAY_PORT=8431 npm test`.
 - `git stash` is shared between worktrees. Commit instead.
 
+## Leaving it to work overnight
+
+```sh
+caffeinate -isu                 # in a terminal of its own; Ctrl-C ends it
+```
+
+Keeps the Mac awake and still lets the screen go to sleep. `-i` stops it sleeping when idle, `-s` stops it sleeping at all, which only works on mains power, and `-u` counts as a touch of the keyboard, for five seconds, so the screen wakes once and then goes dark as usual. Leave out `-d`: that one keeps the screen on. Stay plugged in with the lid open.
+
 ## Which model
 
 Opus 5.6 at high effort or above for engine, water and maps. The game was built with it. Contained fixes and measuring can go to something smaller. What worked:
