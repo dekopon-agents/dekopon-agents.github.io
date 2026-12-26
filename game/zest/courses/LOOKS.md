@@ -110,4 +110,4 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 | `thick` | How far the land goes on behind each bank (34). Beyond that it is sea again, which nobody sees |
 | `benches` | Lower ground in the walls, `[x, z, how far round it, how high]`, to build on |
 
-`height`, `beach`, `shelf` and the rest work as on an island. In `garden`, `reach` plants nothing further from the line than that, `also` names other places that are seen from close by, `lane` keeps the line that clear of rocks (6.5), `tall` stretches the columns on cliffs and `sheer` checks the foot of every tree twice, for ground as broken as a gorge.
+`height`, `beach`, `shelf` and the rest work as on an island. `guides: true` on the course itself makes its rock walls turn back whoever grazes them, along the river and still going; riding straight at one still throws him off. In `garden`, `reach` plants nothing further from the line than that, `also` names other places that are seen from close by, `lane` keeps the line that clear of rocks (6.5), `tall` stretches the columns on cliffs and `sheer` checks the foot of every tree twice, for ground as broken as a gorge.

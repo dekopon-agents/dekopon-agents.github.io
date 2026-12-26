@@ -6,6 +6,7 @@ import { castOf, field } from "./casts.js";
 import { Finale } from "./finale.js";
 import { Crabs } from "./crabs.js";
 import { Leaps } from "./leap.js";
+import { wrap } from "./route.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
 import { TOW, TRAILING, help, tow, wait } from "./pack.js";
@@ -18,6 +19,8 @@ const HULL = 1.05;
 const FEET = [[0, 0], [1.0, 0], [-0.95, 0], [0, 0.6], [0, -0.6]];
 /** Seconds inside something solid before he is put back. */
 const WEDGED = 0.7;
+/** How far off the river's own direction still counts as grazing its wall, in radians. */
+const GRAZE = 0.9;
 const CHAIN = 9;
 const FILL = { buoy: 0.09, trick: 0.20, landing: 0.05, "zest-segment": 0.07 };
 const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
@@ -477,15 +480,34 @@ export class Race {
         c.x += nx * deep; c.z += nz * deep;
         const into = -(c.vx * nx + c.vz * nz);
         if (into <= 0) return;
-        const bounce = what === "sand" ? 1.0 : 1.5;
+        const graze = what === "rock" && c.down <= 0 && this.grazes(racer), bounce = what === "sand" ? 1.0 : 1.5;
         c.vx += nx * into * bounce; c.vz += nz * into * bounce;
         if (c.down > 0) return;
-        if (into > 9 && what !== "sand") {
+        if (graze) this.glance(racer, graze, into);
+        else if (into > 9 && what !== "sand") {
             if (!this.shielded(racer)) this.wipeout(racer, what);
         } else if (into > 3.5) {
             if (what !== "sand" && !c.spinout && !this.shielded(racer)) c.spinout = 0.6;
             this.emit("bump", racer, { force: into });
         }
+    }
+
+    /** On a course whose walls guide him: which way it goes there and how fast he was going along it, unless he rode at the wall head-on. */
+    grazes(racer) {
+        const c = racer.craft;
+        if (!this.world.course.guides || c.flying || speedOf(c) < 7) return null;
+        const { yaw } = this.world.route.at(racer.s), way = wrap(Math.atan2(c.vx, c.vz) - yaw), back = Math.abs(way) > Math.PI / 2;
+        const off = back ? Math.PI - Math.abs(way) : Math.abs(way), speed = speedOf(c);
+        return off < GRAZE ? { yaw: back ? yaw + Math.PI : yaw, along: speed * Math.cos(off) } : null;
+    }
+
+    /** The wall turns him back along the river: slower, a little away from it, and still going. */
+    glance(racer, { yaw, along }, into) {
+        const c = racer.craft, { route } = this.world, near = route.nearest(c.x, c.z, racer.s, {}), mid = route.at(near.s), dx = mid.x - c.x, dz = mid.z - c.z, d = Math.hypot(dx, dz) || 1;
+        c.vx = Math.sin(yaw) * along * 0.85 + dx / d * 2.5;
+        c.vz = Math.cos(yaw) * along * 0.85 + dz / d * 2.5;
+        c.yaw += wrap(yaw - c.yaw) * 0.5;
+        if (into > 3.5) this.emit("bump", racer, { force: Math.min(into, 9) });
     }
 
     /** Hulls shove each other apart. A guest's shove is kept: whatever is heard from before it has to have it done again. */

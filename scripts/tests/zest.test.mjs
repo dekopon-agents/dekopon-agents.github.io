@@ -844,6 +844,24 @@ test("a river runs where its route does, and nobody can ride out of it", () => {
     }
 });
 
+test("a river's wall turns back whoever grazes it, and throws off whoever rides straight at it", () => {
+    const world = WORLDS.find(w => w.course.guides), { route } = world;
+    const thrown = turn => {
+        let falls = 0, rides = 0;
+        for (let s = 20; s < route.length; s += 40) for (const side of [-1, 1]) {
+            const race = new Race(world, { mode: "free" }), { player } = race, c = player.craft, at = route.at(s), yaw = at.yaw + side * turn;
+            race.time = 1;
+            Object.assign(c, { x: at.x, z: at.z, yaw, vx: Math.sin(yaw) * 20, vz: Math.cos(yaw) * 20 });
+            const seen = [];
+            for (let i = 0; i < 300 && !seen.length; i++) { race.step({ ...REST, throttle: 1 }); seen.push(...race.drain().map(e => e.type).filter(type => ["bump", "wipeout"].includes(type))); }
+            if (seen.length) { rides++; if (seen[0] === "wipeout") falls++; }
+        }
+        return falls / rides;
+    };
+    assert.ok(thrown(0.35) < 0.35, "grazing: " + thrown(0.35));
+    assert.ok(thrown(1.5) > 0.6, "head-on: " + thrown(1.5));
+});
+
 test("the lock's gates stop a craft while they are shut and let it through when they are open", () => {
     const world = WORLDS.find(w => w.finale?.gates), { finale: site } = world, out = {};
     for (const gate of site.gates) for (const across of [-4, -2, 0, 2, 4]) {

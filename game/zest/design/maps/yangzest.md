@@ -10,7 +10,7 @@ Down a staircase of jade pools and out through the biggest locks in the world.
 
 The fallback below, as a guided ride: two laps of an 808 m river between sheer limestone walls, on level water.
 
-- **You can't leave the river.** The walls do the guiding, so it is the opposite of an open bay. Water is 26 m wide at its narrowest and about 50 m at the start.
+- **You can't leave the river.** The walls do the guiding, so it is the opposite of an open bay. Graze one and it turns you back along the river. Ride straight at it and you still fall off. Water is 26 m wide at its narrowest and about 50 m at the start.
 - **Only here:** a red lock beside the river. On the last lap both pairs of gates swing open, and the way through cuts off a bend.
 - **Secret:** the Carp Pool, up a narrow creek between the terraces and the pagoda. Calm and unscored.
 - **Its own models:** `models/gorge.py` has the limestone, lock, pagoda, footbridge, terrace and orange tree. The carp is the salmon in gold, with whiskers.
