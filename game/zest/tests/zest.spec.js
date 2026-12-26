@@ -118,6 +118,30 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     expect(await page.evaluate(() => Object.keys(window.game.app.save.data.medals))).toEqual(["sunny-side-up"]);
 });
 
+test("the picture rests behind the course menu and the settings, and moves again after them", async ({ page }) => {
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    const rests = () => page.evaluate(() => window.game.still !== null), go = (name, options) => page.evaluate(([name, options]) => window.game.app.go(name, options), [name, options]);
+    await go("title");
+    expect(await rests()).toBe(false);
+    for (const [name, options] of [["courses", { mode: "tour" }], ["settings", { from: "title" }]]) {
+        await go(name, options);
+        expect(await screen(page)).toBe(name);
+        expect(await rests(), name).toBe(true);
+        // Another size of window needs another picture.
+        const before = await page.evaluate(() => window.game.still), { width, height } = page.viewportSize();
+        await page.setViewportSize({ width: width - 100, height });
+        await expect.poll(() => page.evaluate(() => window.game.still)).not.toBe(before);
+        await page.setViewportSize({ width, height });
+        await page.keyboard.press("Escape");
+        await expect.poll(() => screen(page)).toBe("title");
+        expect(await rests()).toBe(false);
+    }
+    await go("wardrobe");
+    expect(await rests()).toBe(false);
+});
+
 test("the wardrobe dresses him and remembers, with storage blocked too", async ({ page }) => {
     await open(page, { before: () => { Storage.prototype.setItem = () => { throw new Error("full"); }; } });
     await page.click("#start");

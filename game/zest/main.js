@@ -355,7 +355,9 @@ export class Game {
         if (!app) return null;
         // The opening pictures cover the whole canvas.
         if (app.screen === "opening") return "covered";
-        if (this.state !== "race" || app.running) return null;
+        // Behind these the beach waits as it was.
+        const menu = this.state === "title" && ["courses", "settings"].includes(app.screen);
+        if (!menu && (this.state !== "race" || app.running)) return null;
         const { yaw, up, back } = app.screen === "photo" ? app.shot : {};
         return [yaw, up, back, ...stage.size].join();
     }
