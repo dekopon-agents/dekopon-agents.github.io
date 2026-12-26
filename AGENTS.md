@@ -1,3 +1,7 @@
+## Frontend visual changes
+
+Read [DESIGN.md](DESIGN.md) and use the [visual QA skill](.agents/skills/dekopon-visual-qa/SKILL.md) before editing public layouts, styles, or responsive components. It complements, rather than replaces, the content and implementation rules below.
+
 # Dekopon website writing guide
 
 This repository is the public voice of Dekopon. Write for someone who wants to
