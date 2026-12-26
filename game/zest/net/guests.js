@@ -25,7 +25,7 @@ export class Onward {
     constructor(race, racer, { tick = race.tick } = {}) {
         const { route } = race.world, c = racer.craft, near = route.nearest(c.x, c.z, racer.s, {});
         this.pace = race.mode === "tour" && racer.finish === null && tick < race.start + SILENT ? Infinity : speedOf(c);
-        this.driver = new Driver({ lane: Math.max(-6, Math.min(6, near.offset)), wide: 0, drift: 0, hops: 0, tricks: [], boost: 2 });
+        this.driver = new Driver({ lane: Math.max(-6, Math.min(6, near.offset)), wide: 0, drift: 0, hops: 0, tricks: [], boost: 2, plain: true });
     }
 
     steer(race, racer, t) {

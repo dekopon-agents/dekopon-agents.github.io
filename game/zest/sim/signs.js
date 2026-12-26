@@ -30,11 +30,11 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
 
 /** What tells a rider at s where to go: a sign, one of the next two buoys or the start gate, or null when he would have to guess. */
 export function lead(world, turns, s) {
-    const { route, buoys, strips = [] } = world, here = route.at(s), gate = route.at(0);
+    const { route, buoys, strips = [], arches, flow } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
     const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? strips.find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -50,9 +50,9 @@ const within = ({ finale }, at) => Boolean(finale?.gates) && finale.on(at).off <
 
 /** Is there room for a sign here, out of the way of everything he rides over, into or after? */
 function clear(world, keep, at, room) {
-    const { ramps, rocks, arches, pickups, zones, buoys } = world;
+    const { ramps, rocks, arches, pickups, zones, buoys, strips = [] } = world;
     const inside = (list, reach) => list.some(o => far(at, o) < reach(o));
-    return !(inside(ramps, r => r.long / 2 + room) || inside(rocks, r => r.r + room / 2) || inside(arches, () => 7 + room / 2)
+    return !(inside(ramps, r => r.long / 2 + room) || inside(strips, o => o.long / 2 + room / 2) || inside(rocks, r => r.r + room / 2) || inside(arches, () => 7 + room / 2)
         || inside(pickups, () => room / 2) || inside(buoys, () => room) || inside(zones, z => z.r + room / 2) || inside(keep, () => 5 + room / 2));
 }
 

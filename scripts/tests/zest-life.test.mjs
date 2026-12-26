@@ -163,12 +163,14 @@ test("botanical mode changes who races and nothing else", () => {
 });
 
 test("the vegetables ride as well as the fruit", () => {
-    const home = (world, botanical) => {
-        const race = new Race(world, { botanical });
+    const home = (world, botanical, seed) => {
+        const race = new Race(world, { botanical, seed });
         while (race.racers.slice(1).some(r => r.finish === null) && race.time < 200) race.step(REST);
         return race.racers.slice(1).map(r => r.finish);
     };
-    const world = WORLDS[0], plain = home(world, false), green = home(world, true), best = list => Math.min(...list);
-    assert.ok(green.every(Boolean), "all of them finish");
-    assert.ok(Math.abs(best(green) - best(plain)) < best(plain) * 0.05, green + " against " + plain);
+    // Which fast water each fancies is chance, so one race says little.
+    const world = WORLDS[0], races = botanical => [1, 2, 3, 4].map(seed => home(world, botanical, seed)), best = list => list.reduce((sum, times) => sum + Math.min(...times), 0) / list.length;
+    const plain = races(false), green = races(true);
+    assert.ok(green.flat().every(Boolean), "all of them finish");
+    assert.ok(Math.abs(best(green) - best(plain)) < best(plain) * 0.05, best(green) + " against " + best(plain));
 });

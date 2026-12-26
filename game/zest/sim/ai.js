@@ -40,7 +40,7 @@ export class Driver {
         // Where nothing says which way to go, one likes this fast water and another that.
         if (world.flow) {
             const strip = world.strips.find(o => o.s !== undefined && route.ahead(racer.s, o.s) < ahead + 8);
-            if (strip && strip !== this.strip) { this.strip = strip; this.likes = this.random() < 0.6; }
+            if (strip && strip !== this.strip) { this.strip = strip; this.likes = !taste.plain && this.random() < 0.6; }
             if (strip && this.likes) offset = strip.offset;
         }
         for (const arch of world.arches) if (route.ahead(racer.s, arch.s) > -2 && route.ahead(racer.s, arch.s) < ahead + 8) offset = Math.max(-1.2, Math.min(1.2, offset));

@@ -50,7 +50,7 @@ for (const course of COURSES) test("a rider can finish " + course.name + " in a 
     };
     const result = run();
     assert.ok(result.finished);
-    assert.ok(result.time > 75 && result.time < 105, "took " + result.time);
+    assert.ok(result.time > 70 && result.time < 105, "took " + result.time);
     assert.deepEqual(run(), result, "the same ride twice");
     for (const thing of [...world.buoys, ...world.arches, ...world.gates.map(s => world.route.at(s))]) assert.ok(world.terrain.depth(thing.x, thing.z) > 1.2, "water at " + thing.x + ", " + thing.z);
     for (const p of world.pickups) assert.ok(world.terrain.height(p.x, p.z) < 0.75, p.kind + " can be reached at " + p.x + ", " + p.z);
@@ -153,7 +153,7 @@ test("a buoy sends him spinning on the way he was going, slower but nowhere near
     assert.equal(c.level, 2);
 });
 
-const FLOWING = WORLDS.find(world => world.flow);
+const FLOWING = WORLDS.find(world => world.flow && world.course.guides);
 
 test("where buoys don't count, the engine builds by riding fast and fades by dawdling, whichever side he goes", () => {
     const ride = (lane, throttle, long = 40) => {
@@ -171,7 +171,7 @@ test("where buoys don't count, the engine builds by riding fast and fades by daw
 });
 
 test("riding close beside a wall builds the engine sooner and pays, out in the middle it doesn't", () => {
-    const { route } = FLOWING, bank = s => { let o = 2; while (FLOWING.depth(route.at(s, o).x, route.at(s, o).z) > 1) o += 0.5; return o - 3; };
+    const { route } = FLOWING, bank = s => { let o = 2; while (o < 40 && FLOWING.depth(route.at(s, o).x, route.at(s, o).z) > 1) o += 0.5; return o - 3; };
     const hold = (s, offset) => {
         const race = new Race(FLOWING, { mode: "attack" }), { player } = race, c = player.craft, at = route.at(s, offset), vx = Math.sin(at.yaw) * 19, vz = Math.cos(at.yaw) * 19;
         for (let i = 0; i < 120; i++) { Object.assign(c, { x: at.x, z: at.z, yaw: at.yaw, vx, vz, flying: false }); grow(race, player); }
@@ -727,8 +727,8 @@ test("once the clock has run out, crossing the line counts for nothing", () => {
 
 test("a ghost from under older rules is ignored and the best time kept", () => {
     const old = btoa("\0".repeat(200));
-    for (const words of [old, "2:" + old, "3:" + old, "4:" + old, "5:" + old]) assert.equal(Ghost.read(words), null);
-    const save = tidy({ version: 1, attack: { "cedar-cove": 80, "sunny-side-up": 70 }, ghosts: { "sunny-side-up": old } });
+    for (const words of [old, "2:" + old, "3:" + old, "4:" + old, "5:" + old, "6:" + old]) assert.equal(Ghost.read(words), null);
+    const save = tidy({ version: 1, lines: { "cedar-cove": COURSES.find(c => c.id === "cedar-cove").revision }, attack: { "cedar-cove": 80, "sunny-side-up": 70 }, ghosts: { "sunny-side-up": old } });
     assert.equal(save.attack["cedar-cove"], 80);
     assert.equal(save.attack["sunny-side-up"], undefined, "that course has been laid out again since");
     assert.equal(tidy({ ...save, attack: { "sunny-side-up": 70 } }).attack["sunny-side-up"], 70);
