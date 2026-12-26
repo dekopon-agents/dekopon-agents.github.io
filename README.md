@@ -83,6 +83,8 @@ Deke and the footer portraits adapt this site's surfing mascot under the MIT lic
 
 ## Zest Coast
 
+To work on it, start at [game/zest/design](game/zest/design/README.md): what is live, what comes next, a brief for every coming map, and how to build and test.
+
 A 3D watercraft game at `/play/zest-coast/`. It runs on three.js with WebGPU, falls back to WebGL2, keeps saves in local storage and sends nothing anywhere.
 
 | Folder in `game/zest/` | Holds |
