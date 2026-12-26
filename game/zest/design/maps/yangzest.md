@@ -4,7 +4,7 @@ Down a staircase of jade pools and out through the biggest locks in the world.
 
 ![Yangzest](yangzest.webp)
 
-**Status: the level version is built. The staircase is designed, not started.** The staircase needs one-way runs, current and water that isn't level: [ENGINE](../ENGINE.md), sections 1 and 2.
+**Status: the level version is live. The staircase is designed, not started.** The staircase needs one-way runs, current and water that isn't level: [ENGINE](../ENGINE.md), sections 1 and 2.
 
 ## What is built
 
