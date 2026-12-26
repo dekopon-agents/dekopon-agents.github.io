@@ -28,8 +28,29 @@
   --shadow-lg: 0 38px 100px rgba(24, 30, 68, 0.22), 0 12px 28px rgba(0, 0, 0, 0.1);
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  /* Shared layout roles. Use these before adding a local magic number. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-20: 80px;
   --shell: 1200px;
-  --header-height: 74px;
+  --gutter: var(--space-6);
+  --reading-measure: 72ch;
+  --control-height: 44px;
+  --button-height: 48px;
+  --radius-panel: 16px;
+  --radius-pill: 999px;
+  --focus-ring: #5145ca;
+  --focus-halo: #fff;
+  --header-height: 72px;
 }
 
 *,
@@ -116,7 +137,7 @@ pre {
 
 .shell {
   position: relative;
-  width: min(var(--shell), calc(100% - 48px));
+  width: min(var(--shell), calc(100% - var(--gutter) * 2));
   margin-inline: auto;
 }
 
@@ -155,8 +176,9 @@ pre {
 }
 
 :focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 3px;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-halo);
 }
 
 /* Header */
@@ -185,7 +207,7 @@ pre {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 32px;
+  gap: var(--space-6);
 }
 
 .brand {
@@ -214,7 +236,7 @@ pre {
 .desktop-nav {
   display: flex;
   align-items: center;
-  gap: 29px;
+  gap: var(--space-6);
   margin-left: auto;
 }
 
@@ -249,7 +271,7 @@ pre {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
 }
 
 .version-link {
@@ -280,14 +302,14 @@ pre {
 }
 
 .header-github {
-  min-height: 38px;
+  min-height: var(--control-height);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 15px;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
   color: #fff;
   background: var(--navy);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 13px;
   font-weight: 700;
   box-shadow: 0 4px 10px rgba(10, 37, 64, 0.16);
@@ -473,18 +495,18 @@ pre {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .button {
-  min-height: 46px;
+  min-height: var(--button-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 0 20px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 14px;
   font-weight: 720;
   line-height: 1;
@@ -2965,10 +2987,7 @@ pre {
 @media (max-width: 900px) {
   :root {
     --header-height: 68px;
-  }
-
-  .shell {
-    width: min(var(--shell), calc(100% - 40px));
+    --gutter: var(--space-5);
   }
 
   .section {
@@ -2982,14 +3001,14 @@ pre {
   }
 
   .header-github {
-    width: 38px;
+    width: var(--control-height);
     padding: 0;
     justify-content: center;
   }
 
   .menu-toggle {
-    width: 40px;
-    height: 40px;
+    width: var(--control-height);
+    height: var(--control-height);
     display: grid;
     place-content: center;
     gap: 5px;
@@ -3021,7 +3040,9 @@ pre {
     inset: var(--header-height) 0 auto;
     z-index: 99;
     display: grid;
-    padding: 20px;
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    padding: var(--space-3) var(--gutter);
     color: var(--navy);
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid var(--line);
@@ -3037,7 +3058,9 @@ pre {
   .mobile-nav a {
     display: flex;
     justify-content: space-between;
-    padding: 14px 5px;
+    align-items: center;
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-1);
     border-bottom: 1px solid var(--line);
     font-size: 15px;
     font-weight: 700;
@@ -3214,8 +3237,8 @@ pre {
 }
 
 @media (max-width: 650px) {
-  .shell {
-    width: min(var(--shell), calc(100% - 32px));
+  :root {
+    --gutter: var(--space-4);
   }
 
   .section {

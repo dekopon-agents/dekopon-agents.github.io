@@ -1,6 +1,7 @@
-/* Task pages share the brand, not the landing page's hero scale. */
-.field-guide { max-width: 1120px; padding-top: 124px; padding-bottom: 64px; color: #26314a; font-size: 16px; line-height: 1.65; }
-.guide-intro { max-width: 850px; margin-bottom: 24px; }
+/* Prose has a reading measure; diagrams and reference tables retain room. */
+.field-guide { max-width: 1120px; padding-top: calc(var(--header-height) + var(--space-12)); padding-bottom: var(--space-16); color: #26314a; font-size: 16px; line-height: 1.65; }
+.guide-intro { max-width: var(--reading-measure); margin-bottom: var(--space-6); }
+.field-guide :is(section, .guide-intro) > p { max-width: var(--reading-measure); }
 .guide-baseline { font-size: 13px; color: #59647b; }
 .field-guide h1 { font-size: clamp(32px, 4.2vw, 54px); line-height: 1.12; letter-spacing: -.035em; color: #202640; margin: 12px 0 18px; }
 .field-guide h1 code { white-space: nowrap; }
@@ -54,7 +55,7 @@
 .home-page .closing-content h2 { font-size: clamp(30px, 4vw, 48px); }
 .moved-links { display: grid; gap: 12px; }
 @media (max-width: 768px) {
-  .field-guide { padding-top: 100px; }
+  .field-guide { padding-top: calc(var(--header-height) + var(--space-8)); }
   .guide-table th, .guide-table td { padding: 10px 8px; font-size: 14px; }
   .guide-table th:first-child { width: 29%; }
   .workbench-flow, .workbench-example, .pod-processes, .trace-map { grid-template-columns: 1fr; }
