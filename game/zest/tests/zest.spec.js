@@ -277,7 +277,10 @@ test.describe("on a phone that prefers less motion", () => {
         expect(await now()).toMatchObject({ at: "brake", throttle: 0, brake: 1, boosting: false });
         // Taken by a call in the middle of a boost.
         await touch("touchMove", at(50, 90));
+        // The browser may answer before the page has heard of it.
+        await page.evaluate(() => { window.cancelled = new Promise(done => addEventListener("touchcancel", done, { once: true })).then(() => true); });
         await touch("touchCancel");
+        await page.evaluate(() => window.cancelled);
         await step(page, 0.05);
         expect(await now()).toMatchObject({ at: "rest", throttle: 0, brake: 0, boost: false, steer: 0 });
         await step(page, 1);
