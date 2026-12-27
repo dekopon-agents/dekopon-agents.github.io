@@ -43,7 +43,7 @@ One slot, one button. A crate gives you something, and you see what it is before
 | Reamer | Hunts the rider ahead after a 2 s warning. Only the back half of the field gets it |
 | Hand juicer | Stands at one narrow spot on each map. Hit its lever and it squeezes the next rider through |
 
-A leaf shield stops any one hit, and nobody is hit twice within 3 s. On in Weekend Tour, Free Ride and with friends, where the host can switch it off. Never in Time Attack or Stunt Session. Whoever is thrown at decides whether it hit, as with bumps. The live race server already passes these messages on.
+A leaf shield stops any one hit, and nobody is hit twice within 3 s. On in Quick Race, Free Ride and with friends, where the host can switch it off. Never in Time Attack or Stunt Session. Whoever is thrown at decides whether it hit, as with bumps. The live race server already passes these messages on.
 
 In simulation, items leave eight friends 97 to 103 m apart from first to last, against 98 m without, and a rider is hit about 1.9 times in 80 seconds.
 

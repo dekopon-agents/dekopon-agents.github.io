@@ -217,11 +217,12 @@ export class Hud {
 
     end() { this.root.hidden = true; }
 
-    /** The rind lights up where what he took went. */
+    /** The whole slice lights up: what he took went in there. */
     glow() {
-        this.meter.classList.remove("fed");
-        void this.meter.getBoundingClientRect();
-        this.meter.classList.add("fed");
+        const { parentNode: gauge } = this.gauge;
+        gauge.classList.remove("fed");
+        void gauge.offsetWidth;
+        gauge.classList.add("fed");
     }
 
     /** say puts a value into words, and is only asked when it has changed. */

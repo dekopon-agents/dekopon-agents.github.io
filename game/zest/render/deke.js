@@ -13,6 +13,12 @@ export const CRAFT_SCALE = 0.82;
 /** Where hands and boots go on every craft, in the rider group's space. */
 export const FIT = { grip: v(0.291, 0.890, 0.140), foot: v(0.205, 0.485, -0.115), hips: v(0, 0.835, -0.205) };
 
+/** Where his right eye and his left look from, measured from the joint of his head. They are drawn 0.21 further forward: seen at an angle, that would put the spot that crosses them to one side of the middle of his face. */
+export const EYES = [v(-0.117, 0.309, 0.1), v(0.117, 0.309, 0.1)];
+const AHEAD = { x: 0, y: 0 };
+/** How far an iris can go, as a share of the picture of both. They are painted close to his nose, so there is more room away from it. */
+const IN = 0.085, OUT = 0.13;
+
 /** Where hands and boots go for each emote, seated on a craft. */
 const EMOTES = {
     // Turned aside, he waves the far hand so it never crosses his face.
@@ -106,6 +112,12 @@ export class Deke {
         this.root.rotation.set(0, 0, 0);
         this.cake(0);
         this.face("smile");
+        this.look();
+    }
+
+    /** Turn his right eye and his left: right and up as whoever faces him sees it, each from -1 to 1. */
+    look(right = AHEAD, left = AHEAD) {
+        for (const { userData: { gaze } } of this.skin) gaze?.value.set(right.x * (right.x > 0 ? IN : OUT), right.y * -0.075, left.x * (left.x > 0 ? OUT : IN), left.y * -0.075);
     }
 
     show(name, on) { reveal(this.skin, part => part.node === name, on); }

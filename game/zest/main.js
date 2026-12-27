@@ -1,7 +1,9 @@
+import { Vector3 } from "three/webgpu";
 import { resultsOf } from "./render/look.js";
 import { RIDING, VEILED } from "./render/ready.js";
 import { View, tall } from "./render/view.js";
 import { RacerView } from "./render/racer.js";
+import { EYES } from "./render/deke.js";
 import { COURSES, course } from "./courses/index.js";
 import { STEP } from "./sim/craft.js";
 import { settled } from "./sim/plunge.js";
@@ -19,11 +21,14 @@ import { App } from "./ui/app.js";
 const HERO = { torso: "peel-jacket", eyewear: "sunglasses" };
 
 const TAU = Math.PI * 2;
+const seen = [new Vector3(), new Vector3()];
 const smooth = (now, want, dt, rate) => now + (want - now) * Math.min(1, dt * rate);
 
 /** The live scene and its clock. ui/app.js decides which of these scenes is showing. */
 export class Game {
     constructor(canvas, options = {}) {
+        this.cursor = null;
+        this.glance = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
         this.canvas = canvas;
         this.view = new View(canvas, options);
         this.manual = Boolean(options.manual);
@@ -351,6 +356,26 @@ export class Game {
             app?.after(dt);
         } else if (state === "title" || state === "party") this.float(dt);
         else if (state === "garage") this.showroom(dt);
+        this.watch(dt);
+    }
+
+    /** Each of his eyes follows the cursor from where it is, so one held at his nose crosses them. Not while he rides. */
+    watch(dt) {
+        const { state, view: { own, camera }, cursor, glance } = this, deke = (state === "garage" ? this.model : own)?.deke;
+        if (!deke?.bones?.head) return;
+        const on = cursor && state !== "race";
+        if (on) {
+            // It has only just been moved, and three works its matrices out when it draws.
+            camera.updateMatrixWorld();
+            EYES.forEach((eye, i) => deke.bones.head.localToWorld(seen[i].copy(eye)).project(camera));
+        }
+        const apart = Math.hypot((seen[1].x - seen[0].x) * camera.aspect, seen[1].y - seen[0].y);
+        glance.forEach((eye, i) => {
+            const x = on ? (cursor.x - seen[i].x) * camera.aspect : 0, y = on ? cursor.y - seen[i].y : 0, far = Math.hypot(x, y) + apart * 0.2 || 1;
+            eye.x = smooth(eye.x, x / far, dt, 12);
+            eye.y = smooth(eye.y, y / far, dt, 12);
+        });
+        deke.look(...glance);
     }
 
     render() { this.view.render(); }
@@ -431,6 +456,8 @@ const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false, rear:
 
 /** Drag to turn, scroll or pinch to zoom, in the wardrobe and photo mode. */
 function handle(game, app, canvas) {
+    addEventListener("pointermove", e => { game.cursor = e.pointerType === "mouse" ? { x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 } : null; });
+    document.documentElement.addEventListener("pointerleave", () => { game.cursor = null; });
     const touches = new Map();
     let gap = 0;
     canvas.addEventListener("pointerdown", e => {

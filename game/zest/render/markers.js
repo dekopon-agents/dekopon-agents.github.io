@@ -77,6 +77,8 @@ export class Markers {
         if (race.mode === "free" && race.time < 0) return null;
         const { player: p } = race, { buoys } = this.world;
         if (p.cut) {
+            // Between walls there is only one way to go.
+            if (this.world.course.guides) return null;
             const on = race.finale.line(p, 24);
             return on && { ...on, yaw: 0, side: 0, color: "yellow" };
         }

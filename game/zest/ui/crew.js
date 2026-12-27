@@ -117,7 +117,7 @@ export class Crew {
         const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.changer(), this.riders(state.race), this.count]
             : page === "loading" ? [h("h2", "Get ready!"), this.players(state)]
             : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.changer(), this.foot(state, "Again")]
-            : [h("h2", "Race friends"), this.share(), this.players(state), this.setup(state), this.foot(state, "Ready")];
+            : [h("h2", "Race Friends"), this.share(), this.players(state), this.setup(state), this.foot(state, "Ready")];
         this.body.replaceChildren(...[...lines, ...parts].flat().filter(Boolean));
         if (at) this.body.querySelector('[data-id="' + at + '"]')?.focus({ preventScroll: true });
         this.tick();
@@ -240,7 +240,7 @@ export class Crew {
 /** Before the water: a name, if there isn't one yet. */
 export function naming(app, { code, go }) {
     const field = h("input.name-field", { type: "text", maxlength: NAME, autocomplete: "nickname", autocapitalize: "words", spellcheck: false, enterkeyhint: "go", "aria-label": "Your name", value: app.save.data.name });
-    return h("section.panel.narrow", { "aria-label": "Race friends" }, h("h2", "Race friends"), h("form.stack", { onsubmit: e => { e.preventDefault(); app.audio.cue("press"); go(field.value); } },
+    return h("section.panel.narrow", { "aria-label": "Race Friends" }, h("h2", "Race Friends"), h("form.stack", { onsubmit: e => { e.preventDefault(); app.audio.cue("press"); go(field.value); } },
         h("label.stack", "Your name", field), h("button.wide.hot", { type: "submit" }, code ? "Join" : "Go")),
         h("button.wide", { type: "button", onclick: () => { app.audio.cue("back"); app.go("title"); } }, "Back"));
 }

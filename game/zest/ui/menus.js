@@ -1,4 +1,4 @@
-import { card, clock, h, points } from "./dom.js";
+import { card, clock, h, icon, points } from "./dom.js";
 import { COURSES } from "../courses/index.js";
 import { FEATS } from "../save.js";
 import { courseOpen } from "../sim/progress.js";
@@ -9,7 +9,7 @@ import { NAME, cleanName } from "../name.js";
 
 const MEDAL = { gold: "Gold", silver: "Silver", bronze: "Bronze", finish: "Finished" };
 export const MODES = {
-    tour: { label: "Weekend Tour", line: "Three rivals, one trophy." },
+    tour: { label: "Quick Race", line: "Three rivals, one trophy." },
     attack: { label: "Time Attack", line: "Beat the clock, then your ghost." },
     stunt: { label: "Stunt Session", line: "Ninety seconds of showing off." },
     free: { label: "Free Ride", line: "No clock. No rules. Bring the camera." }
@@ -20,16 +20,16 @@ const back = (app, to, label = "Back") => h("button.back", { type: "button", onc
 export const unsaved = save => save.newer ? "Your save is from a newer game. Reload: nothing is saved here." : "This browser isn’t letting the game save. Progress lasts until you close the tab.";
 
 export function title(app) {
-    const go = (label, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, label);
+    const go = (label, picture, action, kind = "") => h("button.wide" + kind, { type: "button", onclick: () => { app.audio.cue("press"); action(); } }, icon(picture), h("span", label));
+    const race = mode => go(MODES[mode].label, mode === "tour" ? "race" : mode, () => app.go("courses", { mode }), mode === "tour" ? ".hot" : "");
     return h("section.title", { "aria-label": "Title" },
         h("img.logo", { src: url("logo"), alt: "Zest Coast", width: 1000, height: 640 }),
         h("p.tagline", "Least privilege. Maximum wake."),
         h("nav.stack",
-            go("Weekend Tour", () => app.go("courses", { mode: "tour" }), ".hot"),
-            go("Race friends", () => app.go("friends")),
-            h("div.pair", go("Time Attack", () => app.go("courses", { mode: "attack" })), go("Stunt Session", () => app.go("courses", { mode: "stunt" }))),
-            h("div.pair", go("Free Ride", () => app.go("courses", { mode: "free" })), go("Wardrobe", () => app.go("wardrobe"))),
-            h("div.small", go("Settings", () => app.go("settings", { from: "title" }), ".quiet"), h("a.wide.quiet", { href: "/play/" }, "Play Nice"), h("a.wide.quiet", { href: "/" }, "Dekopon"))));
+            race("tour"),
+            h("div.pair", go("Race Friends", "friends", () => app.go("friends")), race("free")),
+            h("div.pair", race("attack"), race("stunt")),
+            h("div.besides", go("Wardrobe", "wardrobe", () => app.go("wardrobe"), ".dress"), go("Settings", "settings", () => app.go("settings", { from: "title" }), ".quiet"))));
 }
 
 export function courses(app, { mode }) {
@@ -83,7 +83,7 @@ export function room(app) {
 }
 
 export function calling(app) {
-    return h("section.panel.narrow", { "aria-label": "Race friends" }, h("h2", "Race friends"), h("p", { role: "status" }, "Paddling out…"), back(app, () => app.go("title")));
+    return h("section.panel.narrow", { "aria-label": "Race Friends" }, h("h2", "Race Friends"), h("p", { role: "status" }, "Paddling out…"), back(app, () => app.go("title")));
 }
 
 export function results(app, { results: r, news }) {
@@ -200,7 +200,9 @@ export function settings(app, { from, said }) {
         from === "title" && h("button.quiet", { type: "button", onclick: () => { app.audio.cue("press"); app.go("opening"); } }, "Watch the story again"),
         // Nothing is sent anywhere: whoever it is for gets it from him.
         h("button.quiet", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(app.game.report()); note.textContent = "Copied. Paste it to whoever is fixing the game."; } catch { note.textContent = "Couldn’t copy that."; } } }, "Copy ride report"),
-        note);
+        note,
+        // Not in the middle of a race, which a link would end.
+        from === "title" && h("p.made", "Built with ", h("a", { href: "/" }, "Dekopon"), ". Play other games ", h("a", { href: "/games/", "aria-label": "Play other games" }, "here"), "."));
 }
 
 export const lockText = ({ kind, value, price }) => kind === "points" ? points(price) : kind === "finish" ? "Finish " + COURSES.find(c => c.id === value)?.name : FEATS[value];

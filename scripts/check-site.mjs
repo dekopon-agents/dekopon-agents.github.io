@@ -279,7 +279,7 @@ for (const [old, move] of Object.entries(moves)) {
     }
 }
 const sitemap = await readFile(path.join(outputDirectory, 'sitemap.xml'), 'utf8');
-for (const route of ['/how-it-works/', '/providers/official/']) {
+for (const route of ['/how-it-works/', '/providers/official/', '/games/']) {
     if (!sitemap.includes(`${route}</loc>`)) failures.push(`sitemap missing ${route}`);
 }
 for (const retired of ['/almanac/', '/guides/access/', '/guides/runtime/', '/inference/', '/guides/traces/', '/guides/provider-sdk/']) {

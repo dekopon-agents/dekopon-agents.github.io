@@ -242,7 +242,7 @@ export class App {
         if (mode === "free" && this.save.data.seen.drive) this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
     }
 
-    /** Race friends: a name the first time, then into their room, or a new one. Nothing of this is loaded or asked for before. */
+    /** Race Friends: a name the first time, then into their room, or a new one. Nothing of this is loaded or asked for before. */
     async meet({ code = null, named = false } = {}) {
         const { data } = this.save;
         this.code = code;

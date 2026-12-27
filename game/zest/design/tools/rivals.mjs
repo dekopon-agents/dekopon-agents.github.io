@@ -1,4 +1,4 @@
-// When everybody comes home in Weekend Tour, on every course. No browser.
+// When everybody comes home in Quick Race, on every course. No browser.
 import { readFileSync, readdirSync } from "node:fs";
 const root = process.argv[2] ?? import.meta.dirname + "/../../../..";
 const { World } = await import(root + "/game/zest/sim/world.js"), { Race } = await import(root + "/game/zest/sim/race.js"), { Driver } = await import(root + "/game/zest/sim/ai.js");

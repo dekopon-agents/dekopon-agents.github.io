@@ -105,6 +105,7 @@ export const SHOTS = {
     "flow-sandbox": surprise("sandbox-shoals", "race.time > 2 && player.s > 78 && player.s < 90", "player.s > 84"),
     "flow-sunset": surprise("sunset-zest", "race.time > 2 && player.s > 94 && player.s < 104", "player.s > 98"),
     "flow-home": surprise("yangzest", "player.lap === race.laps - 1 && player.s > race.world.route.length - 14", "player.finish !== null", 2.2),
+    "flow-boost": surprise("yangzest", "race.time > 2 && player.s > 214 && player.s < 240", "player.s > 218", 0, "player.craft.meter = 1; const steer = pilot.steer.bind(pilot); pilot.steer = (...a) => ({ ...steer(...a), throttle: 1, boost: true }); for (let i = 0; i < 45; i++) game.update(1 / 60); game.app.hud.glow();"),
     "flow-loose": surprise("yangzest", "race.time > 2 && player.s > 214 && player.s < 240", "player.s > 218"),
     "flow-spin": surprise("yangzest", "race.time > 2 && player.s > 300 && player.s < 315", "player.s > 316", 0.3, "const b = race.world.buoys[1]; race.spun(player, b); b.kick = 1; for (let i = 0; i < 16; i++) game.update(1 / 60);"),
     "finale-yangzest-before": surprise("yangzest", "!finale.open && !finale.makes(player) && player.s > 440 && player.s < 455", "player.s > 462"),

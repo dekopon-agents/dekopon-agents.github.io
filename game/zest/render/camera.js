@@ -78,8 +78,8 @@ export class Chase {
         this.yaw += turn(heading - this.yaw) * Math.min(1, dt * (c.flying ? 2.2 : 5.2));
         this.air += ((c.flying ? Math.min(1, c.air * 1.8) : 0) - this.air) * Math.min(1, dt * (c.flying ? 3.5 : 2.6));
         this.pull += ((c.boosting ? 1 : tow * 0.6) - this.pull) * Math.min(1, dt * 4);
-        // Fast water: he leaps away from the camera, everything widens, and it takes its time to settle.
-        const rush = Math.min(1, c.rush * 1.4), calm = this.steady ? 0.25 : 1;
+        // Fast water, and his own boost: he leaps away from the camera, everything widens, and it takes its time to settle.
+        const rush = Math.max(Math.min(1, c.rush * 1.4), c.boosting ? 0.8 : 0), calm = this.steady ? 0.25 : 1;
         this.rush += (rush - this.rush) * Math.min(1, dt * (rush > this.rush ? 9 : 1.6));
         if (!this.steady) this.shake = Math.max(this.shake, 0.42 * this.rush);
         this.y += (p.y - this.y) * Math.min(1, dt * (c.flying ? 5 : 6.5));

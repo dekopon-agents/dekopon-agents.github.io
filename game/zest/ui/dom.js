@@ -24,6 +24,18 @@ export const svg = markup => {
     return holder.content.firstChild;
 };
 
+const ICONS = {
+    race: '<path d="M5 21V3m0 1h14l-3 4.5 3 4.5H5"/><path d="M9.5 4v9M14 4v9M5 8.5h11" stroke-width="1.5"/>',
+    friends: '<circle cx="8.5" cy="8" r="3.5"/><path d="M2 20c0-4 3-6.5 6.5-6.5S15 16 15 20"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14c2.5.8 4 3 4 6"/>',
+    attack: '<circle cx="12" cy="14" r="7.5"/><path d="M12 14V9.5M9.5 2.5h5M12 2.5v4M18 6.5l1.5 1.5"/>',
+    stunt: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17.5 1.5v4.8h-4.8"/><path d="m12 8.5 1.100 2.300 2.5.3-1.8 1.700.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.700 2.5-.3Z" fill="currentColor" stroke-width="1"/>',
+    free: '<path d="M2 9c2.5 0 2.5-2.5 5-2.5S9.5 9 12 9s2.5-2.5 5-2.5S19.5 9 22 9M2 17c2.5 0 2.5-2.5 5-2.5S9.5 17 12 17s2.5-2.5 5-2.5 2.5 2.5 5 2.5"/>',
+    wardrobe: '<path d="M10 6.5a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.6V11L3.5 16.5c-1.5 1-.9 3 .9 3h15.2c1.8 0 2.4-2 .9-3L12 11"/>',
+    settings: '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>'
+};
+/** A line drawing that takes the colour of the words beside it. */
+export const icon = name => svg('<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + "</svg>");
+
 export const tenths = seconds => Math.floor(Math.max(0, seconds) * 10 + 1e-6);
 export const clock = seconds => {
     if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "–:––.–";

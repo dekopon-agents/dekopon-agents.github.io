@@ -42,6 +42,14 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .wide.hot { font: 400 1.5rem/1.2 "Zest Display", system-ui, sans-serif; color: #fffaf1; background: var(--coral); border-color: #fffaf1; box-shadow: 0 .28rem 0 #b43f2a; }
 .wide.hot:hover { background: #f77358; }
 .wide.quiet { padding: .35rem .8rem .4rem; font-size: .9em; background: rgb(255 243 224 / .85); }
+.icon { flex: none; width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.title .wide { display: flex; align-items: center; justify-content: center; gap: .55rem; }
+.title .icon { color: #0f7f8c; } .title .hot .icon { color: inherit; }
+/* Not a race: what he wears has a colour of its own, and a little room. */
+.besides { display: grid; gap: .7rem; margin-top: .35rem; }
+.wide.dress { background: var(--gold); border-color: #fffaf1; box-shadow: 0 .28rem 0 #b97a08; }
+.wide.dress:hover { background: #ffdf6b; } .title .dress .icon { color: inherit; }
+.made { text-align: center; font-size: .92em; } .made a { color: var(--deep); }
 .pair { display: flex; gap: .7rem; }
 .pair > * { flex: 1; }
 
@@ -175,7 +183,11 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
 .full .meter { stroke: #ff3d6a; } .boosting .meter { stroke: #ffd23f; }
 .flesh { fill: #ffe9c4; } .wedge { fill: #ecd3a4; transition: fill .15s; } .wedge.on { fill: var(--orange); } .max .wedge.on { fill: #ff6a1f; }
-.meter.fed { animation: fed .5s ease-out; } @keyframes fed { 0% { stroke: #fff; stroke-width: 24; } }
+.hud-gauge.fed { animation: fed .7s ease-out; } .hud-gauge.fed .meter { animation: feed .7s ease-out; } .hud-gauge.fed .rind { animation: rind .7s ease-out; }
+@keyframes fed { 0%, 25% { transform: scale(1.12); filter: drop-shadow(0 0 1rem #ffd23f) brightness(1.15); } }
+@keyframes feed { 0%, 35% { stroke: #ffb300; stroke-width: 19; } }
+@keyframes rind { 0%, 35% { fill: #ffe27a; } }
+.calm .hud-gauge.fed { animation: none; }
 .hud-gauge.boosting svg, .max { animation: hum .12s infinite alternate; }
 .cough { animation: cough .19s infinite alternate; } .cough .wedge.on { fill: #a98f6a; }
 .hud-speed { margin-top: -.1rem; font-size: clamp(1rem, 2.8vmin, 1.5rem); font-variant-numeric: tabular-nums; }
@@ -413,7 +425,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .story-bar .wide, .story-bar .quiet { min-width: 9.1rem; }
   .title { left: max(1rem, env(safe-area-inset-left)); translate: none; width: min(22rem, 46vw); justify-content: center; padding: 0; }
   .title .wide { padding: .3rem .6rem .38rem; }
-  .stack { gap: .45rem; }
+  .stack, .besides { gap: .45rem; } .besides { grid-template-columns: 1fr 1fr; margin-top: .15rem; }
   .logo { width: 11rem; }
   .tagline { display: none; }
   .rail { width: 9.8rem; grid-template-columns: repeat(3, 1fr); padding: .4rem; gap: .25rem; border-radius: 1.2rem; }
@@ -425,7 +437,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
   .course-text b { font-size: 1.1rem; }
   .course .medal { right: .4rem; top: .4rem; width: 2.2rem; height: 2.2rem; }
   .panel:has(> .controls), .settings { width: min(48rem, calc(100vw - 1.6rem)); grid-template-columns: 1fr 1fr; gap: .5rem 1.8rem; }
-  .panel:has(> .controls) > h2, .settings > :is(h2, .note, details[open]) { grid-column: 1 / -1; }
+  .panel:has(> .controls) > h2, .settings > :is(h2, .note, .made, details[open]) { grid-column: 1 / -1; }
   .panel > .controls { grid-area: 2 / 2 / span 5 / 3; align-content: space-evenly; margin: 0; }
   .bench { overflow-x: auto; }
   .swatches { flex: none; flex-wrap: nowrap; max-width: none; }
