@@ -217,6 +217,13 @@ export class Hud {
 
     end() { this.root.hidden = true; }
 
+    /** The rind lights up where what he took went. */
+    glow() {
+        this.meter.classList.remove("fed");
+        void this.meter.getBoundingClientRect();
+        this.meter.classList.add("fed");
+    }
+
     /** say puts a value into words, and is only asked when it has changed. */
     text(key, element, value, say = String) {
         if (this.last[key] === value) return;
@@ -236,6 +243,8 @@ export class Hud {
         if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
+        const home = p.finish !== null;
+        if (this.last.home !== home) { this.last.home = home; this.root.classList.toggle("home", home); }
         this.shown = this.shown === undefined || p.score < this.shown ? p.score : this.shown + (p.score - this.shown) * Math.min(1, dt * 9);
         if (p.score - this.shown < 1) this.shown = p.score;
         this.text("score", this.score, Math.round(this.shown), points);
@@ -251,10 +260,10 @@ export class Hud {
         }
         const chain = p.chainLeft > 0 ? Math.min(5, new Set(p.chain).size) : 0;
         if (this.last.chain !== chain) { this.last.chain = chain; this.chain.textContent = chain > 1 ? "×" + chain : ""; }
-        const holding = (p.shield ? "shield " : "") + (p.bucket ? "bucket" : "");
+        const holding = p.shield;
         if (this.last.holding !== holding) {
             this.last.holding = holding;
-            this.holding.replaceChildren(...[p.shield && ["leaf-shield", "Leaf shield"], p.bucket && ["bucket-spade", "Bucket"]].filter(Boolean).map(([id, alt]) => h("img", { src: "/assets/zest/cards/" + id + ".webp", alt })));
+            this.holding.replaceChildren(...holding ? [h("img", { src: "/assets/zest/cards/leaf-shield.webp", alt: "Leaf shield" })] : []);
         }
         this.app.input.touch.flying = c.flying;
         const heading = headingOf(this.app.view.camera.quaternion);
@@ -425,8 +434,9 @@ export class Hud {
             if (e.level === 5) this.pop("Max zest!", null, "good"); else this.tell("Engine " + e.level);
             if (e.level > 1) this.learnt("flow");
         }
+        if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
         if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");
-        if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every buoy!" : "Buoy " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");
+        if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every seed!" : "Seed " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");
         if (e.type === "wipeout") this.tell(e.sandy ? "Fresh sandbox" : "Splash!");
         if (e.type === "lap" && !e.last) this.tell("Lap " + e.lap);
         if (e.type === "buoy-miss") this.pop("Keep " + (e.buoy.color === "red" ? "right of red" : "left of yellow"), null, "bad.wrong");
@@ -446,7 +456,7 @@ export class Hud {
             this.pop("Golden Dekopon!", !pays ? null : had ? "You have this one" : "+100 Peel Points", "gold");
         }
         // What he holds is beside the map. What it is for is said once.
-        const good = e.type === "pickup" && { "bucket-spade": ["Bucket & spade", "keeps your engine through a spill"], "leaf-shield": ["Leaf shield", "takes one knock"] }[e.kind];
+        const good = e.type === "pickup" && { "leaf-shield": ["Leaf shield", "takes one knock"] }[e.kind];
         if (good) { if (app.save.data.seen[e.kind]) this.tell(good[0]); else { this.learnt(e.kind); this.pop(...good, "good"); } }
         if (e.type === "pass") this.remark(race, e.place + 1, 2);
         if (e.type === "passed") this.remark(race, e.place - 1, 1);

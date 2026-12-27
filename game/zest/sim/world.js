@@ -66,7 +66,7 @@ export class World {
             this.pickups.push({ id: this.pickups.length, kind, x: at.x, z: at.z, lift });
         }
         /** Buoys to pick up. */
-        this.loose = this.pickups.filter(p => p.kind === "buoy-yellow").length;
+        this.loose = this.pickups.filter(p => p.kind === "dekopon-seed").length;
         this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
         this.fans = course.fans ?? [];
         this.garden = made.garden ?? garden(this);

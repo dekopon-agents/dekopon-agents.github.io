@@ -118,5 +118,5 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 
 - `buoys` are then only markers. Red ones on sharp bends are enough. Whoever hits one spins once round and rides on, as on every map.
 - `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Try each alone before keeping it: on the wrong side of a bend it throws him at the next wall. Lay them on more than one way round.
-- `buoy-yellow` in `pickups` floats free and is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
+- `dekopon-seed` in `pickups` is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
 - No arrow points the way, so signs, markers, strips, arches and walls have to. The test that says so counts them.

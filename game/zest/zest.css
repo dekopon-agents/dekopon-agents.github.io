@@ -132,6 +132,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud.away, [data-screen="pause"] .hud, [data-screen="switch"] .hud, [data-screen="settings"] .hud { opacity: 0; visibility: hidden; }
 .hud-left, .hud-middle, .hud-right, .hud-place, .hud-lap, .hud-time, .hud-score, .hud-chain, .hud-speed, .hud-big { paint-order: stroke fill; -webkit-text-stroke: .34em rgb(12 78 92 / .92); text-stroke: .34em rgb(12 78 92 / .92); }
 .hud-left { position: absolute; left: var(--l); top: var(--t); }
+/* Over the line there is nothing left to ride by. */
+.hud :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .hud-holding, .touch-pad, .slide) { transition: opacity .5s; }
+.hud.home :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .hud-holding, .touch-pad, .slide) { opacity: 0; }
 .hud-place { line-height: .95; }
 .hud-place b { font-size: clamp(4rem, 13vmin, 7.2rem); font-weight: 400; color: var(--gold); }
 .hud-place small { font-size: clamp(1.5rem, 4.6vmin, 2.6rem); color: var(--gold); }
@@ -172,6 +175,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
 .full .meter { stroke: #ff3d6a; } .boosting .meter { stroke: #ffd23f; }
 .flesh { fill: #ffe9c4; } .wedge { fill: #ecd3a4; transition: fill .15s; } .wedge.on { fill: var(--orange); } .max .wedge.on { fill: #ff6a1f; }
+.meter.fed { animation: fed .5s ease-out; } @keyframes fed { 0% { stroke: #fff; stroke-width: 24; } }
 .hud-gauge.boosting svg, .max { animation: hum .12s infinite alternate; }
 .cough { animation: cough .19s infinite alternate; } .cough .wedge.on { fill: #a98f6a; }
 .hud-speed { margin-top: -.1rem; font-size: clamp(1rem, 2.8vmin, 1.5rem); font-variant-numeric: tabular-nums; }

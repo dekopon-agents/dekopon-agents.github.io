@@ -201,15 +201,31 @@ test("fast water carries whoever goes its way, and saves him time", () => {
     for (const o of FLOWING.strips) for (let d = -o.long / 2; d <= o.long / 2; d += 2) assert.ok(FLOWING.terrain.depth(o.x + o.sin * d, o.z + o.cos * d) > 1, "deep enough");
 });
 
-test("loose buoys are picked up once each, and the results count them", () => {
-    const race = new Race(FLOWING, { mode: "tour", rivals: [] }), { player } = race, c = player.craft, loose = FLOWING.pickups.filter(p => p.kind === "buoy-yellow");
+test("seeds are picked up once each, and the results count them", () => {
+    const race = new Race(FLOWING, { mode: "tour", rivals: [] }), { player } = race, c = player.craft, loose = FLOWING.pickups.filter(p => p.kind === "dekopon-seed");
     race.time = 1;
-    assert.deepEqual([loose.length, race.results().buoys], [FLOWING.loose, { clean: 0, missed: FLOWING.loose }]);
+    assert.deepEqual([loose.length, race.results().seeds], [FLOWING.loose, { got: 0, of: FLOWING.loose }]);
     for (const p of [...loose, loose[0]]) { Object.assign(c, { x: p.x, z: p.z, y: FLOWING.surface(p.x, p.z, race.clock), flying: false, down: 0 }); race.collect(player, race.clock); race.clock += 40; }
-    assert.deepEqual(race.results().buoys, { clean: FLOWING.loose, missed: 0 });
+    assert.deepEqual(race.results().seeds, { got: FLOWING.loose, of: FLOWING.loose });
     assert.equal(player.score, loose.length * 250 + 5000);
     // Golden ones keep the numbers that saves know them by.
-    assert.ok(FLOWING.pickups.findLastIndex(p => p.kind !== "buoy-yellow") < FLOWING.pickups.findIndex(p => p.kind === "buoy-yellow"));
+    assert.ok(FLOWING.pickups.findLastIndex(p => p.kind !== "dekopon-seed") < FLOWING.pickups.findIndex(p => p.kind === "dekopon-seed"));
+});
+
+test("a duck lies only where a rival is there to look round at it", () => {
+    const got = (mode, rivals) => { const race = new Race(FLOWING, { mode, rivals }), { player } = race, p = FLOWING.pickups.find(p => p.kind === "rubber-duck"); race.time = 1; Object.assign(player.craft, { x: p.x, z: p.z, y: FLOWING.surface(p.x, p.z, race.clock) }); race.collect(player, race.clock); return race.drain().filter(e => e.type === "duck").length + race.taken.size; };
+    assert.deepEqual([got("tour"), got("attack"), got("free")], [2, 0, 0]);
+});
+
+test("over the line he rides on along the course by himself, whatever is held", () => {
+    for (const world of WORLDS) {
+        const race = new Race(world, { mode: "tour", player: null }), { player } = race, pilot = new Driver(PILOT, 1);
+        while (player.finish === null && race.time < 200) race.step(pilot.steer(player, world, race.clock));
+        const from = player.travelled, places = race.results().order;
+        for (let i = 0; i < 60 * 5; i++) race.step({ throttle: 0, brake: 1, steer: 1, hop: true, boost: false });
+        assert.ok(player.travelled - from > 45 && player.craft.down === 0, world.course.name + ": " + (player.travelled - from));
+        for (const r of places) assert.ok(r.time >= player.finish - 0.01 || r.place < player.place, "nobody behind him is given a better time");
+    }
 });
 
 test("Zest Boost is faster and runs out", () => {
@@ -973,7 +989,7 @@ test("the lock is a way round like any other: on any lap, paid once, and nothing
     const { finale: site, route } = LOCKED, laps = new Set(), { pins, backs } = posts.signs(LOCKED);
     for (const post of [...pins, ...backs]) assert.ok(site.on(post).off > site.wide, "a keep-out sign in the lock");
     let through = 0;
-    for (let seed = 1; seed <= 12; seed++) {
+    for (let seed = 1; seed <= 24; seed++) {
         const race = new Race(LOCKED, { seed, player: new Driver({ ...PILOT, dare: true }, seed) }), { player } = race;
         let paid = 0;
         while (!race.done && race.time < 200) {
@@ -985,7 +1001,7 @@ test("the lock is a way round like any other: on any lap, paid once, and nothing
         assert.ok(player.finish && paid <= 1 && player.bonus === paid * 10000);
         through += paid;
     }
-    assert.ok(through >= 5, through + " of 12");
+    assert.ok(through >= 10, through + " of 24");
     assert.equal(laps.size, 2, "not only on the last lap");
     // Shut behind him, he is still where he should be.
     const race = new Race(LOCKED, { mode: "tour", rivals: [] }), { player } = race, { spot } = site.part(60), [x, z] = site.at(60);

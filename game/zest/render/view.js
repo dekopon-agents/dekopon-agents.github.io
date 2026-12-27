@@ -38,9 +38,9 @@ const BED = 512;
 const LURE = 85;
 /** How high up the beach the fans' rope runs. */
 const FENCE = 0.6;
-/** How big each hangs over the water, where that isn't 1.1. A loose buoy is a toy of the moored ones. */
-const SIZES = { "golden-dekopon": 1.25, "buoy-yellow": 0.55 };
-const PICKUPS = ["zest-segment", "golden-dekopon", "buoy-yellow", "leaf-shield", "rubber-duck", "bucket-spade", "token-mustache", "token-sunglasses", "token-boot"];
+/** How big each hangs over the water, where that isn't 1.1. */
+const SIZES = { "golden-dekopon": 1.25, "dekopon-seed": 0.9 };
+const PICKUPS = ["zest-segment", "golden-dekopon", "dekopon-seed", "leaf-shield", "rubber-duck", "token-mustache", "token-sunglasses", "token-boot"];
 /** What stands on the bed with its feet in the sea. */
 const ROOTED = ["cedar-arch", "start-banner", "basalt-arch"];
 /** Froth further off than this is too small to see, and how far under the surface a thing that floats is drawn. */
@@ -203,7 +203,7 @@ export class View {
     /** Everything a course is made of, from the server and ready to stand. Resolves to its fans, or null. */
     async prepare(course, dark = this.dark, stocked = true, botanical = this.botanical) {
         const kits = new Set(course.kits ?? ["course", "beach", "land"]);
-        if (stocked) kits.add("pickups"); else kits.delete("pickups");
+        if (stocked) kits.add("pickups").add("seeds"); else kits.delete("pickups");
         if (stocked) void this.wildlife(course);
         const [fans] = await Promise.all([this.stage.model(CROWDS[castOf({ botanical })].file).catch(() => null), this.fetch(lookOf(course, dark)), this.props.load(...kits)]);
         return fans;
@@ -365,7 +365,7 @@ export class View {
     async stock() {
         const { world, props, place } = this;
         if (this.stocked) return;
-        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups")]);
+        const [wildlife] = await Promise.all([this.wildlife(world.course), props.load("pickups", "seeds")]);
         if (this.stocked || this.world !== world) return;
         this.stocked = true;
         // Some of what stands on a course comes with the pickups.
@@ -503,7 +503,7 @@ export class View {
     }
 
     sparkle({ kind, x, z, racer }) {
-        const colors = { "golden-dekopon": [0, 0, 1, 5], "zest-segment": [0, 1], "leaf-shield": [4, 5], "rubber-duck": [0, 5], "bucket-spade": [3, 0], "buoy-yellow": [0, 1] }[kind] ?? [0, 5];
+        const colors = { "golden-dekopon": [0, 0, 1, 5], "zest-segment": [0, 1], "leaf-shield": [4, 5], "rubber-duck": [0, 5], "dekopon-seed": [0, 1] }[kind] ?? [0, 5];
         this.sparks.glint(x, racer.craft.y + 0.8, z, colors, kind === "golden-dekopon" ? 34 : 9);
     }
 
@@ -762,7 +762,8 @@ export class View {
         for (const rock of world.rocks) if (Math.abs(rock.x - focus.x) < 40 && Math.abs(rock.z - focus.z) < 40) wake.stamp(rock.x, rock.z, rock.r * 1.5, 0.45 * dt);
         for (const { kind, list } of this.pickups) for (const p of list) {
             const until = race?.taken.get(p.id);
-            const gone = until !== undefined && (ONCE.has(kind) || until > race.clock);
+            const gone = this.chase.parted || until !== undefined && (ONCE.has(kind) || until > race.clock);
+            if (kind === "rubber-duck" && !(race && race.fooled(race.player))) { p.shown = 0; continue; }
             p.shown = Math.max(0, Math.min(1, (p.shown ?? 1) + (gone ? -dt * 7 : dt * 3)));
         }
         if (this.crowd) {

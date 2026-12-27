@@ -350,7 +350,7 @@ test.describe("on a phone that prefers less motion", () => {
                 const { app, race } = window.game, { hud } = app;
                 app.save.data.settings.swapped = swapped;
                 hud.swap();
-                Object.assign(race.player, { wrong: 9, shield: true, bucket: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
+                Object.assign(race.player, { wrong: 9, shield: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
                 hud.shown = 12340;
                 hud.hint("Limey: “I brought a towel, a snack and a plan”");
                 hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");

@@ -12,6 +12,7 @@ import { Worlds } from "./worlds.js";
 import { Latest } from "./latest.js";
 import { Beat, Judge } from "./pace.js";
 import { Flight, machine } from "./flight.js";
+import { PARTED } from "./render/camera.js";
 import { App } from "./ui/app.js";
 
 /** The poster outfit. */
@@ -208,6 +209,8 @@ export class Game {
         for (const event of race.drain()) this.happened(event);
         friends?.report();
         const c = race.player.craft;
+        // The others may be a while yet, so then he is followed again.
+        if (friends && view.chase.parted?.time > PARTED) view.chase.reset(c);
         // Among friends his own clothes may still be on their way.
         if (!player) return;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
@@ -263,6 +266,7 @@ export class Game {
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
+        if (mine && event.type === "finish") { view.chase.part(c); view.own.play(this.outfit.emote, 1.8); }
         if (event.type === "show") view.life?.show(event.racer, event.grand);
         if (event.type === "pinch") view.life?.pinched(event);
         if (event.type === "finale" && event.stage === "paid") view.finale?.paid(event.racer);
