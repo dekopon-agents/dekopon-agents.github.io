@@ -51,7 +51,8 @@ test("whoever parks by a crab is pinched, hops, and loses nothing", () => {
         const rest = c.y, seen = steps(race, 4, () => { highest = Math.max(highest, c.y - rest); });
         assert.equal(seen.filter(e => e.type === "pinch").length, 1, world.course.id + ": one pinch and then some peace");
         assert.ok(highest > 0.35 && highest < 1.6, "hopped " + highest);
-        assert.equal(c.level, 3);
+        // Where the engine builds by riding, parking is what costs him.
+        if (!world.flow) assert.equal(c.level, 3);
         assert.equal(player.wipeouts, 0);
         // Wet sand at low water slides him off, so he is held where he parked.
         assert.ok(steps(race, 9, () => Object.assign(c, { x, z, vx: 0, vz: 0 })).some(e => e.type === "pinch"), "but not for ever");
@@ -162,12 +163,14 @@ test("botanical mode changes who races and nothing else", () => {
 });
 
 test("the vegetables ride as well as the fruit", () => {
-    const home = (world, botanical) => {
-        const race = new Race(world, { botanical });
+    const home = (world, botanical, seed) => {
+        const race = new Race(world, { botanical, seed });
         while (race.racers.slice(1).some(r => r.finish === null) && race.time < 200) race.step(REST);
         return race.racers.slice(1).map(r => r.finish);
     };
-    const world = WORLDS[0], plain = home(world, false), green = home(world, true), best = list => Math.min(...list);
-    assert.ok(green.every(Boolean), "all of them finish");
-    assert.ok(Math.abs(best(green) - best(plain)) < best(plain) * 0.05, green + " against " + plain);
+    // Which fast water each fancies is chance, so one race says little.
+    const world = WORLDS[0], races = botanical => [1, 2, 3, 4].map(seed => home(world, botanical, seed)), best = list => list.reduce((sum, times) => sum + Math.min(...times), 0) / list.length;
+    const plain = races(false), green = races(true);
+    assert.ok(green.flat().every(Boolean), "all of them finish");
+    assert.ok(Math.abs(best(green) - best(plain)) < best(plain) * 0.05, best(green) + " against " + best(plain));
 });

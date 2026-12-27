@@ -45,6 +45,13 @@ function write(table, i, part) {
     table.shown.array[i].set(shown ? 1 : 0, part.opacity, SANDY.has(kind) ? 1 : 0, kind === "eye" || kind === "peel" ? 0 : 1);
 }
 
+/** Both eyes are one picture, side by side. Moving a half under its eye turns that iris, and past the edge of the half there is only white. gaze: his right eye's move, then his left's. */
+function eyes(map, gaze) {
+    const at = uv(), left = at.x.greaterThan(0.5), from = at.sub(left.select(gaze.zw, gaze.xy)), half = left.select(0.5, 0.0), across = from.x.sub(half);
+    const white = across.lessThan(0.006).or(across.greaterThan(0.494));
+    return mix(texture(map, vec2(from.x, from.y.clamp(0.01, 0.99))).rgb, vec3(1, 0.955, 0.92), white.select(1.0, 0.0));
+}
+
 /** parts: what each row stands for. maps: the atlas, any of which may be missing. */
 export function build(parts, maps) {
     const table = Object.fromEntries(NAMES.map(name => [name, uniformArray(Array.from({ length: ROWS }, () => new THREE.Vector4()))]));
@@ -53,7 +60,8 @@ export function build(parts, maps) {
     const paint = table.paint.element(at), skin = table.skin.element(at), more = table.more.element(at);
     const mapped = paint.a.greaterThan(0).select(1.0, 0.0);
     const m = new THREE[detail.full ? "MeshPhysicalNodeMaterial" : "MeshStandardNodeMaterial"]({ side: THREE.DoubleSide });
-    const plain = maps.map ? paint.rgb.mul(mix(vec3(1), texture(maps.map).rgb, mapped)) : paint.rgb;
+    const gaze = parts.some(part => part.kind === "eye" && part.textured) ? uniform(new THREE.Vector4()) : null;
+    const plain = maps.map ? paint.rgb.mul(mix(vec3(1), gaze ? eyes(maps.map, gaze) : texture(maps.map).rgb, mapped)) : paint.rgb;
     // 1 while Deke sits where he landed, with half the beach still stuck to him.
     const sandy = uniform(0), dusty = detail.full && parts.some(part => part.kind === "peel");
     const cake = Fn(() => {
@@ -107,7 +115,7 @@ export function build(parts, maps) {
     // Hidden rows fold away to nothing.
     m.place = p => p.mul(table.shown.element(row.add(0.5).toInt()).x);
     m.positionNode = m.place(positionLocal);
-    m.userData = { parts, maps, table, sandy };
+    m.userData = { parts, maps, table, sandy, gaze };
     return m;
 }
 

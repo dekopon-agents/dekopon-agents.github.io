@@ -155,7 +155,7 @@ export class RacerView {
         const ahead = ax * sin + az * cos, side = ax * cos - az * sin;
 
         // He tucks for boost, stands off a launch and folds into a landing.
-        const tuck = c.trick ? 0.75 : c.flying ? 0.05 : 0.14 + (c.boosting ? 0.5 : 0) + c.landing * 0.9 + Math.min(0.25, speed / 90);
+        const tuck = c.trick ? 0.75 : c.flying ? 0.05 : 0.14 + (c.boosting || c.rush ? 0.5 : 0) + c.landing * 0.9 + Math.min(0.25, speed / 90);
         this.crouch += (tuck - this.crouch) * toward(c.landing > 0.5 ? 26 : 9);
         this.look += ((racer.gaze ?? (c.steer ?? 0) * -0.42) - this.look) * Math.min(1, dt * 7);
         this.squash += (c.landing - this.squash) * toward(20);
@@ -174,7 +174,7 @@ export class RacerView {
             deke.ride({ crouch: this.crouch, lift: this.lift, into: this.into + this.heave * 1.5, roll: at.roll, lean: at.lean + (c.steer ?? 0) * 0.15, pitch: at.pitch * 0.6 + this.heave * 0.9, look: this.look, nod: (c.flying ? this.brace * 0.22 - 0.10 : 0) + this.heave * 0.5, emote: e?.name, ease, time: t });
             deke.flutter(Math.min(dt, 0.05), clamp(side * 1.1, 45), clamp(-ahead * 1.3 - speed * 0.9 + ay * 0.5, 55), t, e?.name === "leaf-spin" ? e.time * 14 : 0);
         }
-        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 || racer.ouch > 0 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
+        if (!this.sat) deke.face(c.down > 0 || c.spinout > 0 || c.whirl > 0 || own.sat && Math.hypot(at.x - own.sat.x, at.z - own.sat.z) < 24 || racer.ouch > 0 ? "oh" : c.flying && c.air > 0.25 || c.boosting || e || racer.cheer > 0 ? "laugh" : "smile");
         this.press(dt, c, at, speed, sin, cos);
         this.wet(dt, c, at, speed, sin, cos, racer);
         // The sand that came up with him takes a while to rinse off.
@@ -343,7 +343,7 @@ export class RacerView {
                 }
                 // Air and water from the jet come up in lumps a little way behind the nozzle.
                 // Until he gets going it all comes up in one place, so there is less of it.
-                const thrust = c.throttle * (c.boosting ? 1.4 : 0.65) * (0.35 + 0.65 * Math.min(1, speed / 9));
+                const thrust = c.throttle * (c.boosting || c.rush ? 1.4 : 0.65) * (0.35 + 0.65 * Math.min(1, speed / 9));
                 put(-1.15, 0, 0.40, 0.17 * power, { air: (0.14 + thrust * 0.30) * airy });
                 // Of the riders further off there is one lump to see.
                 for (let k = this.rank < 4 ? 0 : 2; k < 3; k++) put(-1.45 - Math.random() * 1.7, either() * 0.34, 0.22 + Math.random() * 0.22, thrust * 0.18,
@@ -397,7 +397,7 @@ export class RacerView {
         this.above = wash.above;
         // The jet has nothing to push against but water until he gets going, so all of it goes up.
         this.stood = speed < 3 ? 1 : Math.max(0, this.stood - dt * 0.5);
-        const tail = c.boosting || c.vx * sin + c.vz * cos < -0.5 ? 0 : c.throttle * this.stood * Math.min(1, Math.max(0, (17 - speed) / 9)), slow = speed < 4;
+        const tail = c.boosting || c.rush || c.vx * sin + c.vz * cos < -0.5 ? 0 : c.throttle * this.stood * Math.min(1, Math.max(0, (17 - speed) / 9)), slow = speed < 4;
         if (c.flying || c.down > 0 || wash.above > 0.35 || slow && tail < 0.05 || wet < 0.1 || !near) {
             for (const edge of this.edges) edge.cut();
             return;
@@ -430,7 +430,7 @@ export class RacerView {
                 for (let n = rolls(1.5 * tail * near * calm, ticks * 5 * spray.scale); n > 0; n--) spray.drip(1, x, wash.level + 0.1, z, [tip[0], up * (0.75 + Math.random() * 0.4), tip[2]], c.vx * 0.35, c.vz * 0.35, 0.10);
                 continue;
             }
-            if (!c.boosting) { edge.cut(); continue; }
+            if (!c.boosting && !c.rush) { edge.cut(); continue; }
             const [x, z] = spot(-1.0, s * 0.05), up = (4.3 + 0.5 * Math.sin(t * 27 + s)) * calm, tip = flung(-0.4, s * 0.8, up, 0.84);
             edge.put(dt, x, z, flung(-0.4, 0, up * 0.7, 0.84), tip, 0.66 * wet);
             for (let n = rolls(0.8 * near * calm, ticks * 3 * spray.scale); n > 0; n--) spray.drip(1, x, wash.level + 0.1, z, tip, c.vx * 0.84, c.vz * 0.84);

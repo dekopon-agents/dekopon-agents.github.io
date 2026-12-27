@@ -84,3 +84,7 @@
 }
 .site-footer .footer-links a { font-size: 13px; }
 .site-footer .footer-links h2 { font-size: 14px; }
+/* One panel for each game, side by side while both have room. */
+.field-guide .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-8) var(--space-6); margin: 24px 0 0; padding: 0; list-style: none; }
+.games img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-panel); }
+.games h2 { margin: 16px 0 0; }

@@ -63,7 +63,7 @@ export const SHOTS = {
     // The wardrobe, craft and props sheets, cell by cell.
     ...Object.fromEntries(PRESETS.map(({ id, outfit }) => ["sheet-" + id, { width: 584, height: 816, setup: new Function("game", "return window.poses.studio(game, { backdrop: '#fdf3ea', yaw: 4, from: [0, 0.92, 5.45], at: [0, 0.775, 0], outfit: " + JSON.stringify({ ...BASE, ...outfit }) + " })") }])),
     ...Object.fromEntries(["zest-runner", "cedar-cutter", "broker-bullet", "sandbox-skiff", "duck-craft", "disco-deco"].map(id => ["sheet-" + id, { width: 1016, height: 1016, setup: new Function("game", "return window.poses.studio(game, { backdrop: '#b9fbf7', craft: 'only', yaw: -43, fov: 17, from: [0, 2.0, 5.1], at: [0, 0.68, 0], outfit: { craft: '" + id + "' } })") }])),
-    ...Object.fromEntries([["zest-segment", "pickups", 0], ["golden-dekopon", "pickups", 0], ["buoy-red", "course", 0], ["buoy-yellow", "course", 0], ["cedar-arch", "cove", 0], ["leaf-shield", "pickups", 0], ["rubber-duck", "pickups", -40], ["bucket-spade", "pickups", 0], ["token-mustache", "pickups", 0], ["token-sunglasses", "pickups", 0], ["token-boot", "pickups", -50], ["trophy", "pickups", 0], ["trophy-cup", "pickups", 0]].map(([name, kit, yaw]) => ["sheet-" + name, { width: 720, height: 720, setup: new Function("game", "return window.poses.exhibit(game, { name: '" + name + "', kit: '" + kit + "', yaw: " + yaw + " })") }])),
+    ...Object.fromEntries([["zest-segment", "pickups", 0], ["golden-dekopon", "pickups", 0], ["buoy-red", "course", 0], ["buoy-yellow", "course", 0], ["dekopon-seed", "seeds", 0], ["cedar-arch", "cove", 0], ["leaf-shield", "pickups", 0], ["rubber-duck", "pickups", -40], ["bucket-spade", "pickups", 0], ["token-mustache", "pickups", 0], ["token-sunglasses", "pickups", 0], ["token-boot", "pickups", -50], ["trophy", "pickups", 0], ["trophy-cup", "pickups", 0]].map(([name, kit, yaw]) => ["sheet-" + name, { width: 720, height: 720, setup: new Function("game", "return window.poses.exhibit(game, { name: '" + name + "', kit: '" + kit + "', yaw: " + yaw + " })") }])),
     // The opening's own pictures. Panel one is painted.
     ...Object.fromEntries(["customs", "bump", "friends", "squeeze", "race"].map((name, i) => ["panel-" + (i + 2), { width: 1200, height: 1200, into: "art/story-" + (i + 2) + ".webp", size: [1200, 1200], fine: 0.72, setup: new Function("game", "return window.poses.story." + name + "(game, window.tweak)") }])),
     // Storyboard panels three to six.
@@ -97,6 +97,17 @@ export const SHOTS = {
     "finale-sunset-zest-open": surprise("sunset-zest", "player.lap === 1 && player.s > 480 && player.s < 640", "u() > -26"),
     "finale-sunset-zest-leap": surprise("sunset-zest", "player.lap === 1 && player.s > 540 && u() > -40", "player.leap && player.craft.air > 1.3"),
     "finale-sunset-zest-paid": surprise("sunset-zest", "player.lap === 1 && player.s > 540 && u() > -40", "player.bonus", 1.9),
+    "flow-strip": surprise("yangzest", "race.time > 2 && player.s > 106 && player.s < 120", "player.s > 114"),
+    "flow-far": surprise("yangzest", "race.time > 2 && player.s > 180 && player.s < 200", "player.s > 184"),
+    "flow-rush": surprise("yangzest", "race.time > 2 && player.s > 500 && !player.cut && player.craft.rush > 1", "player.craft.rush > 0.6", 0.2),
+    "flow-sunny": surprise("sunny-side-up", "race.time > 2 && player.s > 120 && player.s < 132", "player.s > 128"),
+    "flow-cedar": surprise("cedar-cove", "race.time > 2 && player.s > 214 && player.s < 224", "player.s > 218"),
+    "flow-sandbox": surprise("sandbox-shoals", "race.time > 2 && player.s > 78 && player.s < 90", "player.s > 84"),
+    "flow-sunset": surprise("sunset-zest", "race.time > 2 && player.s > 94 && player.s < 104", "player.s > 98"),
+    "flow-home": surprise("yangzest", "player.lap === race.laps - 1 && player.s > race.world.route.length - 14", "player.finish !== null", 2.2),
+    "flow-boost": surprise("yangzest", "race.time > 2 && player.s > 214 && player.s < 240", "player.s > 218", 0, "player.craft.meter = 1; const steer = pilot.steer.bind(pilot); pilot.steer = (...a) => ({ ...steer(...a), throttle: 1, boost: true }); for (let i = 0; i < 45; i++) game.update(1 / 60); game.app.hud.glow();"),
+    "flow-loose": surprise("yangzest", "race.time > 2 && player.s > 214 && player.s < 240", "player.s > 218"),
+    "flow-spin": surprise("yangzest", "race.time > 2 && player.s > 300 && player.s < 315", "player.s > 316", 0.3, "const b = race.world.buoys[1]; race.spun(player, b); b.kick = 1; for (let i = 0; i < 16; i++) game.update(1 / 60);"),
     "finale-yangzest-before": surprise("yangzest", "!finale.open && !finale.makes(player) && player.s > 440 && player.s < 455", "player.s > 462"),
     "finale-yangzest-open": surprise("yangzest", "finale.makes(player) && player.s > 440 && player.s < 455", "player.s > 462"),
     "finale-yangzest-through": surprise("yangzest", "player.cut", "player.cut && player.s > 500"),

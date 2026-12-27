@@ -12,6 +12,7 @@ import { Overtaken } from "../latest.js";
 import { cleanName } from "../name.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
+import { PARTED } from "../render/camera.js";
 
 const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
 const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
@@ -241,7 +242,7 @@ export class App {
         if (mode === "free" && this.save.data.seen.drive) this.hud.hint(this.key("wave", 1), " waves. ", this.key("pause", 1), " has the camera.");
     }
 
-    /** Race friends: a name the first time, then into their room, or a new one. Nothing of this is loaded or asked for before. */
+    /** Race Friends: a name the first time, then into their room, or a new one. Nothing of this is loaded or asked for before. */
     async meet({ code = null, named = false } = {}) {
         const { data } = this.save;
         this.code = code;
@@ -376,12 +377,12 @@ export class App {
         const { race } = this.game;
         this.hud.update(race, dt);
         this.recorder?.add(race);
-        this.audio.ride(race.player.craft, race.clock, race.player.tow);
+        this.audio.ride(race.player.craft, race.clock, race.player.tow, this.view.chase.away);
         this.friends?.crew.update();
         if (this.screen === "race" && this.input.took("pause")) return this.pause();
         if (this.over) {
             this.over += dt;
-            if (this.over > (race.player.finish !== null ? 2.6 : 1.2) && !this.settled) this.finish();
+            if (this.over > (race.player.finish !== null ? PARTED : 1.2) && !this.settled) this.finish();
         }
     }
 

@@ -217,6 +217,14 @@ export class Hud {
 
     end() { this.root.hidden = true; }
 
+    /** The whole slice lights up: what he took went in there. */
+    glow() {
+        const { parentNode: gauge } = this.gauge;
+        gauge.classList.remove("fed");
+        void gauge.offsetWidth;
+        gauge.classList.add("fed");
+    }
+
     /** say puts a value into words, and is only asked when it has changed. */
     text(key, element, value, say = String) {
         if (this.last[key] === value) return;
@@ -236,6 +244,8 @@ export class Hud {
         if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
+        const home = p.finish !== null;
+        if (this.last.home !== home) { this.last.home = home; this.root.classList.toggle("home", home); }
         this.shown = this.shown === undefined || p.score < this.shown ? p.score : this.shown + (p.score - this.shown) * Math.min(1, dt * 9);
         if (p.score - this.shown < 1) this.shown = p.score;
         this.text("score", this.score, Math.round(this.shown), points);
@@ -251,10 +261,10 @@ export class Hud {
         }
         const chain = p.chainLeft > 0 ? Math.min(5, new Set(p.chain).size) : 0;
         if (this.last.chain !== chain) { this.last.chain = chain; this.chain.textContent = chain > 1 ? "×" + chain : ""; }
-        const holding = (p.shield ? "shield " : "") + (p.bucket ? "bucket" : "");
+        const holding = p.shield;
         if (this.last.holding !== holding) {
             this.last.holding = holding;
-            this.holding.replaceChildren(...[p.shield && ["leaf-shield", "Leaf shield"], p.bucket && ["bucket-spade", "Bucket"]].filter(Boolean).map(([id, alt]) => h("img", { src: "/assets/zest/cards/" + id + ".webp", alt })));
+            this.holding.replaceChildren(...holding ? [h("img", { src: "/assets/zest/cards/leaf-shield.webp", alt: "Leaf shield" })] : []);
         }
         this.app.input.touch.flying = c.flying;
         const heading = headingOf(this.app.view.camera.quaternion);
@@ -312,7 +322,7 @@ export class Hud {
             if (this.throttled > 1 && this.steered > 0.4) { this.learnt("drive"); if (app.input.device === "touch") this.learnt("thumbs"); }
         }
         const busy = !riding || this.last.lost || this.last.sand || this.tip.childElementCount;
-        const id = busy ? "" : !seen.drive ? "drive" : !seen.buoys && race.mode !== "free" ? "buoys" : !seen.hop && app.input.device === "touch" ? "hop" : !seen.tricks && this.jumped ? "tricks" : "";
+        const id = busy ? "" : !seen.drive ? "drive" : race.world.flow && !seen.flow && race.mode !== "free" ? "flow" : !race.world.flow && !seen.buoys && race.mode !== "free" ? "buoys" : !seen.hop && app.input.device === "touch" ? "hop" : !seen.tricks && this.jumped ? "tricks" : "";
         const said = id && id + app.input.device;
         if (this.last.teach === said) return;
         this.last.teach = said;
@@ -327,6 +337,7 @@ export class Hud {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
         if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
+        if (id === "flow") return ["Ride fast to build your engine. Pick any way you like."];
         if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
@@ -419,7 +430,14 @@ export class Hud {
         const { app } = this;
         // The gauge, the splash and the lap counter show these, so they are only said.
         if (e.type === "buoy") { if (e.level === 5 && this.last.level !== 5) this.pop("Max zest!", null, "good"); else this.tell("Clean, " + 100 * e.level); }
-        if (e.type === "buoy-hit") this.tell("Hit a buoy. Engine back to zero");
+        if (e.type === "buoy-hit") this.pop("Whoa!", "Hit a buoy", "bad");
+        if (e.type === "engine") {
+            if (e.level === 5) this.pop("Max zest!", null, "good"); else this.tell("Engine " + e.level);
+            if (e.level > 1) this.learnt("flow");
+        }
+        if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
+        if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");
+        if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every seed!" : "Seed " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");
         if (e.type === "wipeout") this.tell(e.sandy ? "Fresh sandbox" : "Splash!");
         if (e.type === "lap" && !e.last) this.tell("Lap " + e.lap);
         if (e.type === "buoy-miss") this.pop("Keep " + (e.buoy.color === "red" ? "right of red" : "left of yellow"), null, "bad.wrong");
@@ -439,7 +457,7 @@ export class Hud {
             this.pop("Golden Dekopon!", !pays ? null : had ? "You have this one" : "+100 Peel Points", "gold");
         }
         // What he holds is beside the map. What it is for is said once.
-        const good = e.type === "pickup" && { "bucket-spade": ["Bucket & spade", "keeps your engine through a spill"], "leaf-shield": ["Leaf shield", "takes one knock"] }[e.kind];
+        const good = e.type === "pickup" && { "leaf-shield": ["Leaf shield", "takes one knock"] }[e.kind];
         if (good) { if (app.save.data.seen[e.kind]) this.tell(good[0]); else { this.learnt(e.kind); this.pop(...good, "good"); } }
         if (e.type === "pass") this.remark(race, e.place + 1, 2);
         if (e.type === "passed") this.remark(race, e.place - 1, 1);
@@ -450,7 +468,7 @@ export class Hud {
         if (e.type === "hop" && app.input.device === "touch") this.learnt("hop");
         if (e.type === "launch" && e.power > 4) this.jumped = true;
         const { seen } = app.save.data;
-        if (e.type === "buoy" && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to boost."); }
+        if ((e.type === "buoy" || e.type === "engine") && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to boost."); }
         if (e.type === "launch" && e.power > 4 && seen.tricks && !seen.lean && !this.tip.firstChild) { this.learnt("lean"); this.hint(app.input.device === "touch" ? "" : "Hold ", app.key("brake", 1), " in the air to land clean."); }
     }
 }

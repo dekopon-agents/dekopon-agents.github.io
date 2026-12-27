@@ -12,6 +12,9 @@ export const RAMP = { long: 8, wide: 5, high: 1.9 };
 /** Red is passed on its right, yellow on its left. */
 export const SIDE = { red: 1, yellow: -1 };
 
+/** Metres to the side at which a wall is close. */
+const BESIDE = 5.5;
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Everything on a course that the rules can touch, built from its JSON. */
@@ -25,6 +28,13 @@ export class World {
         const { route } = this;
         this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
             .sort((a, b) => a.s - b.s);
+        /** The engine builds by riding fast here, and buoys are only in the way or to be picked up. */
+        this.flow = Boolean(course.flow);
+        /** Stretches of fast water, along the course unless turned. */
+        this.strips = (course.strips ?? []).map(({ s, offset = 0, turn = 0, x, z, yaw = 0, long = 14, wide = 5 }) => {
+            const at = x === undefined ? route.at(s, offset) : { x, z, yaw: yaw * Math.PI / 180 }, way = at.yaw + turn * Math.PI / 180;
+            return { x: at.x, z: at.z, yaw: way, sin: Math.sin(way), cos: Math.cos(way), long, wide, s, offset };
+        });
         this.gates = [0.25, 0.5, 0.75, 1].map(f => f * route.length);
         this.ramps = (course.ramps ?? []).map(({ s, offset = 0, turn = 0 }) => {
             const at = route.at(s, offset);
@@ -55,10 +65,30 @@ export class World {
             const at = x === undefined ? route.at(s + i * SPACING, offset + sway * Math.sin(i / Math.max(1, count - 1) * Math.PI)) : { x, z, yaw: 0 };
             this.pickups.push({ id: this.pickups.length, kind, x: at.x, z: at.z, lift });
         }
+        /** Buoys to pick up. */
+        this.loose = this.pickups.filter(p => p.kind === "dekopon-seed").length;
         this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
         this.fans = course.fans ?? [];
         this.garden = made.garden ?? garden(this);
         this.solids = new Solids(this);
+    }
+
+    /** Is he on fast water, and going its way? */
+    rush({ x, z, vx, vz }) {
+        for (const { x: sx, z: sz, sin, cos, long, wide } of this.strips) {
+            const dx = x - sx, dz = z - sz;
+            if (Math.abs(dx * sin + dz * cos) < long / 2 && Math.abs(dz * sin - dx * cos) < wide / 2 + 0.4 && vx * sin + vz * cos > 0.6 * Math.hypot(vx, vz)) return true;
+        }
+        return false;
+    }
+
+    /** Is there rock within reach of either side of him? */
+    beside(x, z, yaw) {
+        for (const side of [-BESIDE, BESIDE]) {
+            const px = x - Math.cos(yaw) * side, pz = z + Math.sin(yaw) * side;
+            if (this.terrain.height(px, pz) > 1 || this.solids.top(px, pz) > 0.6) return true;
+        }
+        return false;
     }
 
     /** Is this under the blown-up rim of a pool? */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as THREE from "three/webgpu";
 import { uniform } from "three/tsl";
 import { Auras } from "../../game/zest/render/aura.js";
 
@@ -35,4 +36,34 @@ test("a tow can be seen, except with less motion", () => {
     assert.ok(show({ others, tow: 1 }).count > 10);
     assert.equal(show({ others, tow: 1, calm: true }).count, 1);
     assert.equal(show({ others }).count, 1);
+});
+
+const { Chase } = await import("../../game/zest/render/camera.js"), { Markers } = await import("../../game/zest/render/markers.js");
+const FLAT = { surface: () => 0, terrain: { height: () => -5 } };
+const riding = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 20, rush: 0, boosting: false, flying: false, air: 0, lean: 0 };
+
+test("fast water and his own boost widen the view alike, and less motion keeps most of it away", () => {
+    const wide = (more, steady = false) => { const chase = new Chase(new THREE.PerspectiveCamera(57, 1.6)); chase.steady = steady; for (let i = 0; i < 60; i++) chase.update(1 / 60, riding, { ...riding, ...more }, FLAT, i / 60); return chase.camera.fov; };
+    const plain = wide({});
+    assert.ok(wide({ rush: 1 }) > plain + 12);
+    assert.ok(wide({ boosting: true }) > plain + 12);
+    assert.ok(wide({ rush: 1 }, true) < plain + 6);
+});
+
+test("over the line the camera lets him go, and he is still to be seen when the results come", () => {
+    const chase = new Chase(new THREE.PerspectiveCamera(57, 1.6)), c = { ...riding };
+    for (let i = 0; i < 60; i++) { c.z += 20 / 60; chase.update(1 / 60, c, c, FLAT, 0); }
+    chase.part(c);
+    const away = [0, 1, 2, 3].map(() => { for (let i = 0; i < 70; i++) { c.z += 15 / 60; chase.update(1 / 60, c, c, FLAT, 0); } return Math.hypot(chase.camera.position.x - c.x, chase.camera.position.z - c.z); });
+    assert.ok(away.every((d, i) => i === 0 || d > away[i - 1]) && away[3] > 25, away.join());
+    // His height as a share of the picture's.
+    assert.ok(2 / (2 * away[3] * Math.tan(chase.camera.fov * Math.PI / 360)) > 0.06);
+    chase.reset(c);
+    assert.equal(chase.parted, null);
+});
+
+test("nothing points the way between the walls of the lock", () => {
+    const race = { mode: "tour", player: { cut: true, finish: null }, finale: { line: () => ({ x: 1, z: 2 }) } }, next = course => Markers.prototype.next.call({ view: {}, world: { course, buoys: [] } }, race);
+    assert.equal(next({ guides: true }), null);
+    assert.equal(next({}).x, 1);
 });

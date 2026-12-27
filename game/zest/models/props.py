@@ -22,6 +22,7 @@ pickups   zest-segment, golden-dekopon, leaf-shield,
           token-sunglasses, token-boot, trophy, trophy-cup   lowest point
           trophy-stump                                       ground, top at 0.72
           beach-ball, crate                                  waterline, floating a little under
+seeds     dekopon-seed                                       lowest point
 garage    turntable                                          middle of the top surface
 dusk      slice-ramp                                         waterline, lip toward the front
           lighthouse, string-pole                            ground
@@ -61,9 +62,10 @@ import lodge
 import paddling
 import pickups
 import prom
+import seeds
 import wild
 
-GROUPS = {"basalt": (basalt, 2048), "gorge": (gorge, 2048), "prom": (prom, 2048), "lodge": (lodge, 2048), "paddling": (paddling, 2048), "course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024)}
+GROUPS = {"basalt": (basalt, 2048), "gorge": (gorge, 2048), "prom": (prom, 2048), "lodge": (lodge, 2048), "paddling": (paddling, 2048), "course": (course, 2048), "beach": (beach, 2048), "land": (land, 1536), "pickups": (pickups, 2048), "camp": (camp, 2048), "cove": (cove, 2048), "wild": (wild, 2048), "dusk": (dusk, 1536), "greens": (greens, 1024), "garage": (garage, 1024), "seeds": (seeds, 512)}
 
 SETTINGS = {"basalt": dict(quality=74), "gorge": dict(quality=76), "prom": dict(quality=78), "lodge": dict(quality=78), "paddling": dict(quality=78), "land": dict(quality=72), "cove": dict(quality=78), "wild": dict(quality=72), "pickups": dict(relief=2048, quality=82, fine=2), "garage": dict(quality=88), "greens": dict(quality=74)}
 
@@ -155,6 +157,7 @@ preview("basalt", "basalt", ["boulders", "arch", "boat"], [("boulder-basalt-1", 
 preview("camp", "camp", ["chair", "towel", "surfboards", "driftwood", "pier", "lifeguard", "hut"], [("beach-hut", -5, 3, 0, 15, 1), ("lifeguard-chair", 0.2, 2, 0, -12, 1), ("surfboard-rack", 4, 1.6, 0, 0, 1), ("beach-chair", -1.8, -2, 0, 35, 1), ("towel", 0.6, -2.4, 0, 20, 1), ("driftwood", 3.4, -2, 0, 10, 1), ("pier", 8, 2, 0, 0, 1)], [dict(target=(0, 0, 1.6), distance=17, height=3, lens=40), dict(target=(-4.6, 2, 1.7), distance=9, height=1.0, lens=45), dict(target=(1.0, -1, 0.9), distance=8, height=1.8, lens=45)])
 preview("castle", "camp", ["sandcastle"], [("sandcastle", 0, 0, 0, 0, 1)], [dict(target=(0, 0, 1.15), distance=8, height=1.5, yaw=-12, lens=70)])
 preview("greens", "greens", ["flowers", "citrus", "bush", "grass"], [("flower-bush", -1.6, -1, 0, 0, 1), ("citrus-branch", 0, -1, 0.15, 0, 1), ("bush", 1.8, 0, 0, 0, 1), ("grass-tuft", 0.9, -1.6, 0, 0, 1)], [dict(target=(0, -0.7, 0.45), distance=8, height=2.0, lens=65)])
+preview("seed", "seeds", None, [("dekopon-seed", -0.8, 0, 0, 0, 1), ("dekopon-seed", 0.8, 0, 0, 80, 1)], [dict(target=(0, 0, 0.5), distance=6, height=1.4, lens=70)])
 for item in pickups.CARDS:
     preview(item, "pickups", [item], [(item, 0, 0, 0, 0, 1)], [dict(target=(0, 0, 0.48), distance=5, height=1.3, yaw=28, lens=100)], size=(800, 800))
 

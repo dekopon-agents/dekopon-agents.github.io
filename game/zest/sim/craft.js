@@ -18,7 +18,7 @@ export function newCraft(place = {}) {
         flying: false, air: 0, peak: 0, level: 0, meter: 0.25, boosting: false, throttle: 0, steer: 0,
         // In the air by his own hop, not off a wave or a ramp.
         hopped: false,
-        hopRest: 0, wobble: 0, cough: 0, spinout: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
+        hopRest: 0, wobble: 0, cough: 0, spinout: 0, whirl: 0, rush: 0, down: 0, shallow: 0, trick: null, tricks: [], landing: 0,
         // The landing he is still in the water from: how much of one, how deep, how well met, and its swing. See plunge.js.
         plunge: 0, hard: 0, deep: 0, grade: 1, tip: 0, rock: 0, leant: 0, waiting: false,
         // How hard a wave has just stopped him, for whoever draws it.
@@ -29,8 +29,13 @@ export function newCraft(place = {}) {
     };
 }
 
+/** Seconds a buoy sends him spinning. He goes on the way he was going. */
+export const WHIRL = 0.55;
+/** Fast water: how long it carries him after he has left it, how much faster, and how hard it pushes. */
+const RUSH = { time: 1.1, speed: 5, push: 16 };
+
 export const speedOf = c => Math.hypot(c.vx, c.vz);
-export const topSpeed = c => HANDLING.speed + HANDLING.perLevel * c.level + (c.boosting ? HANDLING.boost : 0);
+export const topSpeed = c => HANDLING.speed + HANDLING.perLevel * c.level + (c.boosting ? HANDLING.boost : 0) + RUSH.speed * Math.min(1, c.rush * 2);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -62,7 +67,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
     // Whoever is given more speed also gets to it, and over a mishap, sooner.
     const keen = Math.max(0, swift - 1);
     const helpless = c.down > 0 || c.spinout > 0;
-    const steer = helpless ? 0 : clamp(input.steer, -1, 1);
+    const steer = helpless ? 0 : clamp(input.steer, -1, 1) * (c.whirl > 0 ? 0.3 : 1);
     const throttle = helpless ? 0 : clamp(input.throttle, 0, 1);
     // A brake held to lean back in the air gets a moment to let go before it bites.
     c.leant = input.brake ? Math.max(0, c.leant - dt) : 0;
@@ -74,6 +79,17 @@ export function ride(c, input, world, t, emit, swift = 1) {
     c.cough = Math.max(0, c.cough - dt * (1 + keen * 5));
     c.landing = Math.max(0, c.landing - dt * 2.5);
     c.lurch = Math.max(0, c.lurch - dt * 1.6);
+
+    if (c.whirl > 0) {
+        c.whirl = Math.max(0, c.whirl - dt);
+        if (!c.trick) c.twist = c.whirl ? Math.PI * 2 * (1 - c.whirl / WHIRL) : 0;
+    }
+    c.rush = Math.max(0, c.rush - dt);
+    const fast = !c.flying && world.rush?.(c);
+    if (fast) {
+        if (!c.rush) emit("rush");
+        c.rush = RUSH.time;
+    }
 
     c.boosting = !helpless && input.boost && c.meter > 0 && (c.boosting || c.meter > 0.08) && !c.trick;
     if (c.boosting) c.meter = Math.max(0, c.meter - dt * 0.36);
@@ -89,14 +105,14 @@ export function ride(c, input, world, t, emit, swift = 1) {
 
     const top = Math.min(H.most, topSpeed(c) * swift) * (1 - beached * 0.62) * (c.cough ? COUGH.top : 1);
     if (!c.flying) {
-        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0), pull = (c.cough ? push / 2 : push) * (1 + keen * 2.5);
+        const push = (H.push + (c.boosting ? 16 : 0)) * c.throttle + (c.boosting ? 9 * (1 - c.throttle) : 0) + (fast ? RUSH.push : 0), pull = (c.cough ? push / 2 : push) * (1 + keen * 2.5);
         if (along < top) along += pull * Math.max(0, 1 - along / top) * dt;
         else along += (top - along) * 1.3 * dt;
         if (brake) along = along > 0.4 ? Math.max(0, along - H.brake * brake * dt) : Math.max(-H.reverse, along - 7 * brake * dt);
         if (!throttle && !c.boosting) along *= Math.exp(-H.coast * dt);
         along -= H.gravity * clamp(w.climb, -0.8, 0.8) * 0.26 * dt;
         along *= Math.exp(-beached * 1.5 * dt);
-        slide *= Math.exp(-(c.spinout ? 1.2 : H.grip + brake * 1.4) * dt);
+        slide *= Math.exp(-(c.spinout || c.whirl ? 1.2 : H.grip + brake * 1.4) * dt);
         slide += H.gravity * -clamp(w.bank, -0.7, 0.7) * 0.20 * dt;
     }
 

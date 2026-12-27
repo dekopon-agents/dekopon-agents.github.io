@@ -61,7 +61,7 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await expect.poll(() => screen(page)).toBe("title");
     // Pickups wait for the first race.
     expect(loaded.filter(url => /\/pickups\.glb$|\/life\//.test(url))).toEqual([]);
-    await page.getByRole("button", { name: "Weekend Tour" }).press("Enter");
+    await page.getByRole("button", { name: "Quick Race" }).press("Enter");
     // Night is a tick beside the courses, and what he chose is kept.
     const night = page.getByRole("checkbox", { name: "After dark" }), dark = () => page.evaluate(() => window.game.app.save.data.settings.dark);
     await night.press("Space");
@@ -111,11 +111,33 @@ test("by keyboard alone: opening, race, pause, results, and a reload that rememb
     await expect.poll(() => screen(page), { timeout: 60000 }).toBe("race");
     expect(await horizon()).toBe(morning);
     await page.unroute("**/play/zest-coast/");
+    // He has seen the story, so nothing asks him to press Play.
     await open(page);
-    await page.click("#start");
     await ready(page);
     await expect.poll(() => screen(page)).toBe("title");
     expect(await page.evaluate(() => Object.keys(window.game.app.save.data.medals))).toEqual(["sunny-side-up"]);
+});
+
+test("each of his eyes follows the mouse, so one at his nose crosses them", async ({ page }) => {
+    await open(page);
+    await page.click("#start");
+    await ready(page);
+    await page.evaluate(() => window.game.app.go("title"));
+    const glance = (where, deep = 0.311) => page.evaluate(([where, deep]) => {
+        const { game } = window, { view, glance } = game, nose = view.own.deke.bones.head;
+        for (let i = 0; i < 40; i++) {
+            game.update(1 / 60);
+            const at = nose.localToWorld(nose.position.clone().set(0, 0.309, deep)).project(view.camera);
+            game.cursor = where === null ? null : { x: at.x + where, y: at.y };
+        }
+        return glance.map(eye => Math.sign(Math.round(eye.x * 5)) || 0);
+    }, [where, deep]);
+    // Between his eyes, and in the middle of his head: he sits at an angle, so they are apart.
+    expect(await glance(0)).toEqual([1, -1]);
+    expect(await glance(0, 0)).toEqual([1, -1]);
+    expect(await glance(0.5)).toEqual([1, 1]);
+    expect(await glance(-0.5)).toEqual([-1, -1]);
+    expect(await glance(null)).toEqual([0, 0]);
 });
 
 test("the picture rests behind the course menu and the settings, and moves again after them", async ({ page }) => {
@@ -230,7 +252,6 @@ test("nothing is bought until the button that names the price", async ({ page })
     await page.getByRole("button", { name: "Classic Deke" }).click();
     await hat.click();
     await page.reload();
-    await page.click("#start");
     await ready(page);
     expect((await stored()).slice(0, 3)).toEqual(untouched.slice(0, 3));
 
@@ -350,7 +371,7 @@ test.describe("on a phone that prefers less motion", () => {
                 const { app, race } = window.game, { hud } = app;
                 app.save.data.settings.swapped = swapped;
                 hud.swap();
-                Object.assign(race.player, { wrong: 9, shield: true, bucket: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
+                Object.assign(race.player, { wrong: 9, shield: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
                 hud.shown = 12340;
                 hud.hint("Limey: “I brought a towel, a snack and a plan”");
                 hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");

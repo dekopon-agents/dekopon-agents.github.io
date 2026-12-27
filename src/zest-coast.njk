@@ -88,9 +88,14 @@ eleventyExcludeFromCollections: true
       if (held && !down && !play.disabled) play.click();
       held = down;
     }, 50);
+    // Play is there to introduce the story. Whoever has seen it goes straight in.
+    let again = false;
     try {
-      if (sessionStorage.getItem("zest.retry")) { sessionStorage.removeItem("zest.retry"); play.click(); }
-    } catch { /* storage blocked */ }
+      again = Boolean(sessionStorage.getItem("zest.retry"));
+      sessionStorage.removeItem("zest.retry");
+      again ||= JSON.parse(localStorage.getItem("deke.zestcoast.save.v1"))?.seen?.opening === true;
+    } catch { /* storage blocked, or a save the game will mend */ }
+    if (again) play.click();
   </script>
 </body>
 </html>

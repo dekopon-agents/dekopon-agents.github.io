@@ -4,8 +4,8 @@ import { SEATS } from "../sim/race.js";
 import { colorOf } from "../ui/dom.js";
 import { mark } from "./props.js";
 
-/** Lines of air going past while he is being towed. */
-const LINES = 18;
+/** Lines of air going past while he is being towed, and in fast water. */
+const TOWED = 18, LINES = 34;
 /** What a friend's shows and what a rival's does: beside him, far off, and its size for each metre away. */
 const FRIEND = { near: 0.12, far: 1, grow: 0.040 }, RIVAL = { near: 0.05, far: 0.50, grow: 0.024 };
 /** Metres over which it comes up from one to the other. */
@@ -32,12 +32,13 @@ export class Auras {
         geometry.instanceCount = 0;
         const place = attribute("spot", "vec4"), hue = attribute("tone", "vec4"), at = positionGeometry.xy;
         this.way = uniform(new THREE.Vector3(0, 0, 1));
+        this.haste = uniform(0);
         // A line's place in the queue is its size, below nothing.
         const line = place.w.lessThan(0), seed = fract(place.w.mul(0.618034)), go = fract(time.mul(1.9).add(seed.mul(7)));
         const seen = cameraViewMatrix.mul(vec4(place.xyz, 1)).xyz;
         const ring = vec4(seen.add(vec3(at.mul(place.w), 0)), 1), away = seen.z.negate();
-        const middle = cameraViewMatrix.mul(vec4(place.xyz.add(this.way.mul(go.mul(-9).add(4.5))), 1)).xyz, along = cameraViewMatrix.mul(vec4(this.way, 0)).xyz;
-        const streak = vec4(middle.add(along.mul(at.y.mul(1.1))).add(normalize(cross(along, middle)).mul(at.x.mul(0.026))), 1);
+        const middle = cameraViewMatrix.mul(vec4(place.xyz.add(this.way.mul(go.mul(-9).add(4.5).mul(this.haste.mul(0.7).add(1)))), 1)).xyz, along = cameraViewMatrix.mul(vec4(this.way, 0)).xyz;
+        const streak = vec4(middle.add(along.mul(at.y.mul(this.haste.mul(1.7).add(1.1)))).add(normalize(cross(along, middle)).mul(at.x.mul(this.haste.mul(0.014).add(0.026)))), 1);
         const near = cameraProjectionMatrix.mul(vec4(0, 0, min(away, FRONT).negate(), 1)), whole = cameraProjectionMatrix.mul(ring).toVar();
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true });
         material.vertexNode = line.select(cameraProjectionMatrix.mul(streak), vec4(whole.xy, near.z.div(near.w).mul(whole.w), whole.w));
@@ -77,7 +78,7 @@ export class Auras {
         const { mesh, buffers: [spot, tone] } = this, me = race?.player, eye = view.camera.position;
         let n = 0;
         const put = (x, y, z, size, strong) => { spot.setXYZW(n, x, y, z, size); tone.setXYZW(n, color.r, color.g, color.b, strong); n++; };
-        if (race && race.racers.length > 1 && !view.party) {
+        if (race && !view.party && !view.chase?.parted) {
             this.turn++;
             for (const [i, racer] of race.racers.entries()) {
                 if (racer === me || racer.silent) continue;
@@ -87,14 +88,15 @@ export class Auras {
                 color.set(colorOf(racer));
                 put(x, y + 0.85 + away * kind.grow * 0.35, z, Math.max(1.9, away * kind.grow) + 0.4 * pull, (kind.near + (kind.far - kind.near) * far) * (this.blocked(racer) ? BLOCKED : 1) + 0.35 * pull * (1 - far));
             }
-            const { craft: c, tow } = me;
-            if (tow > 0.12 && !view.calm) {
+            const { craft: c, tow } = me, rush = view.chase?.rush ?? 0, strong = Math.max(tow, rush);
+            if (strong > 0.12 && !view.calm) {
+                this.haste.value = rush;
                 const speed = Math.hypot(c.vx, c.vz) || 1, wx = c.vx / speed, wz = c.vz / speed;
                 this.way.value.set(wx, 0, wz);
                 color.set("#ffffff");
-                for (let i = 0; i < LINES; i++) {
+                for (let i = 0; i < (rush > 0.12 ? LINES : TOWED); i++) {
                     const a = i * 2.4, right = Math.cos(a) * (1.1 + i % 3 * 0.45), up = 0.9 + Math.sin(a) * (0.75 + i % 2 * 0.3);
-                    put(c.x - wz * right, c.y + Math.max(0.15, up), c.z + wx * right, -1 - i, Math.min(1, (tow - 0.12) * 1.5));
+                    put(c.x - wz * right, c.y + Math.max(0.15, up), c.z + wx * right, -1 - i, Math.min(1, (strong - 0.12) * 1.5));
                 }
             }
         }

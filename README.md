@@ -30,6 +30,7 @@ The homepage is deliberately short. Detailed explanations live in independent st
 | Shared visual design | `src/assets/styles.css` |
 | Article visual design | `src/assets/field-guide.css` and `src/assets/provider-guide.css` |
 | Release, diagram, and multipage additions | `src/assets/release.css` |
+| List of games | `src/games.njk` |
 | Play Nice | `src/play.njk`, `game/` and `scripts/build-game.mjs` |
 | Zest Coast | `src/zest-coast.njk`, `game/zest/` and `scripts/build-game.mjs` |
 | Browser interaction | `src/assets/site.js` |
