@@ -140,25 +140,6 @@
       }
     },
     {
-      "repo": "dekopon-provider-openobserve",
-      "command": [
-        "openobserve",
-        "agent",
-        "broker"
-      ],
-      "release": "v0.6.1",
-      "description": "Runs fixed, read-only queries on Dekopon telemetry in OpenObserve; the agent can’t write SQL.",
-      "needs": "Your OpenObserve endpoint in provider settings and a Basic credential bound to it.",
-      "oci": "ghcr.io/dekopon-agents/provider-openobserve",
-      "sources": {
-        "commit": "15b1bfa6d818",
-        "command": "crates/dekopon-openobserve-provider/src/lib.rs:129; crates/dekopon-openobserve-provider/tests/component.rs:26; README.md:42-49",
-        "description": "crates/dekopon-openobserve-provider/Cargo.toml:3; README.md:3-4; README.md:42-55",
-        "needs": "README.md:3-6; README.md:14-29",
-        "oci": "README.md:87-90; ghcr.io/v2/dekopon-agents/provider-openobserve/manifests/0.6.1 200"
-      }
-    },
-    {
       "repo": "dekopon-provider-memory-chat",
       "command": [
         "memory"
