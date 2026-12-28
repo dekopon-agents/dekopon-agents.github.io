@@ -28,13 +28,13 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
     return d < reach && d > least && Math.abs(wrap(Math.atan2(dx, dz) - from.yaw)) < GLANCE;
 }
 
-/** What tells a rider at s where to go: a sign, one of the next two buoys or the start gate, or null when he would have to guess. */
+/** What tells a rider at s where to go: a sign, one of the next buoys or the start gate, or null when he would have to guess. */
 export function lead(world, turns, s) {
     const { route, buoys, strips = [], arches, flow } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
-    const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => b && glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    const i = buoys.findIndex(b => b.s > s + 6), next = Array.from({ length: Math.min(buoys.length, flow ? 6 : 2) }, (_, k) => buoys[(Math.max(0, i) + k) % buoys.length]);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -89,6 +89,8 @@ function bends(world, keep) {
 
 /** Slim pins down both sides, only over open water and never in the way of another part of the lap. */
 function edges(world, keep, turns) {
+    // Buoys do it where they line the edges.
+    if (world.flow) return [];
     const { route } = world, pins = [], count = Math.round(route.length / PINS);
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
         const at = route.at((i + (side > 0 ? 0.5 : 0)) * route.length / count, side * EDGE);

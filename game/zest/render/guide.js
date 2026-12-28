@@ -1,68 +1,26 @@
 import * as THREE from "three/webgpu";
-import { abs, attribute, cos, float, fract, mix, saturate, sin, smoothstep, uniform, varying, vec3 } from "three/tsl";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { attribute, cos, float, mix, saturate, sin, transformNormalToView, uniform, varying, vec3 } from "three/tsl";
 import { AGAINST } from "../sim/guide.js";
 import { coming, leg, reached } from "../sim/hoops.js";
+import { CLOTH, FLAME, GLOW, HALF, HIGH, LAMP, TURN, WHEEL, gate } from "./gates.js";
 
-/** How high the widest arch stands, how thick its tube is, and half as wide as it is modelled. */
-const HIGH = 13, THICK = 1.15, HALF = 16;
-/** Lamps along each face of the tube, how big, and how big the star on top is. */
-const LAMPS = 26, LAMP = 0.34, STAR = 2.3;
 /** How many are up at once, metres at which they come up, and how far behind him one goes down again: by then the camera is through it too. */
-const MANY = 3, SEEN = 270, GOLD = 140, PASSED = -11;
-/** What says "this way", what says "or this way". */
-const WAY = "#ff2f7d", SHORT = "#ffb300";
-/** The parts of the model. */
-const TUBE = 0, BULB = 1, TOP = 2;
-
-/** A point of the model is base, which is stretched to the size of the arch, and bump, which is not. */
-function part(geometry, kind, place) {
-    const { position, normal } = geometry.attributes, base = [], bump = [], about = [];
-    for (let i = 0; i < position.count; i++) {
-        const at = place(i, position, normal);
-        base.push(...at.base);
-        bump.push(...at.bump);
-        about.push(kind, at.along, normal.getY(i) * 0.16 + Math.abs(normal.getX(i)) * 0.05 + 0.86);
-    }
-    const out = new THREE.BufferGeometry();
-    for (const [name, list] of [["position", base], ["bump", bump], ["about", about]]) out.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
-    out.setIndex(geometry.index ? [...geometry.index.array] : [...position.array.keys()].slice(0, position.count));
-    geometry.dispose();
-    return out;
-}
-
-function model() {
-    const line = [];
-    for (let i = 0; i <= 24; i++) { const a = Math.PI * (1 - i / 24); line.push(new THREE.Vector3(Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.62 * HALF, Math.sin(a) ** 0.72 * HIGH, 0)); }
-    line[0].y = line[24].y = -2.2;
-    const curve = new THREE.CatmullRomCurve3(line), at = new THREE.Vector3(), parts = [];
-    parts.push(part(new THREE.TubeGeometry(curve, 80, THICK, 12), TUBE, (i, p, n) => {
-        const bump = [n.getX(i) * THICK, n.getY(i) * THICK, n.getZ(i) * THICK];
-        return { base: [p.getX(i) - bump[0], p.getY(i) - bump[1], p.getZ(i) - bump[2]], bump, along: Math.floor(i / 13) / 80 };
-    }));
-    for (let k = 0; k < LAMPS; k++) for (const face of [-1, 1]) {
-        const along = (k + 0.5) / LAMPS, { x, y } = curve.getPointAt(along, at);
-        parts.push(part(new THREE.IcosahedronGeometry(LAMP, 1), BULB, (i, p) => ({ base: [x, y, 0], bump: [p.getX(i), p.getY(i), p.getZ(i) + face * THICK], along: k })));
-    }
-    const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(Math.sin(i * Math.PI / 5), Math.cos(i * Math.PI / 5)).multiplyScalar(i % 2 ? STAR * 0.48 : STAR)));
-    parts.push(part(new THREE.ExtrudeGeometry(star, { depth: 0.5, bevelSize: 0.16, bevelThickness: 0.2, bevelSegments: 2 }).translate(0, 0, -0.25), TOP, (i, p) => ({ base: [0, HIGH, 0], bump: [p.getX(i), p.getY(i) + THICK + STAR * 0.85, p.getZ(i)], along: 0 })));
-    const whole = mergeGeometries(parts);
-    for (const p of parts) p.dispose();
-    return whole;
-}
+const MANY = 2, SEEN = 300, GOLD = 140, PASSED = -11;
+/** What says "or this way", on every course. */
+const SHORT = "#ffb300";
 
 /** What shows him the way round: the arches he comes to next, and the gold one over every shortcut. sim/hoops.js says where. */
 export class Guide {
     constructor(view, world) {
-        const look = world.course.guide ?? {};
+        const { geometry: whole, color } = gate(world.course);
         Object.assign(this, { view, world });
-        this.color = new THREE.Color(look.color ?? WAY);
-        this.gold = new THREE.Color(look.gold ?? SHORT);
+        this.color = new THREE.Color(color);
+        this.gold = new THREE.Color(SHORT);
         this.arches = world.hoops.filter(h => !h.cedar && !h.banner).map(spot => ({ spot, up: 0, lit: 0 }));
-        const most = this.arches.length, whole = model(), geometry = new THREE.InstancedBufferGeometry().copy(whole);
+        const most = this.arches.length, geometry = new THREE.InstancedBufferGeometry().copy(whole);
         whole.dispose();
         geometry.instanceCount = 0;
-        this.lists = ["place", "shape", "paint", "state"].map(name => {
+        this.lists = ["place", "shape", "paint"].map(name => {
             const list = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage);
             geometry.setAttribute(name, list);
             return list;
@@ -71,22 +29,29 @@ export class Guide {
         this.group.frustumCulled = false;
     }
 
-    /** place: x, z and the way it faces. shape: how wide, how far up, how thick and how high. state: how lit up it is, and how bright. */
+    /** place: x, z and the way it faces. shape: how wide, how far up, how big and how bright. paint: its own color, and how lit up it is. */
     paint() {
-        const base = attribute("position", "vec3"), bump = attribute("bump", "vec3"), about = attribute("about", "vec3"), place = attribute("place", "vec4"), shape = attribute("shape", "vec4"), clock = this.clock = uniform(0);
-        const material = new THREE.MeshBasicNodeMaterial({ fog: false });
-        // The star turns.
-        const top = about.x.greaterThan(1.5), turn = top.select(clock.mul(1.5), float(0)), bx = bump.x.mul(cos(turn)).add(bump.z.mul(sin(turn))), bz = bump.z.mul(cos(turn)).sub(bump.x.mul(sin(turn)));
-        const x = base.x.mul(shape.x).add(bx.mul(shape.z)), y = base.y.mul(shape.w).add(shape.y).add(bump.y.mul(shape.z)), z = bz.mul(shape.z);
-        material.positionNode = vec3(place.x.sub(x.mul(place.w)).add(z.mul(place.z)), y, place.y.add(x.mul(place.z)).add(z.mul(place.w)));
-        const part = varying(about), paint = varying(attribute("paint", "vec4")), state = varying(attribute("state", "vec4"));
-        // Stripes and a band of light climb from both feet to the top.
-        const low = abs(part.y.sub(0.5)).mul(2), stripe = smoothstep(0.44, 0.50, abs(fract(low.mul(5).add(clock.mul(0.8))).sub(0.5)).mul(2)), band = smoothstep(0.16, 0, abs(fract(low.mul(0.8).add(clock.mul(0.7))).sub(0.5)));
-        const tube = mix(vec3(1.0, 0.97, 0.92), paint.rgb.mul(1.15), stripe).mul(part.z).mul(band.mul(0.55).add(1));
-        const on = smoothstep(0.35, 0.65, sin(part.y.mul(Math.PI).add(clock.mul(7))).mul(0.5).add(0.5)), bulb = mix(vec3(0.85, 0.42, 0.05), vec3(2.4, 1.75, 0.7), on);
-        const star = vec3(1.5, 0.92, 0.12).mul(part.z).mul(sin(clock.mul(5)).mul(0.18).add(1.05));
-        const color = part.x.greaterThan(1.5).select(star, part.x.greaterThan(0.5).select(bulb, tube));
-        material.colorNode = mix(color.mul(state.y), vec3(2.0, 1.75, 0.9), saturate(state.x).mul(0.8));
+        const base = attribute("position", "vec3"), bump = attribute("bump", "vec4"), place = attribute("place", "vec4"), shape = attribute("shape", "vec4"), clock = this.clock = uniform(0);
+        const material = new THREE.MeshStandardNodeMaterial({ fog: false, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 });
+        const kind = base.z, phase = bump.w, is = what => kind.sub(what).abs().lessThan(0.5);
+        const round = is(TURN).select(clock.mul(1.6), float(0)), wheel = is(WHEEL).select(clock.mul(0.9).add(phase), float(0));
+        const spin = v => {
+            const x = v.x.mul(cos(wheel)).sub(v.y.mul(sin(wheel))), y = v.x.mul(sin(wheel)).add(v.y.mul(cos(wheel)));
+            return vec3(x.mul(cos(round)).add(v.z.mul(sin(round))), y, v.z.mul(cos(round)).sub(x.mul(sin(round))));
+        };
+        const toward = v => vec3(v.z.mul(place.z).sub(v.x.mul(place.w)), v.y, v.x.mul(place.z).add(v.z.mul(place.w)));
+        const lick = is(FLAME).select(sin(clock.mul(11).add(phase)).mul(0.14).add(sin(clock.mul(17).add(phase.mul(3))).mul(0.10)).add(1), float(1));
+        const b = spin(bump.xyz), wave = is(CLOTH).select(sin(clock.mul(3.4).add(phase).add(bump.y)).mul(bump.y).mul(0.16), float(0));
+        const at = vec3(base.x.mul(shape.x).add(b.x.mul(shape.z)), base.y.add(b.y.mul(lick)).mul(shape.z), b.z.add(wave).mul(shape.z));
+        const out = toward(at);
+        material.positionNode = vec3(place.x.add(out.x), out.y.add(shape.y), place.y.add(out.z));
+        material.normalNode = varying(transformNormalToView(toward(spin(attribute("normal", "vec3"))))).normalize();
+        const paint = varying(attribute("paint", "vec4")), tone = varying(attribute("tone", "vec4")), what = varying(kind), when = varying(phase), up = varying(bump.y), bright = varying(shape.w);
+        const seen = code => what.sub(code).abs().lessThan(0.5), color = seen(FLAME).select(mix(vec3(1, 0.62, 0.08), vec3(0.95, 0.10, 0.01), up.div(3.2).clamp(0, 1)), mix(tone.rgb, paint.rgb, tone.a));
+        // Lamps run up from both sides to the middle; fire flickers; whatever else shines breathes.
+        const run = sin(clock.mul(6).add(when.mul(1.6))).mul(0.5).add(0.5), glow = seen(LAMP).select(run.mul(1.9).add(0.55), seen(FLAME).select(float(1.1), seen(GLOW).select(sin(clock.mul(2.4).add(when)).mul(0.25).add(1.15), seen(TURN).select(float(0.9), seen(WHEEL).select(float(0.3), tone.a.mul(0.22).add(0.10))))));
+        material.colorNode = color;
+        material.emissiveNode = color.mul(glow).mul(bright).add(vec3(1.5, 1.15, 0.5).mul(saturate(paint.w)).mul(0.75));
         return material;
     }
 
@@ -105,7 +70,7 @@ export class Guide {
         if (!group.visible) return;
         clock.value = (clock.value + dt * (view.calm ? 0.2 : 1)) % (Math.PI * 200);
         const { sea, time } = view, { route } = world, next = coming(world, reached(world, p), MANY), away = p.wrong >= AGAINST;
-        const [place, shape, paint, state] = this.lists;
+        const [place, shape, paint] = this.lists;
         let n = 0;
         for (const arch of this.arches) {
             const { spot } = arch, until = route.ahead(p.s, spot.s), near = until > PASSED && until < (spot.gold ? GOLD : SEEN);
@@ -113,11 +78,10 @@ export class Guide {
             arch.up = Math.max(0, Math.min(1, arch.up + (mine ? dt * 1.6 : -dt * 8)));
             arch.lit = Math.max(0, arch.lit - dt * 1.2);
             if (!arch.up) continue;
-            const f = arch.up * arch.up * (3 - 2 * arch.up), first = spot.gold || spot === next[0], tall = Math.max(0.7, spot.half / HALF), { r, g, b } = spot.gold ? this.gold : this.color, swell = 1 + Math.sin(arch.lit * Math.PI) * 0.08;
+            const f = arch.up * arch.up * (3 - 2 * arch.up), first = spot.gold || spot === next[0], { r, g, b } = spot.gold ? this.gold : this.color, swell = 1 + Math.sin(arch.lit * Math.PI) * 0.05, big = Math.max(0.7, spot.half / HALF) * swell;
             place.setXYZW(n, spot.x, spot.z, Math.sin(spot.yaw), Math.cos(spot.yaw));
-            shape.setXYZW(n, spot.half / HALF * swell, sea.height(spot.x, spot.z, time) * 0.6 - (1 - f) * (HIGH + 6), tall * (first ? 1.06 + Math.sin(time * 5) * 0.06 : 0.94) * swell, tall * swell);
-            paint.setXYZW(n, r, g, b, 1);
-            state.setXYZW(n++, arch.lit, first ? 1 : 0.84, 0, 0);
+            shape.setXYZW(n, spot.half / HALF * swell, sea.height(spot.x, spot.z, time) * 0.4 - (1 - f) * (HIGH + 6), big, first ? 1 : 0.6);
+            paint.setXYZW(n++, r, g, b, arch.lit);
         }
         group.geometry.instanceCount = n;
         for (const list of this.lists) list.needsUpdate = true;

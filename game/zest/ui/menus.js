@@ -104,7 +104,7 @@ export function results(app, { results: r, news }) {
             r.mode !== "stunt" && fact("Style", points(r.score)),
             fact("Best combo", r.best ? [points(r.best), r.bestChain.length > 0 && h("span.chain", " (" + [...new Set(r.bestChain)].map(t => LABELS[t]).join(", ") + ")")] : "–"),
             r.finale && fact(r.finale.name, r.finale.paid ? "+" + points(r.finale.paid) : "–"),
-            r.seeds ? fact("Seeds", r.seeds.got + "/" + r.seeds.of) : fact("Buoys", r.buoys.clean + "/" + (r.buoys.clean + r.buoys.missed)),
+            r.seeds ? [fact("Seeds", r.seeds.got + "/" + r.seeds.of), r.mode !== "stunt" && fact("Missed gates", r.arches.missed + (r.arches.cost ? " (+" + r.arches.cost + " s)" : ""))] : fact("Buoys", r.buoys.clean + "/" + (r.buoys.clean + r.buoys.missed)),
             fact("Longest air", r.longest.toFixed(1) + " s"),
             fact("Splashes", r.wipeouts)),
         news.records.length > 0 && h("p.record", "New best " + news.records.map(x => ({ race: "race", attack: "time", stunt: "score", lap: "lap" })[x]).join(" and ") + "!"),

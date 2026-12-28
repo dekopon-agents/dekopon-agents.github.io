@@ -243,7 +243,7 @@ export class Hud {
             this.text("small", this.placeSmall, p.place, n => ORDINAL[n].slice(1));
         }
         if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, Math.min(race.laps, p.lap + 1), lap => "Lap " + lap + "/" + race.laps);
-        if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
+        if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time + p.owed : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
         const home = p.finish !== null;
@@ -339,7 +339,7 @@ export class Hud {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
         if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
-        if (id === "flow") return ["Ride through the ", h("b.arch", "arches"), ", any line you like. ", h("b.short", "Gold"), " is a shortcut."];
+        if (id === "flow") return ["Ride through the ", h("b.arch", "gates"), ", any line you like. Miss one and it costs a second. ", h("b.short", "Gold"), " is a shortcut."];
         if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
@@ -377,7 +377,7 @@ export class Hud {
     /** For the ear: all that is on the screen, and what was left off it. */
     tell(text) { this.say.textContent = text; }
 
-    /** He is through an arch: a bang in the middle of the view, a tick on the map and how many he has in a row. */
+    /** He is through a gate: a bang in the middle of the view, a tick on the map and how many he has in a row. */
     arch({ arch, streak }, race) {
         this.map.querySelector('[data-arch="' + race.world.hoops.indexOf(arch) + '"]')?.classList.add("on");
         if (this.big.querySelector(".count, .go, .lap, .finish")) return;
@@ -385,6 +385,17 @@ export class Hud {
         this.tell(word.textContent);
         this.big.replaceChildren(word);
         setTimeout(() => word.remove(), 800);
+    }
+
+    /** He rode past one: what it cost, in red, over the clock's own jump. */
+    miss({ arch, cost }, race) {
+        this.map.querySelector('[data-arch="' + race.world.hoops.indexOf(arch) + '"]')?.classList.add("off");
+        this.tell("Missed a gate" + (cost ? ", " + cost + " second added" : ""));
+        if (cost) { this.time.classList.remove("fined"); void this.time.offsetWidth; this.time.classList.add("fined"); }
+        if (this.big.querySelector(".count, .go, .lap, .finish")) return;
+        const word = h("div.arch.bad", cost ? "+" + cost + " s" : "Slowed", h("small", "Missed a gate"));
+        this.big.replaceChildren(word);
+        setTimeout(() => word.remove(), 1100);
     }
 
     /** One or two things at a time, and only one beside a lesson or a tip. */
@@ -451,7 +462,8 @@ export class Hud {
         }
         if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
         if (e.type === "arch" && mine) this.arch(e, race);
-        if (e.type === "lap" && mine) for (const dot of this.map.querySelectorAll(".map-arch")) dot.classList.remove("on");
+        if (e.type === "arch-miss") this.miss(e, race);
+        if (e.type === "lap" && mine) for (const dot of this.map.querySelectorAll(".map-arch")) dot.classList.remove("on", "off");
         if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
         if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");

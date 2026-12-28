@@ -5,8 +5,8 @@ import { uniform } from "three/tsl";
 import { Auras } from "../../game/zest/render/aura.js";
 
 /** The player at the origin heading along +z, the eye behind him, and others somewhere ahead. land is how high it is over the water. */
-function show({ others, tow = 0, land = -5, calm = false, party = false }) {
-    const auras = new Auras(uniform(0)), at = (x, z) => ({ x, y: 0, z, vx: 0, vz: 18 }), me = { who: "deke", seat: 0, craft: at(0, 0), tow, towedBy: null };
+function show({ others, tow = 0, land = -5, calm = false, party = false, speed = 10 }) {
+    const auras = new Auras(uniform(0)), at = (x, z) => ({ x, y: 0, z, vx: 0, vz: speed }), me = { who: "deke", seat: 0, craft: at(0, 0), tow, towedBy: null };
     const racers = [me, ...others.map(({ ahead, guest = true, ...more }, i) => ({ who: "r" + i, seat: i + 1, guest, craft: at(0, ahead), ...more }))];
     if (tow) me.towedBy = racers[1];
     auras.update({ camera: { position: { x: 0, y: 2, z: -5 } }, world: { terrain: { height: (x, z) => z > 20 ? land : -5 } }, calm, party }, { player: me, racers });
@@ -38,9 +38,22 @@ test("a tow can be seen, except with less motion", () => {
     assert.equal(show({ others }).count, 1);
 });
 
+test("the air goes past whenever he is quick, more of it the quicker he is, and none with less motion", () => {
+    const lines = (speed, more) => show({ others: [], speed, ...more }).count;
+    assert.equal(lines(8), 0);
+    assert.ok(lines(18) > 5 && lines(25) > lines(18) + 10);
+    assert.equal(lines(25, { calm: true }), 0);
+});
+
 const { Chase } = await import("../../game/zest/render/camera.js"), { Markers } = await import("../../game/zest/render/markers.js");
 const FLAT = { surface: () => 0, terrain: { height: () => -5 } };
 const riding = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 20, rush: 0, boosting: false, flying: false, air: 0, lean: 0 };
+
+test("riding fast widens the view well before any boost", () => {
+    const wide = (vz, steady = false) => { const chase = new Chase(new THREE.PerspectiveCamera(57, 1.6)); chase.steady = steady; for (let i = 0; i < 180; i++) chase.update(1 / 60, riding, { ...riding, vz }, FLAT, i / 60); return chase.camera.fov; };
+    assert.ok(wide(22) > wide(6) + 15);
+    assert.ok(wide(22, true) < wide(22) - 5);
+});
 
 test("fast water and his own boost widen the view alike, and less motion keeps most of it away", () => {
     const wide = (more, steady = false) => { const chase = new Chase(new THREE.PerspectiveCamera(57, 1.6)); chase.steady = steady; for (let i = 0; i < 60; i++) chase.update(1 / 60, riding, { ...riding, ...more }, FLAT, i / 60); return chase.camera.fov; };

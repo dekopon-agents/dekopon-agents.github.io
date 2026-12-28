@@ -5,7 +5,7 @@ import { wrap } from "./route.js";
 
 export const STEP = 1 / 60;
 export const HANDLING = {
-    speed: 18.2, perLevel: 0.9, most: 33, boost: 6.5, reverse: 5, push: 14, brake: 17, coast: 0.55,
+    speed: 18.2, perLevel: 0.9, most: 35, boost: 8, reverse: 5, push: 14, brake: 17, coast: 0.55,
     turn: 1.85, grip: 3.3, hop: 4.4, gravity: 9.2, pop: 1.14, highest: 11
 };
 export const LEVELS = 5;

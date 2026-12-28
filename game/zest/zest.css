@@ -178,7 +178,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-start { stroke: var(--coral); stroke-width: 6; }
 .map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes star { to { transform: scale(1.35); } }
-.hud-map .map-arch { fill: #ff2f7d; stroke: none; } .hud-map .map-arch.gold { fill: #ffc21a; } .hud-map .map-arch.on { fill: #7ddc3c; }
+.hud-map .map-arch { fill: #ff2f7d; stroke: none; } .hud-map .map-arch.gold { fill: #ffc21a; } .hud-map .map-arch.on { fill: #7ddc3c; } .hud-map .map-arch.off { fill: #6b5a66; }
 .hud-map .map-next { fill: none; stroke: #ff2f7d; stroke-width: 6; animation: star .8s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 .hud-map circle:not(.map-next, .map-arch), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: var(--r); bottom: var(--b); width: clamp(9rem, 30vmin, 15rem); text-align: center; }
@@ -210,7 +210,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-big div { animation: show .25s ease-out both; }
 .hud-big .count { color: var(--gold); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .go { color: #c8f06a; } .hud-big .finish { color: var(--gold); }
 .hud-big:has(.arch) { top: 25%; }
-.hud-big .arch { color: #ff9cc4; font-size: 1.5em; animation: slam .8s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .arch.gold { color: #ffd23f; }
+.hud-big .arch { color: #ff9cc4; font-size: 1.5em; animation: slam .8s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .arch.gold { color: #ffd23f; } .hud-big .arch.bad { color: #ff5a4a; } .hud-big .arch.bad small { display: block; font-size: .45em; color: #fffaf1; }
+.fined { animation: fined 1.1s ease-out; } @keyframes fined { 0%, 40% { color: #ff5a4a; scale: 1.25; } 100% { scale: 1; } }
 
 .touch { display: none; }
 .touching .touch { display: block; }

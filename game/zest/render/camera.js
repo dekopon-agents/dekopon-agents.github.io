@@ -24,6 +24,7 @@ export class Chase {
         this.surge = this.surging = 0;
         this.pull = 0;
         this.rush = 0;
+        this.pace = 0;
         this.parted = null;
         this.swing = 0;
         this.way = 1;
@@ -81,7 +82,9 @@ export class Chase {
         // Fast water, and his own boost: he leaps away from the camera, everything widens, and it takes its time to settle.
         const rush = Math.max(Math.min(1, c.rush * 1.4), c.boosting ? 0.8 : 0), calm = this.steady ? 0.25 : 1;
         this.rush += (rush - this.rush) * Math.min(1, dt * (rush > this.rush ? 9 : 1.6));
-        if (!this.steady) this.shake = Math.max(this.shake, 0.42 * this.rush);
+        // Speed by itself, long before any boost: the view widens and sinks, he comes closer, and the hull hammers.
+        this.pace += (Math.max(0, Math.min(1, (speed - 7) / 19)) - this.pace) * Math.min(1, dt * 2.6);
+        if (!this.steady) this.shake = Math.max(this.shake, 0.46 * this.rush, c.flying ? 0 : 0.30 * this.pace);
         this.y += (p.y - this.y) * Math.min(1, dt * (c.flying ? 5 : 6.5));
         // Tricks with real height get seen from the side, low, against the sky.
         const show = c.flying && c.trick && c.peak > 1.1 && !this.steady && !rear ? 1 : 0;
@@ -89,8 +92,8 @@ export class Chase {
         this.swing += (show - this.swing) * Math.min(1, dt * (show ? 3.6 : 4.2));
         // The countdown opens on his face and comes round behind him by Go.
         const f = this.steady ? 1 : Math.min(1, Math.max(0, 1 - (count - 0.45) / 2.55)), open = 1 - f * f * (3 - 2 * f);
-        const back = (4.15 + open * 0.5 + speed * 0.022 + this.air * 0.9 + this.pull * 0.35 + this.rush * 0.75 * calm + this.swing * 0.4 - Math.max(-0.6, Math.min(1.3, this.surge))) * wide;
-        const high = 1.82 - this.air * 0.55 - this.swing * 0.9 - this.rush * 0.42 * calm + (wide - 1) * 1.2 - open * 1.05;
+        const back = (4.15 + open * 0.5 + speed * 0.022 - this.pace * 1.05 * calm + this.air * 0.9 + this.pull * 0.35 + this.rush * 0.75 * calm + this.swing * 0.4 - Math.max(-0.6, Math.min(1.3, this.surge))) * wide;
+        const high = 1.82 - this.pace * 0.30 * calm - this.air * 0.55 - this.swing * 0.9 - this.rush * 0.42 * calm + (wide - 1) * 1.2 - open * 1.05;
         const yaw = this.yaw + (rear ? Math.PI : 0) + this.swing * this.way * 0.8 + open * 2.6;
         eye.set(p.x - Math.sin(yaw) * back, this.y + high, p.z - Math.cos(yaw) * back);
         const floor = Math.max(world.surface(eye.x, eye.z, t), world.terrain.height(eye.x, eye.z)) + 0.75;
@@ -109,12 +112,12 @@ export class Chase {
         camera.position.set(eye.x + Math.sin(t * 61) * j, eye.y + Math.sin(t * 73 + 1) * j, eye.z + Math.sin(t * 67 + 2) * j);
         camera.up.set(0, 1, 0);
         camera.lookAt(at);
-        if (!this.steady) camera.rotateZ((c.lean ?? 0) * -0.09);
-        const fov = 57 - open * 9 + Math.min(11, speed * 0.42) + this.pull * 7;
+        if (!this.steady) camera.rotateZ((c.lean ?? 0) * -0.15);
+        const fov = 57 - open * 9 + Math.min(11, speed * 0.42) + this.pace * 13 * calm + this.pull * 7;
         this.fov += (fov - this.fov) * Math.min(1, dt * 4);
         // Tall screens keep enough of the course in view.
         const tall = Math.max(1, 1.2 / camera.aspect);
-        const want = Math.min(100, (this.fov + this.rush * 17 * calm) * tall ** 0.6);
+        const want = Math.min(108, (this.fov + this.rush * 17 * calm) * tall ** 0.6);
         if (Math.abs(camera.fov - want) > 0.01) { camera.fov = want; camera.updateProjectionMatrix(); }
     }
 

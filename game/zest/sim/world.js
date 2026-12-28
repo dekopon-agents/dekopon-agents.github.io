@@ -1,6 +1,7 @@
 import { setPiece } from "./finale.js";
 import { Solids, garden, posts } from "./garden.js";
-import { hoops } from "./hoops.js";
+import { edges } from "./edges.js";
+import { hoops, leg } from "./hoops.js";
 import { Route } from "./route.js";
 import { Terrain } from "./terrain.js";
 import { Sea } from "./waves.js";
@@ -28,8 +29,6 @@ export class World {
         this.terrain = new Terrain(course.land, made.land);
         this.sea = new Sea(course.waves, (x, z) => this.depth(x, z));
         const { route } = this;
-        this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
-            .sort((a, b) => a.s - b.s);
         /** The engine builds by riding fast here, and buoys are only in the way or to be picked up. */
         this.flow = Boolean(course.flow);
         /** Stretches of fast water, along the course unless turned. */
@@ -46,10 +45,13 @@ export class World {
             return { ...at, yaw: at.yaw + turn * Math.PI / 180, s, offset, ramp: true };
         });
         this.finale = setPiece(this);
+        // Where he is free to choose his way they line the edges, and say nothing about which side to pass.
+        this.buoys = (this.flow ? edges(this) : course.buoys.map(({ s, color, gap = 4.5 }) => ({ s, color, offset: -SIDE[color] * gap })))
+            .sort((a, b) => a.s - b.s).map((b, id) => ({ ...b, id, side: SIDE[b.color], ...route.at(b.s, b.offset) }));
         for (const ramp of this.ramps) for (const key in RAMP) ramp[key] ??= RAMP[key];
         // A pair of flags at each quarter of the lap, as far apart as the course is wide, pulled in where the channel is narrow.
         this.adrift = (course.adrift ?? []).map(({ name, s, offset }) => ({ name, ...route.at(s, offset) }));
-        for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
+        if (!this.flow) for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
             let offset = course.wide ?? 11, at = route.at(s, side * offset);
             while (offset > 7 && this.terrain.height(at.x, at.z) > -0.8) at = route.at(s, side * --offset);
             this.adrift.push({ name: side < 0 ? "checkpoint-left" : "checkpoint-right", ...at });
@@ -72,12 +74,19 @@ export class World {
         }
         /** Buoys to pick up. */
         this.loose = this.pickups.filter(p => p.kind === "dekopon-seed").length;
-        this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
+        this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, this.flow ? Math.sign(offset) * 14 : offset) }));
         this.fans = course.fans ?? [];
-        this.garden = made.garden ?? garden(this);
-        this.solids = new Solids(this);
         /** The arches he rides through, one after another. */
         this.hoops = hoops(this);
+        // The buoys along the edges make way for the feet of the arches.
+        if (this.flow) {
+            const feet = this.hoops.flatMap(h => [leg(h, -h.half), leg(h, h.half)]);
+            this.buoys = this.buoys.filter(b => !feet.some(p => Math.hypot(p.x - b.x, p.z - b.z) < 4)).map((b, id) => ({ ...b, id }));
+        }
+        /** Those that cost time when he rides past them. */
+        this.marks = this.hoops.filter(h => !h.gold && !h.banner);
+        this.garden = made.garden ?? garden(this);
+        this.solids = new Solids(this);
     }
 
     /** Is he on fast water, and going its way? */

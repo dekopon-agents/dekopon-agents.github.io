@@ -133,7 +133,7 @@ export class Audio {
         for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
         low.frequency.setTargetAtTime(clear(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0) + roar * 700, 170), now, choke ? 0.03 : 0.06);
         out.gain.setTargetAtTime(c.down <= 0 ? (0.10 + c.throttle * 0.10 + roar * 0.05) * missing * near : 0, now, choke || cough ? 0.012 : 0.08);
-        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0, pull = c.down > 0 ? 0 : Math.max(tow * tow, Math.min(1, c.rush) * 0.9, c.boosting ? 0.75 : 0);
+        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0, pull = c.down > 0 ? 0 : Math.max(tow * tow, Math.min(1, c.rush) * 0.9, c.boosting ? 0.75 : 0, Math.min(0.6, Math.max(0, (speed - 9) / 26)));
         if (c.boosting && !this.burning) this.cue("boost");
         this.burning = c.boosting;
         // At a boost, in fast water and in somebody's wake the air rushes past, higher the better he sits in it.
@@ -199,6 +199,7 @@ export class Audio {
                 this.tone(91 + up, 0.5, { type: "sine", gain: 0.16, delay: 0.16 });
                 this.hiss(0.4, { from: 700, to: 4200, gain: 0.24, q: 1.2 });
             },
+            "arch-miss": () => { this.notes([58, 53], 0.12, { type: "square", gain: 0.13 }); this.hiss(0.25, { from: 900, to: 200, gain: 0.25 }); },
             way: () => this.notes([67, 74, 79], 0.06, { type: "triangle", gain: 0.26 }),
             through: () => this.notes([72, 76, 79, 84], 0.06, { type: "triangle", gain: 0.3 }),
             shave: () => this.hiss(0.22, { from: 2600, to: 5200, gain: 0.2, q: 2 }),

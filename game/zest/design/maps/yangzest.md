@@ -12,7 +12,7 @@ The fallback below, as a guided ride: two laps of an 808 m river between sheer l
 
 - **You can't leave the river.** The walls do the guiding, so it is the opposite of an open bay. Graze one and it turns you back along the river. Ride straight at it and you still fall off. Water is 26 m wide at its narrowest and about 50 m at the start.
 - **Only here:** a red lock beside the river, on every lap. Its gates open and shut by chance, about half the time each, and the way through cuts off a bend. The far gates shut six seconds after the near ones, so nobody who got in is shut in. The clock and the race's own number decide, so eight screens agree, and Time Attack has the same openings every try.
-- **Orchard Falls:** a side canyon through the inner bank, on every lap, up a flume and over a waterfall back into the river. It cuts off the second bend, under a gold arch.
+- **Orchard Falls:** a side canyon through the inner bank, on every lap, up a flume and over a waterfall back into the river. It cuts off the second bend, under a gold gate.
 - **Free lines:** no slalom. The engine builds by riding fast, ten strips of fast water lie on more than one way round, and 27 dekopon seeds float out wide for whoever would rather collect than hurry.
 - **Secret:** the Carp Pool, up a narrow creek between the terraces and the pagoda. Calm and unscored.
 - **Its own models:** `models/gorge.py` has the limestone, lock, pagoda, footbridge, terrace and orange tree. The carp is the salmon in gold, with whiskers.
@@ -44,7 +44,7 @@ Many places take height 0 for the sea: race, world, garden, signs, land and view
 
 - White mist in bands, milky jade water, tall angular cliffs, one red pagoda. No blue sky, no rain.
 - **Bends, or a higher camera:** in a straight flight of steps you can't see the next pool over the lip. The painter had to cheat.
-- Red and yellow buoys look the same as everywhere. The research suggests changing the red ones here: don't, they say which side to pass.
+- Red and yellow buoys look the same as everywhere. The research suggests changing the red ones here: don't, they say which edge is which.
 - No drowned roofs or ghost towns: people were moved from there. No dragons as filler, no conical hats, no mock-Chinese lettering. Have a Chinese reader check any text.
 - Cut first if it drags: the ship lift, then 100 m of the lake.
 
