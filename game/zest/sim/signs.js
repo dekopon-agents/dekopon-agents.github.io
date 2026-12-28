@@ -2,8 +2,8 @@
 // No three.js.
 import { wrap } from "./route.js";
 
-/** Metres from the racing line to the pins along the edge of the course. */
-export const EDGE = 22;
+/** Metres from the racing line to the pins along the edge of the course, and the least where the water is narrow. */
+export const EDGE = 20, NARROW = 11;
 /** Metres from the line at which a race puts him back. */
 export const FAR = 46;
 /** The sea is drawn on for ever, but there is nothing out past here. */
@@ -12,15 +12,14 @@ export const SHORE = 300;
 const GLANCE = 25 * Math.PI / 180, REACH = 72;
 /** The start gate is big enough to see from further off. */
 const GATE = 95;
-/** How far outside a bend its sign stands, and how far where the whole width is his. */
-const OUTSIDE = 13, WIDE = 20;
-/** A turn too slight for a sign, and how far ahead he sees that there is none. */
-const BEND = 0.12, STRAIGHT = 40;
+/** How far outside a bend its sign stands. */
+const OUTSIDE = 13;
 /** Metres he covers in the half second it takes to look. */
 export const LOOK = 10;
 /** Between walls he sees which way it goes for longer without a sign. */
 export const look = ({ course }) => course.guides ? LOOK * 3 : LOOK;
-const PINS = 34, BACKS = 15;
+/** Metres from one pin to the next on a straight and round a bend, and between the signs that say turn back. */
+const PINS = 16, CLOSE = 10, BACKS = 15;
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -30,13 +29,13 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
     return d < reach && d > least && Math.abs(wrap(Math.atan2(dx, dz) - from.yaw)) < GLANCE;
 }
 
-/** What tells a rider at s where to go: a sign, one of the next buoys unless they only line the edges, the start gate or a straight between its buoys, or null when he would have to guess. */
+/** What tells a rider at s where to go: a sign, one of the next two buoys or the start gate, or null when he would have to guess. */
 export function lead(world, turns, s) {
-    const { route, buoys, strips = [], arches, flow } = world, here = route.at(s), gate = route.at(0);
+    const { route, buoys } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
-    const i = buoys.findIndex(b => b.s > s + 6), next = Array.from({ length: flow ? 0 : Math.min(buoys.length, 2) }, (_, k) => buoys[(Math.max(0, i) + k) % buoys.length]);
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) || flow && Math.abs(wrap(route.at(s + STRAIGHT).yaw - here.yaw)) < BEND ? gate : null);
+    const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -67,17 +66,15 @@ export function blind(world, turns, s, most = 60) {
 
 /** A sign on the outside of a bend, ahead of whoever is coming, wherever he would be left guessing for longer than it takes to look. */
 function bends(world, keep) {
-    const { route, terrain, flow } = world, turns = [], outside = flow ? WIDE : OUTSIDE;
+    const { route, terrain } = world, turns = [];
     for (let s = 0; s < route.length; s += 2) {
         if (blind(world, turns, s) <= look(world)) continue;
         const from = route.at(s);
         let best = null, most = 0;
         // Of all the places that would do, the one that is of use for longest.
-        for (let on = 16; on < 80; on += 2) for (const out of [outside - 2, outside, outside + 3, outside + 6, ...(flow ? [OUTSIDE] : [])]) {
-            // Close in only where there is no room further out.
-            if (best && out < outside - 2 && Math.abs(route.nearest(best.x, best.z).offset) > OUTSIDE + 1) continue;
+        for (let on = 16; on < 80; on += 2) for (const out of [OUTSIDE - 2, OUTSIDE, OUTSIDE + 3, OUTSIDE + 6]) {
             const bend = wrap(route.at(s + on + 25).yaw - route.at(s + on - 25).yaw), way = bend > 0 ? -1 : 1;
-            if (Math.abs(bend) < BEND) continue;
+            if (Math.abs(bend) < 0.12) continue;
             const at = route.at(s + on, -way * out), sign = { x: at.x, z: at.z, s: (s + on) % route.length, way };
             // Dry sand will do, a hillside won't.
             if (terrain.height(at.x, at.z) > 0.9 || route.nearest(at.x, at.z).distance < out - 1 || !clear(world, keep, at, 5)) continue;
@@ -91,16 +88,18 @@ function bends(world, keep) {
     return turns;
 }
 
-/** Slim pins down both sides, only over open water and never in the way of another part of the lap. */
+/** Slim pins down both sides like the floats of a swimming lane, close enough together to read as one line, drawn in where the water is narrow. None is in the way of another part of the lap. */
 function edges(world, keep, turns) {
-    // Buoys do it where they line the edges.
-    if (world.flow) return [];
-    const { route } = world, pins = [], count = Math.round(route.length / PINS);
-    for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
-        const at = route.at((i + (side > 0 ? 0.5 : 0)) * route.length / count, side * EDGE);
-        if (world.terrain.height(at.x, at.z) > -1.2 || route.nearest(at.x, at.z).distance < EDGE - 1) continue;
-        if ([...pins, ...turns].some(p => far(at, p) < 16) || !clear(world, keep, at, 6) || within(world, at)) continue;
-        pins.push({ x: at.x, z: at.z, yaw: at.yaw });
+    const { route, terrain } = world, pins = [];
+    for (const side of [-1, 1]) for (let s = 0; s < route.length;) {
+        const bend = Math.abs(wrap(route.at(s + 10).yaw - route.at(s - 10).yaw));
+        for (let out = EDGE; out >= NARROW; out--) {
+            const at = route.at(s, side * out);
+            if (terrain.height(at.x, at.z) > -1.2 || route.nearest(at.x, at.z).distance < out - 1) continue;
+            if (!pins.some(p => far(at, p) < CLOSE - 3) && !turns.some(p => far(at, p) < 5) && clear(world, keep, at, 5) && !within(world, at)) pins.push({ x: at.x, z: at.z, yaw: at.yaw, side });
+            break;
+        }
+        s += PINS + (CLOSE - PINS) * Math.min(1, bend / 0.5);
     }
     return pins;
 }

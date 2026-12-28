@@ -112,14 +112,16 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 
 `height`, `beach`, `shelf` and the rest work as on an island. `guides: true` on the course itself makes its rock walls turn back whoever grazes them, along the river and still going; riding straight at one still throws him off. In `garden`, `reach` plants nothing further from the line than that, `also` names other places that are seen from close by, `lane` keeps the line that clear of rocks (6.5), `tall` stretches the columns on cliffs and `sheer` checks the foot of every tree twice, for ground as broken as a gorge.
 
-## Free lines
+## The slalom
 
-`flow: true` on a course takes away the slalom. No side of a buoy is the right one, and the engine builds by riding fast (`sim/flow.js`): sooner close beside rock, for clean landings and for tricks. Dawdling, walls and falls cost some of it. Every course has it. The old rules are still there for one without.
+Buoys show the way, as in Wave Race 64. He passes red ones on their right and yellow ones on their left. Each clean one adds a level to the engine, up to five, and a missed one takes one away. How he gets from one to the next is up to him.
 
-- **Buoys outline the course.** `sim/edges.js` stands them there by itself, red on his left and yellow on his right, about 32 m from the line on open water and as far out as a river or a shore allows. Everything between them is his. The list in the course isn't used. Whoever hits one spins once round and rides on, as on every map.
-- `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Try each alone before keeping it: on the wrong side of a bend it throws him at the next wall. Lay them on more than one way round.
+- `buoys` is the list: `s`, `color` and `gap`, metres from the line (4.5). About one every 45 m, so that the next can be seen from the last. Red goes inside a bend to the left, yellow inside one to the right, 6.5 m out where it is sharp and 3 m on a straight. The arrow over the water and the big dot on the map mark the next one.
+- None stands at the mouth or the end of a shortcut, and those it goes round don't count as missed.
+- **Floats line the edges** by themselves (`sim/signs.js`): slim, 20 m from the line, every 16 m and closer round a bend, further in where the water is narrow. They stop nobody.
+- A board with arrows comes up at the outside of a bend wherever no buoy says which way it goes.
+- `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Four or five on the line are enough: more of them hide the buoys. Point each at the clean side of the next buoy and end it 20 m before, or it throws him past.
 - `dekopon-seed` in `pickups` is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
-- **Nothing stands over the course or on it to follow.** A board with arrows comes up at the outside of each bend as he nears it, and the map in the corner has the line and the shortcut. The yellow arrow comes only while he isn't looking the way the course goes.
 
 ## Shortcuts
 

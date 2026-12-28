@@ -7,7 +7,7 @@ export const DRY = 0.35;
 export const GRACE = 3;
 export const WARN = 3;
 /** Metres from the racing line beyond which he is off the course. */
-export const OFF = 34;
+export const OFF = 30;
 
 /** Time on dry sand so far. A hop over the sand holds the clock; anywhere else clears it. */
 export function sandClock(time, { dry, flying }, dt) {

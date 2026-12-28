@@ -3,7 +3,7 @@
 import { wrap } from "./route.js";
 
 /** Metres from its start in which he can still turn into one, and how far outside its edge he may stray before he has left it. */
-const DOOR = 40, STRAY = 4;
+const DOOR = 60, STRAY = 4;
 /** Metres before its end from which leaving it counts as having ridden it. */
 const OUT = 16;
 /** How far under the sea a flume begins. */

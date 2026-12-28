@@ -5,9 +5,7 @@ import { signs } from "../sim/signs.js";
 
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), look = new THREE.Vector3();
 /** Metres from the line at which the turn-back signs start to come up. */
-const LEAVING = 30;
-/** How far along the course the arrow looks where he is free to choose his way. */
-const AHEAD = 45;
+const LEAVING = 22;
 /** How far a tall thing leans with the slope of the water under it. */
 const LEAN = 0.35;
 /** Metres from the eye at which the arrow is drawn. */
@@ -22,7 +20,7 @@ const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k);
 export class Markers {
     constructor(view, world) {
         const { props } = view, { turns, pins, backs, rim } = signs(world);
-        Object.assign(this, { view, world, turns, backs, rim });
+        Object.assign(this, { view, world, turns, pins, backs, rim });
         this.group = new THREE.Group();
         /** Where the arrow points, and its size there. */
         this.spot = new THREE.Vector3();
@@ -41,6 +39,8 @@ export class Markers {
 
     update(dt, race) {
         this.bends(dt, race);
+        // The floats along the edge give way to whoever rides over them.
+        for (const { craft: c } of race?.racers ?? []) for (const pin of this.pins) if (Math.abs(pin.x - c.x) < 1.4 && Math.abs(pin.z - c.z) < 1.4 && c.y < 1.5) pin.kick = 1;
         this.turnBack(dt, race);
         this.point(race);
     }
@@ -86,8 +86,8 @@ export class Markers {
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
-        // Where he is free to choose his way it only shows which way the course goes, and only while he isn't looking there.
-        if (this.world.flow) return p.way ? null : { ...this.world.route.at(p.s + AHEAD), side: 0, color: "yellow", unseen: true };
+        // A shortcut has no buoys of its own.
+        if (p.way) return null;
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
@@ -112,7 +112,6 @@ export class Markers {
             x = eye.x + Math.sin(at) * d;
             z = eye.z + Math.cos(at) * d;
         }
-        if (next.unseen && Math.abs(bearing) < edge / 0.74) { marker.visible = false; return; }
         const big = Math.min(1, d / 14) * (0.9 + Math.min(d, 130) / 34), bounce = Math.abs(Math.sin(time * 4.2)) * 0.35;
         let y = sea.height(x, z, time) + 2.1 + Math.max(0, d - 20) * 0.075 + big * (1.1 + bounce);
         // Never behind a crest, or his own head.

@@ -178,7 +178,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-start { stroke: var(--coral); stroke-width: 6; }
 .map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes star { to { transform: scale(1.35); } }
-.hud-map circle, .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
+.hud-map .map-buoy { stroke: #0b4650; stroke-width: 2; } .hud-map .map-buoy.red { fill: #ff4a36; } .hud-map .map-buoy.yellow { fill: #ffc81f; } .hud-map .map-buoy.next { r: 10px; }
+.hud-map circle:not(.map-buoy), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: var(--r); bottom: var(--b); width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }

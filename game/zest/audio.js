@@ -191,10 +191,8 @@ export class Audio {
                 this.notes([57, 52], 0.11, { type: "square", gain: 0.12 });
                 for (const delay of [0.05, 0.42, 0.95]) { this.hiss(0.09, { from: 900, to: 180, gain: 0.5, delay, q: 0.6 }); this.tone(38, 0.12, { type: "square", gain: 0.2, slide: -10, delay }); }
             },
-            engine: () => this.notes([72, 76, 79].map(n => n + data.level * 2), 0.05, { type: "triangle", gain: 0.24 }),
             way: () => this.notes([67, 74, 79], 0.06, { type: "triangle", gain: 0.26 }),
             through: () => this.notes([72, 76, 79, 84], 0.06, { type: "triangle", gain: 0.3 }),
-            shave: () => this.hiss(0.22, { from: 2600, to: 5200, gain: 0.2, q: 2 }),
             boost: () => { this.hiss(0.6, { from: 400, to: 3000, gain: 0.34, q: 1.1 }); this.tone(36, 0.4, { type: "sine", gain: 0.32, slide: -6 }); },
             rush: () => { this.hiss(0.9, { from: 300, to: 3600, gain: 0.46, q: 1.1 }); this.tone(33, 0.5, { type: "sine", gain: 0.42, slide: -7 }); this.tone(55, 0.5, { type: "triangle", gain: 0.18, slide: 17 }); },
             "buoy-hit": () => { this.tone(50, 0.5, { type: "square", gain: 0.2, slide: -14 }); this.tone(88, 0.6, { type: "sine", gain: 0.2 }); },

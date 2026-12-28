@@ -186,9 +186,10 @@ export class Hud {
         }
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.world.buoys.map(b => '<circle class="map-buoy ' + b.color + '" r="5" cx="' + b.x.toFixed(1) + '" cy="' + b.z.toFixed(1) + '"/>').join("") + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
+        this.rounds = [...this.map.querySelectorAll(".map-buoy")];
         this.dots = new Map();
         this.told = new Set();
         const first = race.racers.find(r => LINES[r.who]);
@@ -322,7 +323,7 @@ export class Hud {
             if (this.throttled > 1 && this.steered > 0.4) { this.learnt("drive"); if (app.input.device === "touch") this.learnt("thumbs"); }
         }
         const busy = !riding || this.last.lost || this.last.sand || this.tip.childElementCount;
-        const id = busy ? "" : !seen.drive ? "drive" : race.world.flow && !seen.flow && race.mode !== "free" ? "flow" : !race.world.flow && !seen.buoys && race.mode !== "free" ? "buoys" : !seen.hop && app.input.device === "touch" ? "hop" : !seen.tricks && this.jumped ? "tricks" : "";
+        const id = busy ? "" : !seen.drive ? "drive" : !seen.buoys && race.mode !== "free" ? "buoys" : !seen.hop && app.input.device === "touch" ? "hop" : !seen.tricks && this.jumped ? "tricks" : "";
         const said = id && id + app.input.device;
         if (this.last.teach === said) return;
         this.last.teach = said;
@@ -337,7 +338,6 @@ export class Hud {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
         if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
-        if (id === "flow") return ["Stay between ", h("b.red", "red ▲"), " and ", h("b.yellow", "yellow ◆"), ". Any line you like."];
         if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
@@ -355,6 +355,8 @@ export class Hud {
     }
 
     plot(race) {
+        const next = race.mode === "free" ? -1 : race.player.next;
+        if (this.last.next !== next) { this.last.next = next; this.rounds.forEach((dot, i) => dot.classList.toggle("next", i === next)); }
         for (const [r, { dot }] of this.dots) if (!race.racers.includes(r)) { dot.remove(); this.dots.delete(r); }
         for (const r of race.racers) {
             const at = onMap(r.craft.x, r.craft.z, this.box, 12), was = this.dots.get(r) ?? this.dot(r, r === race.player), { dot } = was;
@@ -431,14 +433,9 @@ export class Hud {
         // The gauge, the splash and the lap counter show these, so they are only said.
         if (e.type === "buoy") { if (e.level === 5 && this.last.level !== 5) this.pop("Max zest!", null, "good"); else this.tell("Clean, " + 100 * e.level); }
         if (e.type === "buoy-hit") this.pop("Whoa!", "Hit a buoy", "bad");
-        if (e.type === "engine") {
-            if (e.level === 5) this.pop("Max zest!", null, "good"); else this.tell("Engine " + e.level);
-            if (e.level > 1) this.learnt("flow");
-        }
         if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
         if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
-        if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");
         if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every seed!" : "Seed " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");
         if (e.type === "wipeout") this.tell(e.sandy ? "Fresh sandbox" : "Splash!");
         if (e.type === "lap" && !e.last) this.tell("Lap " + e.lap);
@@ -469,7 +466,7 @@ export class Hud {
         if (e.type === "hop" && app.input.device === "touch") this.learnt("hop");
         if (e.type === "launch" && e.power > 4) this.jumped = true;
         const { seen } = app.save.data;
-        if ((e.type === "buoy" || e.type === "engine") && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to boost."); }
+        if (e.type === "buoy" && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to boost."); }
         if (e.type === "launch" && e.power > 4 && seen.tricks && !seen.lean && !this.tip.firstChild) { this.learnt("lean"); this.hint(app.input.device === "touch" ? "" : "Hold ", app.key("brake", 1), " in the air to land clean."); }
     }
 }
