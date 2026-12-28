@@ -128,7 +128,7 @@ cargo test --locked -p dekopon-provider-sdk-testkit \
         <p class="sdk-limit"><strong>Not a policy test.</strong> The testkit grants test authority without Cedar. <code>Native&lt;P&gt;</code> injects ports; <code>Harness&lt;P&gt;</code> executes the component in the real broker host. Neither proves your production grants. <a href="{{ source }}/crates/dekopon-provider-sdk-testkit/tests/typed.rs">Test source ↗</a></p>
       </div>
     </div>
-    <p><strong>Make it yours:</strong> change the provider identity, clap argument tree and capability implementations in <code>src/lib.rs</code>, and keep <code>export!(P)</code>. In your own repository, depend on <code>dekopon-provider-sdk = "={{ release.version }}"</code> and <code>dekopon-provider-sdk-testkit</code> at the same version; clap is re-exported. <a href="https://crates.io/crates/dekopon-provider-sdk/{{ release.version }}">Published SDK ↗</a></p>
+    <p><strong>Make it yours:</strong> change the provider identity, clap argument tree and capability implementations in <code>src/lib.rs</code>, and keep <code>export!(P)</code>. In your own repository, depend on <code>dekopon-provider-sdk = "={{ providerSdk.crate }}"</code> and <code>dekopon-provider-sdk-testkit</code> at the same version; clap is re-exported. <a href="https://crates.io/crates/dekopon-provider-sdk/{{ providerSdk.crate }}">Published SDK ↗</a></p>
     <p><code>dekopon_provider_sdk::skills!("my-provider/SKILL.md")</code> embeds files from the crate’s <code>skills/</code> directory. The operator exports them with <code>dekopon-brokerd provider skills</code> and mounts them in the gateway catalog; skill text grants nothing.</p>
   </section>
 
