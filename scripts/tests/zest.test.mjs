@@ -482,14 +482,14 @@ for (const world of WORLDS) test("nothing solid can be ridden through on " + wor
 
 test("whoever ends up inside a rock is out of it soon", () => {
     for (const world of WORLDS) {
-        const wet = world.solids.all.filter(l => l.high && world.terrain.height(l.x, l.z) < 1.5 && l.y + l.high > 0.8 && world.route.nearest(l.x, l.z).distance < (world.course.bounds ?? posts.FAR) + 30);
+        const wet = world.solids.all.filter(l => l.high && world.terrain.height(l.x, l.z) < 1.5 && l.y + l.high > 0.8);
         for (const l of wet.filter((_, i) => i % Math.ceil(wet.length / 40) === 0)) for (const y of [world.surface(l.x, l.z, 0), l.y + l.high + 0.4]) {
             const race = new Race(world, { mode: "free" }), c = race.player.craft;
             race.time = 1;
             Object.assign(c, { x: l.x, z: l.z, y, vy: -1, flying: y > l.y });
-            let steps = 0, falling = y > l.y;
-            // A gorge is a long way down: that isn't time spent in the rock.
-            do { race.step(REST); falling &&= c.flying && c.down <= 0; steps += !falling; } while (steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2));
+            let steps = 0;
+            // Thrown clear of it, or on a long way down into a gorge, he isn't in the rock.
+            do { race.step(REST); steps += !(c.flying && c.down <= 0 && buried(world, c) <= 0.2); } while (steps < 300 && (c.flying || c.down > 0 || buried(world, c) > 0.2));
             assert.ok(steps <= 130, world.course.id + " " + l.x.toFixed(1) + ", " + l.z.toFixed(1) + " from " + y.toFixed(1) + " took " + steps);
         }
     }
