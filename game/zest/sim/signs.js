@@ -2,8 +2,8 @@
 // No three.js.
 import { wrap } from "./route.js";
 
-/** Metres from the racing line to the pins along the edge of the course. */
-export const EDGE = 22;
+/** Metres from the racing line to the pins along the edge of the course, and the least where the water is narrow. */
+export const EDGE = 20, NARROW = 11;
 /** Metres from the line at which a race puts him back. */
 export const FAR = 46;
 /** The sea is drawn on for ever, but there is nothing out past here. */
@@ -18,7 +18,8 @@ const OUTSIDE = 13;
 export const LOOK = 10;
 /** Between walls he sees which way it goes for longer without a sign. */
 export const look = ({ course }) => course.guides ? LOOK * 3 : LOOK;
-const PINS = 34, BACKS = 15;
+/** Metres from one pin to the next on a straight and round a bend, and between the signs that say turn back. */
+const PINS = 16, CLOSE = 10, BACKS = 15;
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -30,11 +31,11 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
 
 /** What tells a rider at s where to go: a sign, one of the next two buoys or the start gate, or null when he would have to guess. */
 export function lead(world, turns, s) {
-    const { route, buoys, strips = [], arches, flow } = world, here = route.at(s), gate = route.at(0);
+    const { route, buoys } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
     const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -46,14 +47,14 @@ function surprise(finale) {
 }
 
 /** The way through a lock is part of the course: nothing along it may tell him to keep out. */
-const within = ({ finale }, at) => Boolean(finale?.gates) && finale.on(at).off < finale.wide + 3;
+const within = ({ finale, ways }, at) => Boolean(finale?.gates) && finale.on(at).off < finale.wide + 3 || ways.some(way => way.on(at.x, at.z).off < way.wide + 3);
 
 /** Is there room for a sign here, out of the way of everything he rides over, into or after? */
 function clear(world, keep, at, room) {
-    const { ramps, rocks, arches, pickups, zones, buoys, strips = [] } = world;
+    const { ramps, rocks, arches, pickups, buoys, strips = [] } = world;
     const inside = (list, reach) => list.some(o => far(at, o) < reach(o));
     return !(inside(ramps, r => r.long / 2 + room) || inside(strips, o => o.long / 2 + room / 2) || inside(rocks, r => r.r + room / 2) || inside(arches, () => 7 + room / 2)
-        || inside(pickups, () => room / 2) || inside(buoys, () => room) || inside(zones, z => z.r + room / 2) || inside(keep, () => 5 + room / 2));
+        || inside(pickups, () => room / 2) || inside(buoys, () => room) || inside(keep, () => 5 + room / 2));
 }
 
 /** Metres from s for which he would have to guess, up to most. */
@@ -87,14 +88,18 @@ function bends(world, keep) {
     return turns;
 }
 
-/** Slim pins down both sides, only over open water and never in the way of another part of the lap. */
+/** Slim pins down both sides like the floats of a swimming lane, close enough together to read as one line, drawn in where the water is narrow. None is in the way of another part of the lap. */
 function edges(world, keep, turns) {
-    const { route } = world, pins = [], count = Math.round(route.length / PINS);
-    for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
-        const at = route.at((i + (side > 0 ? 0.5 : 0)) * route.length / count, side * EDGE);
-        if (world.terrain.height(at.x, at.z) > -1.2 || route.nearest(at.x, at.z).distance < EDGE - 1) continue;
-        if ([...pins, ...turns].some(p => far(at, p) < 16) || !clear(world, keep, at, 6) || within(world, at)) continue;
-        pins.push({ x: at.x, z: at.z, yaw: at.yaw });
+    const { route, terrain } = world, pins = [];
+    for (const side of [-1, 1]) for (let s = 0; s < route.length;) {
+        const bend = Math.abs(wrap(route.at(s + 10).yaw - route.at(s - 10).yaw));
+        for (let out = EDGE; out >= NARROW; out--) {
+            const at = route.at(s, side * out);
+            if (terrain.height(at.x, at.z) > -1.2 || route.nearest(at.x, at.z).distance < out - 1) continue;
+            if (!pins.some(p => far(at, p) < CLOSE - 3) && !turns.some(p => far(at, p) < 5) && clear(world, keep, at, 5) && !within(world, at)) pins.push({ x: at.x, z: at.z, yaw: at.yaw, side });
+            break;
+        }
+        s += PINS + (CLOSE - PINS) * Math.min(1, bend / 0.5);
     }
     return pins;
 }
@@ -118,8 +123,14 @@ function rim({ terrain }) {
     return list;
 }
 
+/** What no sign may stand in the way of. */
+const kept = world => [...surprise(world.finale), ...world.ways.flatMap(way => way.points)];
+
+/** The boards at the bends alone. */
+export const turns = world => bends(world, kept(world));
+
 /** All of a course's signs. yaw is the way someone reading one is heading. */
 export function signs(world) {
-    const keep = surprise(world.finale), turns = bends(world, keep);
-    return { turns, pins: edges(world, keep, turns), backs: limits(world), rim: rim(world) };
+    const keep = kept(world), boards = bends(world, keep);
+    return { turns: boards, pins: edges(world, keep, boards), backs: limits(world), rim: rim(world) };
 }

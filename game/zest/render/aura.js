@@ -4,8 +4,8 @@ import { SEATS } from "../sim/race.js";
 import { colorOf } from "../ui/dom.js";
 import { mark } from "./props.js";
 
-/** Lines of air going past while he is being towed, and in fast water. */
-const TOWED = 18, LINES = 34;
+/** Lines of air going past: a few round him in somebody's wake, more in fast water, and out at the sides of the view whenever he is quick. */
+const TOWED = 18, LINES = 34, PAST = 46, ALL = LINES + PAST;
 /** What a friend's shows and what a rival's does: beside him, far off, and its size for each metre away. */
 const FRIEND = { near: 0.12, far: 1, grow: 0.040 }, RIVAL = { near: 0.05, far: 0.50, grow: 0.024 };
 /** Metres over which it comes up from one to the other. */
@@ -24,11 +24,11 @@ export class Auras {
         geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
         geometry.setIndex([0, 1, 2, 0, 2, 3]);
         const [spot, tone] = this.buffers = ["spot", "tone"].map(name => {
-            const data = new THREE.InstancedBufferAttribute(new Float32Array((SEATS + LINES) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+            const data = new THREE.InstancedBufferAttribute(new Float32Array((SEATS + ALL) * 4), 4).setUsage(THREE.DynamicDrawUsage);
             geometry.setAttribute(name, data);
             return data;
         });
-        for (let i = 0; i < LINES; i++) spot.array[(SEATS + i) * 4 + 3] = -1 - i;
+        for (let i = 0; i < ALL; i++) spot.array[(SEATS + i) * 4 + 3] = -1 - i;
         geometry.instanceCount = 0;
         const place = attribute("spot", "vec4"), hue = attribute("tone", "vec4"), at = positionGeometry.xy;
         this.way = uniform(new THREE.Vector3(0, 0, 1));
@@ -89,14 +89,20 @@ export class Auras {
                 put(x, y + 0.85 + away * kind.grow * 0.35, z, Math.max(1.9, away * kind.grow) + 0.4 * pull, (kind.near + (kind.far - kind.near) * far) * (this.blocked(racer) ? BLOCKED : 1) + 0.35 * pull * (1 - far));
             }
             const { craft: c, tow } = me, rush = view.chase?.rush ?? 0, strong = Math.max(tow, rush);
-            if (strong > 0.12 && !view.calm) {
-                this.haste.value = rush;
+            const pace = c.flying ? 0.6 : 1, quick = Math.max(0, Math.min(1, (Math.hypot(c.vx, c.vz) - 12) / 14)) * pace;
+            if ((strong > 0.12 || quick > 0.05) && !view.calm) {
+                this.haste.value = Math.max(rush, quick * 0.5);
                 const speed = Math.hypot(c.vx, c.vz) || 1, wx = c.vx / speed, wz = c.vz / speed;
                 this.way.value.set(wx, 0, wz);
                 color.set("#ffffff");
-                for (let i = 0; i < (rush > 0.12 ? LINES : TOWED); i++) {
+                if (strong > 0.12) for (let i = 0; i < (rush > 0.12 ? LINES : TOWED); i++) {
                     const a = i * 2.4, right = Math.cos(a) * (1.1 + i % 3 * 0.45), up = 0.9 + Math.sin(a) * (0.75 + i % 2 * 0.3);
                     put(c.x - wz * right, c.y + Math.max(0.15, up), c.z + wx * right, -1 - i, Math.min(1, (strong - 0.12) * 1.5));
+                }
+                // Clear of him and of the way ahead: half of them low over the water, half beside his head.
+                for (let i = 0; i < PAST * Math.max(quick, rush); i++) {
+                    const side = i % 2 ? 1 : -1, right = side * (2.6 + i * 0.618 % 1 * 5.5), up = i % 4 < 2 ? 0.25 + i * 0.37 % 1 * 0.6 : 1.2 + i * 0.47 % 1 * 2.6;
+                    put(c.x - wz * right + wx * (i % 5 - 1) * 1.6, c.y + up, c.z + wx * right + wz * (i % 5 - 1) * 1.6, -1 - LINES - i, 0.20 + Math.max(quick, rush) * 0.45);
                 }
             }
         }

@@ -74,8 +74,21 @@ export function run(steps) {
     return step.value;
 }
 
+/** How steeply a channel's sides go up, in metres per metre. */
+const BANK = 2.6;
+
+/** The most land may stand at a point beside a channel cut through it, or Infinity. path: points [x, z, half the width]. */
+function cutting({ path, deep = 5 }, x, z) {
+    let out = Infinity;
+    for (let i = 0; i + 1 < path.length; i++) {
+        const [ax, az, ar] = path[i], [bx, bz, br] = path[i + 1], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        out = Math.min(out, Math.hypot(x - ax - dx * t, z - az - dz * t) - ar - (br - ar) * t);
+    }
+    return out > 14 ? Infinity : -deep + Math.max(0, out + deep / BANK + noise(x * 0.16, z * 0.16)) * BANK;
+}
+
 /** The heights of the land on a grid, a row to a step. */
-export function* survey({ size = 640, cells = 512, deep = 9, islands = [] }) {
+export function* survey({ size = 640, cells = 512, deep = 9, islands = [], channels = [] }) {
     const cell = size / (cells - 1), grid = new Float32Array(cells * cells);
     let top = 0;
     islands = islands.map(island => island.river ? { thick: 34, ...island, pieces: reaches(island.river) } : island);
@@ -105,6 +118,7 @@ export function* survey({ size = 640, cells = 512, deep = 9, islands = [] }) {
             }
             h = Math.max(h, land);
         }
+        for (const channel of channels) h = Math.min(h, cutting(channel, x, z));
         grid[j * cells + i] = h;
         top = Math.max(top, h);
     }

@@ -1,5 +1,4 @@
 import { COUGH, LEVELS, STEP, WHIRL, newCraft, ride, speedOf } from "./craft.js";
-import { GAIN, build, change } from "./flow.js";
 import { settled } from "./plunge.js";
 import { BIG_ZEST, perform } from "./tricks.js";
 import { Driver } from "./ai.js";
@@ -10,6 +9,7 @@ import { Leaps } from "./leap.js";
 import { wrap } from "./route.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
+import { take } from "./ways.js";
 import { TOW, TRAILING, help, tow, wait } from "./pack.js";
 
 export const COUNTDOWN = 3;
@@ -85,8 +85,8 @@ export class Race {
         const racer = {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
-            score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], seeds: 0, buoysClean: 0, buoysMissed: 0, streak: 0, built: 0, close: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
-            leap: null, bonus: 0, cut: false, tow: 0, towedBy: null, ...more
+            score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], seeds: 0, buoysClean: 0, buoysMissed: 0, streak: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
+            leap: null, bonus: 0, cut: false, way: null, along: 0, across: 0, tow: 0, towedBy: null, ...more
         };
         this.racers.push(racer);
         return racer;
@@ -171,7 +171,6 @@ export class Race {
             }
             if (go) {
                 this.track(racer);
-                if (world.flow) build(this, racer);
                 this.finale?.watch(racer);
                 this.beach(racer);
             }
@@ -238,13 +237,6 @@ export class Race {
         // Rivals leave each other's wake alone, or the pack would run away from him.
         if (!racer.driver || racer.driver.taste.swift === 1) swift *= 1 + TOW.most * racer.tow;
         if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) : 1 - wait(this.lead - this.second);
-        const { x, z } = racer.craft;
-        if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
-            swift *= 0.6;
-            if (!racer.inZone && !racer.guest) { racer.inZone = true; this.emit("zone", racer); }
-            return swift;
-        }
-        racer.inZone = false;
         return swift;
     }
 
@@ -274,7 +266,6 @@ export class Race {
         const c = racer.craft;
         const done = c.tricks.splice(0);
         if (clean) c.meter = Math.min(1, c.meter + FILL.landing);
-        if (this.world.flow) change(this, racer, (clean ? GAIN.landing : 0) + done.filter(name => name !== BIG_ZEST).length * GAIN.trick);
         if (!done.length || (done.length === 1 && done[0] === BIG_ZEST && c.peak < 1.5)) return;
         let paid = 0;
         for (const name of done) {
@@ -347,7 +338,7 @@ export class Race {
 
     /** From where he is, along the course. */
     setOff(racer) {
-        const c = racer.craft, at = this.world.route.at(racer.s + 14);
+        const c = racer.craft, at = racer.way ? racer.way.at(racer.along + 14) : this.world.route.at(racer.s + 14);
         c.yaw = Math.atan2(at.x - c.x, at.z - c.z);
         this.setGoing(c);
     }
@@ -365,7 +356,7 @@ export class Race {
         c.y = this.world.surface(c.x, c.z, this.clock);
         c.flying = false; c.air = 0;
         racer.lost = racer.stuck = racer.beached = 0;
-        racer.leap = null;
+        racer.leap = racer.way = null;
     }
 
     /** Dry sand moves him on after a while, however fast he is going. Free Ride leaves it to him. */
@@ -420,6 +411,11 @@ export class Race {
             if (this.shielded(racer)) continue;
             this.spun(racer, buoy);
             racer.streak = 0;
+        }
+        // The rock under a waterfall, for whoever comes at it from below.
+        for (const falls of world.falls) if (falls.height(c.x, c.z) > c.y + c.deep + 0.75) {
+            const way = falls.along(c.x, c.z) > falls.long / 2 ? 1 : -1;
+            this.crash(racer, falls.sin * way, falls.cos * way, 0.3, "rock");
         }
         for (const ramp of world.ramps) {
             const h = world.onRamp(ramp, c.x, c.z, t);
@@ -504,28 +500,26 @@ export class Race {
         } else if (into > 3.5) {
             if (what !== "sand" && !c.spinout && !this.shielded(racer)) c.spinout = 0.6;
             this.emit("bump", racer, { force: into });
-            if (this.world.flow) change(this, racer, GAIN.bump);
         }
     }
 
     /** On a course whose walls guide him: which way it goes there and how fast he was going along it, unless he rode at the wall head-on. */
     grazes(racer) {
         const c = racer.craft;
-        if (!this.world.course.guides || c.flying || speedOf(c) < 7) return null;
-        const { yaw } = this.world.route.at(racer.s), way = wrap(Math.atan2(c.vx, c.vz) - yaw), back = Math.abs(way) > Math.PI / 2;
+        if (!(this.world.course.guides || racer.way) || c.flying || speedOf(c) < 7) return null;
+        const { yaw } = racer.way ? racer.way.at(racer.along) : this.world.route.at(racer.s), way = wrap(Math.atan2(c.vx, c.vz) - yaw), back = Math.abs(way) > Math.PI / 2;
         const off = back ? Math.PI - Math.abs(way) : Math.abs(way), speed = speedOf(c);
         return off < GRAZE ? { yaw: back ? yaw + Math.PI : yaw, along: speed * Math.cos(off) } : null;
     }
 
     /** The wall turns him back along the river: slower, a little away from it, and still going. */
     glance(racer, { yaw, along }, into) {
-        const c = racer.craft, { route } = this.world, near = route.nearest(c.x, c.z, racer.s, {}), mid = route.at(near.s), dx = mid.x - c.x, dz = mid.z - c.z, d = Math.hypot(dx, dz) || 1;
+        const c = racer.craft, { route } = this.world, mid = racer.way ? racer.way.at(racer.along) : route.at(route.nearest(c.x, c.z, racer.s, {}).s), dx = mid.x - c.x, dz = mid.z - c.z, d = Math.hypot(dx, dz) || 1;
         c.vx = Math.sin(yaw) * along * 0.85 + dx / d * 2.5;
         c.vz = Math.cos(yaw) * along * 0.85 + dz / d * 2.5;
         c.yaw += wrap(yaw - c.yaw) * 0.5;
         if (into <= 3.5) return;
         this.emit("bump", racer, { force: Math.min(into, 9) });
-        if (this.world.flow) change(this, racer, GAIN.bump);
     }
 
     /** Hulls shove each other apart. A guest's shove is kept: whatever is heard from before it has to have it done again. */
@@ -584,6 +578,9 @@ export class Race {
         // In Free Ride he can come back to the line anywhere, and R should too.
         if (this.mode === "free" && near.distance > OFF) near = route.nearest(c.x, c.z, undefined, near);
         this.finale?.guide(racer, near);
+        const before = racer.way, way = take(world, racer, near);
+        if (way && !before) this.emit("way", racer, { name: way.name });
+        if (racer.through) this.emit("through", racer, { name: racer.through.name });
         const moved = route.ahead(racer.s, near.s);
         racer.travelled += moved;
         racer.offset = near.offset;
@@ -595,13 +592,13 @@ export class Race {
             const buoy = buoys[racer.next];
             const until = route.ahead(racer.s, buoy.s);
             if (racer.travelled < 0 || until > 0 || until < -60) break;
-            if (racer.finish === null && !racer.cut && !world.flow) this.judge(racer, buoy);
+            if (racer.finish === null && !racer.cut && !way) this.judge(racer, buoy);
             racer.next = (racer.next + 1) % buoys.length;
         }
         if (this.mode !== "stunt") this.sectors(racer, from);
-        if (racer === this.player) racer.wrong = wrongClock(racer.wrong, c, route.at(racer.s).yaw, STEP);
+        if (racer === this.player) racer.wrong = wrongClock(racer.wrong, c, (way ? way.at(racer.along) : route.at(racer.s)).yaw, STEP);
         // Lost: too far from the line for too long.
-        const lost = !racer.cut && near.distance > (world.course.bounds ?? FAR);
+        const lost = !racer.cut && !way && near.distance > (world.course.bounds ?? FAR);
         racer.lost = lost ? racer.lost + STEP : 0;
         if (lost && racer.lost - STEP === 0) this.emit("lost", racer);
         // On dry sand the player gets the sand count instead of either of these.
@@ -745,7 +742,7 @@ export class Race {
         still.sort((a, b) => a.place - b.place);
         return {
             mode: this.friends ? "friends" : this.mode, course: this.world.course.id, finished: p.finish !== null, time: p.finish, place: p.place, laps: p.lapTimes, order: still,
-            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, seeds: this.world.flow ? { got: p.seeds, of: this.world.loose } : null, golden: p.golden, longest: p.longest,
+            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, seeds: this.world.loose ? { got: p.seeds, of: this.world.loose } : null, golden: p.golden, longest: p.longest,
             finale: this.finale ? { name: this.world.course.finale.name, paid: p.bonus } : null,
             tricks: p.tricksLanded, wipeouts: p.wipeouts, segments: p.segments
         };

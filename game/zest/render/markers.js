@@ -5,7 +5,7 @@ import { signs } from "../sim/signs.js";
 
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), look = new THREE.Vector3();
 /** Metres from the line at which the turn-back signs start to come up. */
-const LEAVING = 18;
+const LEAVING = 22;
 /** How far a tall thing leans with the slope of the water under it. */
 const LEAN = 0.35;
 /** Metres from the eye at which the arrow is drawn. */
@@ -20,7 +20,7 @@ const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k);
 export class Markers {
     constructor(view, world) {
         const { props } = view, { turns, pins, backs, rim } = signs(world);
-        Object.assign(this, { view, world, turns, backs, rim });
+        Object.assign(this, { view, world, turns, pins, backs, rim });
         this.group = new THREE.Group();
         /** Where the arrow points, and its size there. */
         this.spot = new THREE.Vector3();
@@ -39,6 +39,8 @@ export class Markers {
 
     update(dt, race) {
         this.bends(dt, race);
+        // The floats along the edge give way to whoever rides over them.
+        for (const { craft: c } of race?.racers ?? []) for (const pin of this.pins) if (Math.abs(pin.x - c.x) < 1.4 && Math.abs(pin.z - c.z) < 1.4 && c.y < 1.5) pin.kick = 1;
         this.turnBack(dt, race);
         this.point(race);
     }
@@ -57,7 +59,7 @@ export class Markers {
     turnBack(dt, race) {
         const { view: { sea, time }, swarm } = this;
         if (!swarm) return;
-        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && !race.player.cut && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
+        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && !race.player.cut && !race.player.way && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
         let n = 0;
         for (const b of free ? this.rim : this.backs) {
             const on = leaving && Math.hypot(b.x - c.x, b.z - c.z) < (free ? 90 : 36);
@@ -84,9 +86,9 @@ export class Markers {
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
-        // Where he is free to choose his way, nothing points at one.
+        // A shortcut has no buoys of its own.
+        if (p.way) return null;
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
-        if (this.world.flow) return last && p.s > this.world.route.length - 90 ? { ...this.world.route.at(0), side: 0, color: "yellow" } : null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
         if (last && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };

@@ -13,7 +13,7 @@ const GO = { ...REST, throttle: 1 };
 const CLOCKS = [0, 4, -4, 8, -8.5, 2, -6, 8.5];
 
 /** Off by how much, for whoever is as close as six metres, as drawn; and how often a correction is over a metre. */
-function measure(id, { seed, ticks, count = 8, clocks = CLOCKS, link = LINK, laps = 2, from = 120 }) {
+function race(id, { seed, ticks, count = 8, clocks = CLOCKS, link = LINK, laps = 2, from = 120 }) {
     const all = screens(id, { seed, laps, count, catchUp: true }), close = [], last = new Map();
     let jumps = 0, watched = 0;
     together({ screens: all, link, clocks, seed, ticks, each(n) {
@@ -30,7 +30,12 @@ function measure(id, { seed, ticks, count = 8, clocks = CLOCKS, link = LINK, lap
             }
         }
     } });
-    return { all, close, half: share(close, 0.95), most: share(close, 0.99), jumps: jumps / (watched / 3600) };
+    return { close, jumps, watched };
+}
+/** Several races as one: a single one is off by a few centimetres more or less by chance. */
+function measure(id, { seeds, ...how }) {
+    const races = seeds.map(seed => race(id, { ...how, seed })), close = races.flatMap(r => r.close), sum = key => races.reduce((n, r) => n + r[key], 0);
+    return { close, half: share(close, 0.95), most: share(close, 0.99), jumps: sum("jumps") / (sum("watched") / 3600) };
 }
 /** The marks: 95 in a hundred within half a metre, 99 within three quarters, and four corrections over a metre a minute. */
 function passes({ close, half, most, jumps }, enough) {
@@ -39,11 +44,11 @@ function passes({ close, half, most, jumps }, enough) {
     assert.ok(jumps <= 4, jumps.toFixed(1) + " jumps a minute");
 }
 
-test("eight in a race see each other where they are, over a bad link and with their clocks apart", () => passes(measure("sunny-side-up", { seed: 5, ticks: 60 * 45 }), 2000));
+test("eight in a race see each other where they are, over a bad link and with their clocks apart", () => passes(measure("sunny-side-up", { seeds: [5, 6, 7], ticks: 60 * 45 }), 6000));
 
-test("they do on the rougher water too", () => passes(measure("sandbox-shoals", { seed: 6, ticks: 60 * 45 }), 2000));
+test("they do on the rougher water too", () => passes(measure("sandbox-shoals", { seeds: [6, 7, 8], ticks: 60 * 45 }), 6000));
 
-test("lost and shuffled packets are made up for", () => passes(measure("sunny-side-up", { seed: 7, ticks: 60 * 30, link: { rtt: 80, jitter: 40, loss: 0.03, datagrams: true } }), 1000));
+test("lost and shuffled packets are made up for", () => passes(measure("sunny-side-up", { seeds: [1, 2, 3, 4, 5, 6, 7, 8], ticks: 60 * 30, link: { rtt: 80, jitter: 40, loss: 0.03, datagrams: true } }), 8000));
 
 /** Two or more on open water, each on his own screen, with the same ones on a single machine beside them. */
 function meeting(places, acts, { seed = 5, link = LINK, clocks = [8.5, -8.5, 0] } = {}) {

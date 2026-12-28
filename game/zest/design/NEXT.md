@@ -4,14 +4,14 @@ As of 26 December 2026. Main is live and healthy. The branches below are pushed 
 
 | Branch | What's there | What's missing |
 | --- | --- | --- |
-| `zest/cedar-cove` | Cedar Cove as a three-lap slalom (free lines have since taken the slalom off every map, so decide first whether this shape still fits), its results screen, a night colour for every map | One full `npm test` on it. Unit tests passed |
+| `zest/cedar-cove` | Cedar Cove as a three-lap slalom (every map has a slalom again since, with a buoy about every 45 m, so compare the two layouts first), its results screen, a night colour for every map | One full `npm test` on it. Unit tests passed |
 | `zest/food-fight` | Crates, seven things to throw, models, buttons, friends throwing at each other | A race of four phones and a look at phone pictures on this very commit. `npm test` passed in full |
 | `zest/hang-tangerine` | The surfable wave, finished. Its sky, rain and rainbow, never seen on screen | [Most of the map](maps/hang-tangerine.md) |
 | `zest/phone-tools` | A better throttled-phone test tool | Nothing. Merge it when you like: players don't notice |
 
 ## The rules number
 
-Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 6, since Yangzest, and free lines, on every map, take 7. **Cedar Cove and the food fight both still say 6: whichever merges first takes 8, the other 9.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
+Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 7, since the slalom and a shortcut on every map take 8. **Cedar Cove and the food fight both still say 6: whichever merges first takes 9, the other 10.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
 
 ## In this order
 

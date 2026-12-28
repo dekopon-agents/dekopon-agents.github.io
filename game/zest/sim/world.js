@@ -3,6 +3,7 @@ import { Solids, garden, posts } from "./garden.js";
 import { Route } from "./route.js";
 import { Terrain } from "./terrain.js";
 import { Sea } from "./waves.js";
+import { Way } from "./ways.js";
 
 /** Pickups that come in strings, and how far apart they sit. */
 const SPACING = 5;
@@ -11,9 +12,6 @@ export const ARCH = { half: 5.4, scale: 5.4 / 4.2 };
 export const RAMP = { long: 8, wide: 5, high: 1.9 };
 /** Red is passed on its right, yellow on its left. */
 export const SIDE = { red: 1, yellow: -1 };
-
-/** Metres to the side at which a wall is close. */
-const BESIDE = 5.5;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -26,29 +24,22 @@ export class World {
         this.terrain = new Terrain(course.land, made.land);
         this.sea = new Sea(course.waves, (x, z) => this.depth(x, z));
         const { route } = this;
-        this.buoys = course.buoys.map(({ s, color, gap = 4.5 }, id) => ({ id, s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
-            .sort((a, b) => a.s - b.s);
-        /** The engine builds by riding fast here, and buoys are only in the way or to be picked up. */
-        this.flow = Boolean(course.flow);
         /** Stretches of fast water, along the course unless turned. */
         this.strips = (course.strips ?? []).map(({ s, offset = 0, turn = 0, x, z, yaw = 0, long = 14, wide = 5 }) => {
             const at = x === undefined ? route.at(s, offset) : { x, z, yaw: yaw * Math.PI / 180 }, way = at.yaw + turn * Math.PI / 180;
             return { x: at.x, z: at.z, yaw: way, sin: Math.sin(way), cos: Math.cos(way), long, wide, s, offset };
         });
+        /** Shortcuts, there on every lap. */
+        this.ways = (course.ways ?? []).map(way => new Way(this, way));
+        this.falls = this.ways.map(way => way.falls).filter(Boolean);
         this.gates = [0.25, 0.5, 0.75, 1].map(f => f * route.length);
-        this.ramps = (course.ramps ?? []).map(({ s, offset = 0, turn = 0 }) => {
-            const at = route.at(s, offset);
+        this.ramps = (course.ramps ?? []).map(({ s, offset = 0, turn = 0, x, z, yaw = 0 }) => {
+            const at = x === undefined ? route.at(s, offset) : { x, z, yaw: yaw * Math.PI / 180 };
             return { ...at, yaw: at.yaw + turn * Math.PI / 180, s, offset, ramp: true };
         });
         this.finale = setPiece(this);
         for (const ramp of this.ramps) for (const key in RAMP) ramp[key] ??= RAMP[key];
-        // A pair of flags at each quarter of the lap, as far apart as the course is wide, pulled in where the channel is narrow.
         this.adrift = (course.adrift ?? []).map(({ name, s, offset }) => ({ name, ...route.at(s, offset) }));
-        for (const s of this.gates.slice(0, -1)) for (const side of [-1, 1]) {
-            let offset = course.wide ?? 11, at = route.at(s, side * offset);
-            while (offset > 7 && this.terrain.height(at.x, at.z) > -0.8) at = route.at(s, side * --offset);
-            this.adrift.push({ name: side < 0 ? "checkpoint-left" : "checkpoint-right", ...at });
-        }
         this.rocks = (course.rocks ?? []).map(r => ({ r: 2, ...r }));
         this.arches = (course.arches ?? []).map(({ s, offset = 0 }) => ({ s, ...route.at(s, offset) }));
         const standing = (course.props ?? []).filter(p => p.name === "cedar-arch").map(p => ({ ...p, yaw: (p.yaw ?? 0) * Math.PI / 180 }));
@@ -59,7 +50,9 @@ export class World {
         // Moored beside the line, for the crowd to watch from.
         this.boats = (course.boats ?? []).map(({ name, s, offset, turn = 0 }) => { const at = route.at(s, offset); return { name, ...at, yaw: at.yaw + turn * Math.PI / 180 }; });
         for (const boat of this.boats) this.rocks.push(...posts(boat));
-        this.zones = course.zones ?? [];
+        /** What he rides round, one after another: right of the red ones and left of the yellow ones. */
+        this.buoys = course.buoys.map(({ s, color, gap = 4.5 }) => ({ s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
+            .sort((a, b) => a.s - b.s).map((b, id) => ({ ...b, id }));
         this.pickups = [];
         for (const { kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
             const at = x === undefined ? route.at(s + i * SPACING, offset + sway * Math.sin(i / Math.max(1, count - 1) * Math.PI)) : { x, z, yaw: 0 };
@@ -79,16 +72,7 @@ export class World {
             const dx = x - sx, dz = z - sz;
             if (Math.abs(dx * sin + dz * cos) < long / 2 && Math.abs(dz * sin - dx * cos) < wide / 2 + 0.4 && vx * sin + vz * cos > 0.6 * Math.hypot(vx, vz)) return true;
         }
-        return false;
-    }
-
-    /** Is there rock within reach of either side of him? */
-    beside(x, z, yaw) {
-        for (const side of [-BESIDE, BESIDE]) {
-            const px = x - Math.cos(yaw) * side, pz = z + Math.sin(yaw) * side;
-            if (this.terrain.height(px, pz) > 1 || this.solids.top(px, pz) > 0.6) return true;
-        }
-        return false;
+        return this.falls.some(f => f.height(x, z) > -Infinity && vx * f.sin + vz * f.cos > 0.6 * Math.hypot(vx, vz));
     }
 
     /** Is this under the blown-up rim of a pool? */
@@ -110,6 +94,7 @@ export class World {
     surface(x, z, t) {
         let h = Math.max(this.sea.height(x, z, t), this.terrain.height(x, z) + 0.04);
         for (const ramp of this.ramps) h = Math.max(h, this.onRamp(ramp, x, z, t));
+        for (const falls of this.falls) h = Math.max(h, falls.height(x, z));
         return this.finale?.floor ? Math.max(h, this.finale.floor(x, z)) : h;
     }
 
@@ -117,6 +102,7 @@ export class World {
     room(x, z, t) {
         let bed = Math.max(this.terrain.height(x, z), this.solids.top(x, z));
         for (const ramp of this.ramps) bed = Math.max(bed, this.onRamp(ramp, x, z, t));
+        for (const falls of this.falls) bed = Math.max(bed, falls.height(x, z));
         if (this.finale?.floor) bed = Math.max(bed, this.finale.floor(x, z));
         return Math.max(0, this.sea.height(x, z, t) - bed);
     }

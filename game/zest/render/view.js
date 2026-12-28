@@ -19,6 +19,7 @@ import { Rim } from "./rim.js";
 import { Crowd } from "./crowd.js";
 import { Froth, feet } from "./froth.js";
 import { Strips } from "./strips.js";
+import { FallsView } from "./falls.js";
 import { ONCE } from "../sim/race.js";
 import { piers } from "./pier.js";
 import { Land, Soil, dress, shoreline, standIn } from "./land.js";
@@ -243,12 +244,14 @@ export class View {
         this.root(placed);
         this.markers = new Markers(this, world);
         const buoy = color => world.buoys.filter(b => b.color === color);
-        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ["buoy-nowake", world.zones.flatMap(z => [0, 1, 2, 3].map(i => ({ x: z.x + Math.sin(i * Math.PI / 2) * z.r, z: z.z + Math.cos(i * Math.PI / 2) * z.r, yaw: i })))], ...this.markers.floating]
+        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ...this.markers.floating]
             .filter(([name, list]) => list.length && props.has(name)).map(([name, list, options]) => this.afloat(name, list, options));
         for (const { swarm } of this.buoys) place.add(swarm.group);
         place.add(this.marker, this.markers.group);
         this.strips = world.strips.length ? new Strips(this.surfaced, world.strips) : null;
         if (this.strips) place.add(this.strips.mesh);
+        this.falls = world.falls.map(falls => new FallsView(this.surfaced, falls));
+        for (const { group } of this.falls) place.add(group);
         this.stocked = false;
         await breath();
         if (stocked) await this.stock();
@@ -578,7 +581,9 @@ export class View {
         this.markers?.dispose();
         this.finale?.dispose?.();
         this.strips?.dispose();
+        for (const falls of this.falls ?? []) falls.dispose();
         this.strips = null;
+        this.falls = [];
         this.life?.dispose();
         this.finale = this.life = null;
         this.scenery?.dispose();
@@ -776,6 +781,7 @@ export class View {
         this.life?.update(dt, race, focus);
         if (this.party) this.friends?.update(0, 1);
         this.markers.update(dt, race);
+        for (const falls of this.falls) falls.update(dt, this);
     }
 
     /** Set everything that floats on the water, leaving out what the camera can't see. */
