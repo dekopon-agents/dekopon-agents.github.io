@@ -87,7 +87,7 @@ AI, resume, pickups and results need no redesign. The server needs nothing: with
 
 ## 5. A look per map: medium
 
-**Can be set today:** full sky object, water, waves, depth, ground tints, garden, kits, props, fans, zones, rocks, arches.
+**Can be set today:** full sky object, water, waves, depth, ground tints, garden, kits, props, fans, rocks, arches.
 
 **Fixed for all:** water haze (`render/water.js` 284), foam and spray colour, seabed tint (`render/land.js` 69–78), buoys (`render/view.js` 141), crowd model, umbrellas. Only two cloud sheets exist. Songs are keyed by course id (`audio.js` 282–295), so a new map is silent. There is no rain or mist.
 

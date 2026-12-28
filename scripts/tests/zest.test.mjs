@@ -27,7 +27,6 @@ const { outputFiles: [bundle] } = await build({
             export { Beat, Judge, steps } from "./pace.js";
             export * as guide from "./sim/guide.js";
             export * as posts from "./sim/signs.js";
-            export { between, coming, leg } from "./sim/hoops.js";
             export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
@@ -697,7 +696,7 @@ test("signs and pins stay off the course and out of the way", () => {
     for (const world of WORLDS) {
         const { route, terrain, course, ramps, pickups } = world, { turns, pins, backs, rim } = posts.signs(world), name = course.name, bounds = course.bounds ?? posts.FAR;
         const line = ({ x, z }) => route.nearest(x, z).distance;
-        assert.ok(turns.length <= 14 && pins.length <= route.length / 18, name + " is cluttered");
+        assert.ok(turns.length <= 16 && pins.length <= route.length / 18, name + " is cluttered");
         for (const turn of turns) assert.ok(line(turn) > 7 && line(turn) < guide.OFF, name + " arrow in the lane");
         for (const pin of pins) assert.ok(line(pin) > 15 && line(pin) < guide.OFF && terrain.depth(pin.x, pin.z) > 1, name + " pin");
         // Seen before he is put back, and never from the line.
@@ -1158,77 +1157,23 @@ test("something waits far out to sea on every course, and only Free Ride tells h
     }
 });
 
-test("arches stand in clear water all the way round, and none is near another", () => {
-    for (const world of WORLDS) {
-        const { route, terrain, hoops, rocks, ways } = world, name = world.course.name, blown = hoops.filter(h => !h.cedar && !h.banner);
-        assert.ok(blown.filter(h => !h.gold).length >= 5, name + " has " + blown.length);
-        assert.equal(blown.filter(h => h.gold).length, ways.length, name + " marks its shortcut");
-        for (const arch of blown) for (const side of [-1, 1]) {
-            const { x, z } = leg(arch, side * arch.half);
-            assert.ok(terrain.height(x, z) < -0.5, name + " arch on land at " + arch.s);
-            assert.ok(!rocks.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 1), name + " arch in a rock at " + arch.s);
-            assert.ok(![...world.buoys, ...posts.signs(world).turns].some(o => Math.hypot(o.x - x, o.z - z) < 3), name + " arch in a sign or a buoy at " + arch.s);
-        }
-        hoops.forEach((a, i) => { for (const b of hoops.slice(i + 1)) assert.ok(between(a, b) >= (a.banner || b.banner ? 20 : 33), name + " arches at " + a.s + " and " + b.s); });
-        for (let s = 0; s < route.length; s += 5) {
-            const [next, after] = coming(world, s);
-            assert.ok(route.ahead(s, next.s) > 0 && route.ahead(s, next.s) < 200, name + " shows nothing at " + s);
-            assert.notEqual(next, after);
-        }
-    }
-});
-
-/** One lap by a steady pilot, carried round the outside of the arch before which `past` metres are left. */
-const lapOf = (world, { past = null, mode = "attack", ways = 0, friends = false } = {}) => {
-    const race = new Race(world, { mode, player: new Driver({ ...PILOT, hops: 0, tricks: [], ways }, 3), seed: 3, ...(friends ? { friends: [] } : {}) }), { player } = race, events = [];
-    const left = () => race.left;
-    while (player.lap < 1 && race.time < 100) {
-        if (past && Math.abs(past.s - player.s) < 5) { const to = world.route.at(player.s, 26); Object.assign(player.craft, { x: to.x, z: to.z }); }
-        race.step(null);
-        events.push(...race.drain().filter(e => e.racer === player && e.type.startsWith("arch")).map(e => ({ ...e, left: left() })));
-    }
-    return { race, player, events };
-};
-
-test("riding through arches counts them in a row, and missing one costs a second", () => {
-    const [world] = WORLDS, line = world.marks, all = lapOf(world), one = lapOf(world, { past: line[2] });
-    assert.deepEqual(all.events.map(e => e.streak), line.map((_, i) => i + 1));
-    assert.equal(all.player.owed, 0);
-    assert.deepEqual(one.events.slice(0, 5).map(e => e.streak ?? "missed"), [1, 2, "missed", 1, 2]);
-    assert.equal(one.player.owed, 1);
-    assert.equal(one.player.lapTimes[0], one.race.time + 1, "the lap has it too");
-});
-
-test("a shortcut goes round arches without missing them", () => {
-    for (const world of WORLDS) {
-        const { events } = lapOf(world, { ways: 1 }), [way] = world.ways;
-        assert.ok(world.marks.some(h => h.s > way.s && h.s < way.to), world.course.name + " has one to go round");
-        assert.deepEqual(events.filter(e => e.type === "arch-miss" && e.arch.s > way.s && e.arch.s < way.to + 10).map(e => e.arch.s), [], world.course.name);
-    }
-});
-
-test("whoever owes a second is placed behind a rival who would be home within it", () => {
-    const [world] = WORLDS, race = new Race(world, { mode: "tour", player: null }), [a, b] = race.racers;
-    race.time = 60;
-    Object.assign(a, { travelled: 900, owed: 1 });
-    Object.assign(b, { travelled: 890 });
-    for (const r of race.racers.slice(2)) r.travelled = 100;
-    race.rank();
-    assert.deepEqual([a.place, b.place], [2, 1]);
-    a.owed = 0;
-    race.rank();
-    assert.deepEqual([a.place, b.place], [1, 2]);
-});
-
-test("buoys stand along the edges and nowhere else, red on the left and yellow on the right", () => {
-    for (const { course, route, buoys, ways, terrain } of WORLDS) {
-        assert.ok(buoys.length > 40, course.name + " has " + buoys.length);
+test("buoys outline the course far out, red on the left and yellow on the right, and none stands anywhere else", () => {
+    for (const { course, route, buoys, ways, terrain, rocks } of WORLDS) {
+        const out = buoys.map(b => Math.abs(b.offset)).sort((a, b) => a - b);
+        assert.ok(buoys.length > 36, course.name + " has " + buoys.length);
+        // A river is as wide as it is; everywhere else there is room.
+        assert.ok(out[out.length >> 1] >= (course.guides ? 15 : 25), course.name + " is " + out[out.length >> 1] + " wide each way");
         for (const b of buoys) {
-            assert.ok(route.nearest(b.x, b.z).distance > 8.5 && terrain.height(b.x, b.z) < -1, course.name + " buoy at " + b.s);
+            assert.ok(route.nearest(b.x, b.z).distance > 11 && terrain.height(b.x, b.z) < -1, course.name + " buoy at " + b.s);
             assert.equal(b.color, b.offset < 0 ? "red" : "yellow");
             assert.ok(!ways.some(way => way.on(b.x, b.z).off < way.wide), course.name + " buoy in the shortcut");
+            assert.ok(!rocks.some(r => Math.hypot(r.x - b.x, r.z - b.z) < r.r + 2), course.name + " buoy in a rock at " + b.s);
         }
     }
+});
+
+test("he may ride anywhere between the buoys without being told that he is off the course", () => {
+    for (const { course, buoys } of WORLDS) for (const b of buoys) assert.ok(Math.abs(b.offset) < Math.min(guide.OFF, course.bounds ?? posts.FAR), course.name + " at " + b.s);
 });
 
 for (const world of WORLDS) test("the shortcut on " + world.course.name + " can be ridden, counts, and pays", () => {

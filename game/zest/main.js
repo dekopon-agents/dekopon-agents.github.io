@@ -271,7 +271,6 @@ export class Game {
             if (mine && event.asked) view.chase.reset(c);
         }
         if (event.type === "pickup") view.sparkle(event);
-        if (event.type === "arch") view.guide?.cheer(event.arch, c);
         if (mine && event.type === "finish") { view.chase.part(c); view.own.play(this.outfit.emote, 1.8); }
         if (event.type === "show") view.life?.show(event.racer, event.grand);
         if (event.type === "pinch") view.life?.pinched(event);

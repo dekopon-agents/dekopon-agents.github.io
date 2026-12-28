@@ -2,7 +2,6 @@ import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js
 import { LABELS } from "../sim/tricks.js";
 import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
-import { coming, reached } from "../sim/hoops.js";
 import { SLIDE } from "../thumbs.js";
 
 
@@ -187,10 +186,9 @@ export class Hud {
         }
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.world.hoops.map((h, i) => h.banner ? "" : '<circle class="map-arch' + (h.gold ? " gold" : "") + '" data-arch="' + i + '" r="5" cx="' + h.x.toFixed(1) + '" cy="' + h.z.toFixed(1) + '"/>').join("") + '<circle class="map-next" r="11"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
-        this.ahead = this.map.querySelector(".map-next");
         this.dots = new Map();
         this.told = new Set();
         const first = race.racers.find(r => LINES[r.who]);
@@ -243,7 +241,7 @@ export class Hud {
             this.text("small", this.placeSmall, p.place, n => ORDINAL[n].slice(1));
         }
         if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, Math.min(race.laps, p.lap + 1), lap => "Lap " + lap + "/" + race.laps);
-        if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time + p.owed : race.left), n => clock(n / 10));
+        if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
         const home = p.finish !== null;
@@ -339,7 +337,7 @@ export class Hud {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
         if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
-        if (id === "flow") return ["Ride through the ", h("b.arch", "gates"), ", any line you like. Miss one and it costs a second. ", h("b.short", "Gold"), " is a shortcut."];
+        if (id === "flow") return ["Stay between ", h("b.red", "red ▲"), " and ", h("b.yellow", "yellow ◆"), ". Any line you like."];
         if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
@@ -357,8 +355,6 @@ export class Hud {
     }
 
     plot(race) {
-        const [next] = coming(race.world, reached(race.world, race.player), 1);
-        if (this.last.next !== next.s) { this.last.next = next.s; this.ahead.setAttribute("cx", next.x.toFixed(1)); this.ahead.setAttribute("cy", next.z.toFixed(1)); }
         for (const [r, { dot }] of this.dots) if (!race.racers.includes(r)) { dot.remove(); this.dots.delete(r); }
         for (const r of race.racers) {
             const at = onMap(r.craft.x, r.craft.z, this.box, 12), was = this.dots.get(r) ?? this.dot(r, r === race.player), { dot } = was;
@@ -376,27 +372,6 @@ export class Hud {
 
     /** For the ear: all that is on the screen, and what was left off it. */
     tell(text) { this.say.textContent = text; }
-
-    /** He is through a gate: a bang in the middle of the view, a tick on the map and how many he has in a row. */
-    arch({ arch, streak }, race) {
-        this.map.querySelector('[data-arch="' + race.world.hoops.indexOf(arch) + '"]')?.classList.add("on");
-        if (this.big.querySelector(".count, .go, .lap, .finish")) return;
-        const word = h("div.arch" + (arch.gold ? ".gold" : ""), arch.gold ? "Shortcut!" : streak > 1 ? streak + " in a row!" : "Nice!");
-        this.tell(word.textContent);
-        this.big.replaceChildren(word);
-        setTimeout(() => word.remove(), 800);
-    }
-
-    /** He rode past one: what it cost, in red, over the clock's own jump. */
-    miss({ arch, cost }, race) {
-        this.map.querySelector('[data-arch="' + race.world.hoops.indexOf(arch) + '"]')?.classList.add("off");
-        this.tell("Missed a gate" + (cost ? ", " + cost + " second added" : ""));
-        if (cost) { this.time.classList.remove("fined"); void this.time.offsetWidth; this.time.classList.add("fined"); }
-        if (this.big.querySelector(".count, .go, .lap, .finish")) return;
-        const word = h("div.arch.bad", cost ? "+" + cost + " s" : "Slowed", h("small", "Missed a gate"));
-        this.big.replaceChildren(word);
-        setTimeout(() => word.remove(), 1100);
-    }
 
     /** One or two things at a time, and only one beside a lesson or a tip. */
     pop(title, detail, kind = "") {
@@ -461,9 +436,6 @@ export class Hud {
             if (e.level > 1) this.learnt("flow");
         }
         if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
-        if (e.type === "arch" && mine) this.arch(e, race);
-        if (e.type === "arch-miss") this.miss(e, race);
-        if (e.type === "lap" && mine) for (const dot of this.map.querySelectorAll(".map-arch")) dot.classList.remove("on", "off");
         if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
         if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");
@@ -478,7 +450,6 @@ export class Hud {
         if (e.type === "finale") this.finale(e, race);
         if (e.type === "secret") this.pop(e.name, e.say, "gold");
         if (e.type === "finish") this.shout(race.mode === "tour" && !race.friends ? PLACE[e.place] + "!" : "Finished!", "finish", 2400);
-        if (e.type === "zone") this.hint("No-wake zone");
         if (e.type === "duck") this.pop("Quack!", e.name + " looked", "good");
         if (e.type === "pinch") this.pop("Yow!", "Crabs pinch whoever parks", "bad");
         if (e.type === "shield") this.pop("Leaf shield", "Saved you", "good");

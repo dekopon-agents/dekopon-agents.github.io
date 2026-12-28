@@ -12,7 +12,7 @@ The fallback below, as a guided ride: two laps of an 808 m river between sheer l
 
 - **You can't leave the river.** The walls do the guiding, so it is the opposite of an open bay. Graze one and it turns you back along the river. Ride straight at it and you still fall off. Water is 26 m wide at its narrowest and about 50 m at the start.
 - **Only here:** a red lock beside the river, on every lap. Its gates open and shut by chance, about half the time each, and the way through cuts off a bend. The far gates shut six seconds after the near ones, so nobody who got in is shut in. The clock and the race's own number decide, so eight screens agree, and Time Attack has the same openings every try.
-- **Orchard Falls:** a side canyon through the inner bank, on every lap, up a flume and over a waterfall back into the river. It cuts off the second bend, under a gold gate.
+- **Orchard Falls:** a side canyon through the inner bank, on every lap, up a flume and over a waterfall back into the river. It cuts off the second bend.
 - **Free lines:** no slalom. The engine builds by riding fast, ten strips of fast water lie on more than one way round, and 27 dekopon seeds float out wide for whoever would rather collect than hurry.
 - **Secret:** the Carp Pool, up a narrow creek between the terraces and the pagoda. Calm and unscored.
 - **Its own models:** `models/gorge.py` has the limestone, lock, pagoda, footbridge, terrace and orange tree. The carp is the salmon in gold, with whiskers.

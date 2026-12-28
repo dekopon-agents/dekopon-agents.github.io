@@ -23,7 +23,7 @@ Everything needed to pick this game up on another machine: what's live, what's h
 | Map | Light | Water | Only here | State |
 | --- | --- | --- | --- | --- |
 | Sunny Side Up | Clear blue morning | Cobalt chop | Weaving between pier legs | Live |
-| Cedar Cove | Steel blue, snow | Black-green mirror | Tight turns through log gates | Look live, new shape on a branch |
+| Cedar Cove | Steel blue, snow | Black-green mirror | Tight turns between snowy islands | Look live, new shape on a branch |
 | Sandbox Shoals | Hot white afternoon | Glass clear pool | Being toy-sized | Live |
 | Sunset Zest | The only sunset | Purple-black swell | Chaining swells into the mega ramp | Live |
 | [Hang Tangerine](maps/hang-tangerine.md) | Slate cloud, gold rain, rainbow | Jade over ochre reef | Surfing one long wave | Half built |

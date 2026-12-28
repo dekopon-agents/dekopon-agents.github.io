@@ -10,7 +10,6 @@ import { Leaps } from "./leap.js";
 import { wrap } from "./route.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
-import { missed, through } from "./hoops.js";
 import { take } from "./ways.js";
 import { TOW, TRAILING, help, tow, wait } from "./pack.js";
 
@@ -32,8 +31,6 @@ const FILL = { buoy: 0.09, trick: 0.20, landing: 0.05, "zest-segment": 0.09 };
 export const ONCE = new Set(["golden-dekopon", "dekopon-seed"]);
 /** Points for a buoy picked up, and for the last of them. */
 const SEED = 250, EVERY_SEED = 5000;
-/** Seconds a missed arch costs, and metres a second at which whoever is still riding is taken to finish. */
-const FINE = 1, PACE = 18.5;
 const NOBODY = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 
 /** Scratch for the solids' answer. */
@@ -90,7 +87,7 @@ export class Race {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], seeds: 0, buoysClean: 0, buoysMissed: 0, streak: 0, built: 0, close: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
-            leap: null, bonus: 0, cut: false, way: null, along: 0, across: 0, arch: null, arches: 0, due: 0, spared: -Infinity, owed: 0, missed: 0, tow: 0, towedBy: null, ...more
+            leap: null, bonus: 0, cut: false, way: null, along: 0, across: 0, tow: 0, towedBy: null, ...more
         };
         this.racers.push(racer);
         return racer;
@@ -242,13 +239,6 @@ export class Race {
         // Rivals leave each other's wake alone, or the pack would run away from him.
         if (!racer.driver || racer.driver.taste.swift === 1) swift *= 1 + TOW.most * racer.tow;
         if (this.catchUp && !racer.loose) swift *= racer.travelled < this.lead ? 1 + help(this.lead - racer.travelled) : 1 - wait(this.lead - this.second);
-        const { x, z } = racer.craft;
-        if (!racer.craft.flying) for (const zone of this.world.zones) if (Math.hypot(x - zone.x, z - zone.z) < zone.r) {
-            swift *= 0.6;
-            if (!racer.inZone && !racer.guest) { racer.inZone = true; this.emit("zone", racer); }
-            return swift;
-        }
-        racer.inZone = false;
         return swift;
     }
 
@@ -403,7 +393,7 @@ export class Race {
     resume({ lap, gate = 0, at = 0 }) {
         const { route, gates, buoys } = this.world, racer = this.player, from = lap * route.length + (gate ? gates[gate - 1] : 0);
         const travelled = Math.max(from, Math.min(lap * route.length + gates[gate] - 1, at)), s = travelled - lap * route.length;
-        Object.assign(racer, { lap, gate, travelled, s, wrong: 0, arch: null, spared: travelled, due: Math.max(0, this.world.marks.findIndex(h => h.s > s)), sectorClean: false, next: Math.max(0, buoys.findIndex(b => b.s > s)) });
+        Object.assign(racer, { lap, gate, travelled, s, wrong: 0, sectorClean: false, next: Math.max(0, buoys.findIndex(b => b.s > s)) });
         Object.assign(racer.craft, { down: 0, spinout: 0, whirl: 0, cough: 0, trick: null, flip: 0, twist: 0, barrel: 0 });
         this.replace(racer);
         this.setGoing(racer.craft);
@@ -441,8 +431,8 @@ export class Race {
 
     /** Whether he has just run into this buoy. */
     touches(racer, buoy, t) {
-        const c = racer.craft;
-        if (Math.hypot(c.x - buoy.x, c.z - buoy.z) >= 0.85 + HULL * 0.55 || c.y > this.world.sea.height(buoy.x, buoy.z, t) + 1.6) return false;
+        const c = racer.craft, big = buoy.big ?? 1;
+        if (Math.hypot(c.x - buoy.x, c.z - buoy.z) >= 0.85 * big + HULL * 0.55 || c.y > this.world.sea.height(buoy.x, buoy.z, t) + 1.6 * big) return false;
         if (racer.touched === buoy.id && racer.touchedAt > t - 1.5) return false;
         racer.touched = buoy.id;
         racer.touchedAt = t;
@@ -596,8 +586,6 @@ export class Race {
         const before = racer.way, way = take(world, racer, near);
         if (way && !before) this.emit("way", racer, { name: way.name });
         if (racer.through) this.emit("through", racer, { name: racer.through.name });
-        const arch = racer === this.player && racer.finish === null && this.time >= 0 && through(world, racer, STEP);
-        if (arch) { racer.arch = arch; this.emit("arch", racer, { arch, streak: ++racer.arches }); }
         const moved = route.ahead(racer.s, near.s);
         racer.travelled += moved;
         racer.offset = near.offset;
@@ -612,10 +600,7 @@ export class Race {
             if (racer.finish === null && !racer.cut && !world.flow) this.judge(racer, buoy);
             racer.next = (racer.next + 1) % buoys.length;
         }
-        if (this.mode !== "stunt") {
-            if (racer === this.player && racer.finish === null) for (const arch of missed(world, racer)) this.fine(racer, arch);
-            this.sectors(racer, from);
-        }
+        if (this.mode !== "stunt") this.sectors(racer, from);
         if (racer === this.player) racer.wrong = wrongClock(racer.wrong, c, (way ? way.at(racer.along) : route.at(racer.s)).yaw, STEP);
         // Lost: too far from the line for too long.
         const lost = !racer.cut && !way && near.distance > (world.course.bounds ?? FAR);
@@ -649,19 +634,6 @@ export class Race {
         racer.touched = null;
     }
 
-    /** Riding past an arch costs a second. Among friends the server keeps the time, so there it costs him some speed instead. */
-    fine(racer, arch) {
-        racer.arches = 0;
-        if (this.mode === "free") return;
-        racer.missed++;
-        if (this.friends) racer.craft.cough = COUGH.time;
-        else { racer.owed += FINE; this.left -= FINE; }
-        this.emit("arch-miss", racer, { arch, cost: this.friends ? 0 : FINE });
-    }
-
-    /** When he finishes, or would at the pace of the others: what the order goes by where somebody owes time. */
-    due(racer) { return racer.finish ?? this.time + (racer.owed ?? 0) + Math.max(0, this.laps * this.world.route.length - racer.travelled) / PACE; }
-
     sectors(racer) {
         const { gates, route } = this.world;
         const goal = racer.lap * route.length + gates[racer.gate];
@@ -679,11 +651,10 @@ export class Race {
         if (racer.gate < gates.length) return;
         racer.gate = 0;
         racer.lap++;
-        racer.lapTimes.push(this.time + racer.owed - racer.lapStart);
-        racer.lapStart = this.time + racer.owed;
+        racer.lapTimes.push(this.time - racer.lapStart);
+        racer.lapStart = this.time;
         if (racer.lap >= this.laps) {
-            racer.finish = this.time + racer.owed;
-            this.rank();
+            racer.finish = this.time;
             this.emit("finish", racer, { place: racer.place });
             if (racer === this.player) this.end();
         } else this.emit("lap", racer, { lap: racer.lap + 1, time: racer.lapTimes.at(-1), last: racer.lap + 1 === this.laps });
@@ -754,7 +725,7 @@ export class Race {
 
     rank() {
         for (const racer of this.racers) if (racer.duck && this.clock > racer.duck.until) racer.duck = null;
-        const order = this.friends ? this.standings() : [...this.racers].sort((a, b) => this.due(a) - this.due(b) || b.travelled - a.travelled);
+        const order = this.friends ? this.standings() : [...this.racers].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.travelled - a.travelled);
         order.forEach((racer, i) => {
             const before = racer.place;
             racer.place = i + 1;
@@ -772,11 +743,11 @@ export class Race {
     results() {
         const p = this.player;
         const still = this.racers.map(r => ({ who: r.who, name: r.name, place: r.place, time: r.finish, travelled: r.travelled }));
-        for (const r of still) if (r.time === null && p.finish !== null) r.time = this.due(r);
+        for (const r of still) if (r.time === null && p.finish !== null) r.time = this.time + Math.max(0, this.laps * this.world.route.length - r.travelled) / 18.5;
         still.sort((a, b) => a.place - b.place);
         return {
             mode: this.friends ? "friends" : this.mode, course: this.world.course.id, finished: p.finish !== null, time: p.finish, place: p.place, laps: p.lapTimes, order: still,
-            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, seeds: this.world.flow ? { got: p.seeds, of: this.world.loose } : null, golden: p.golden, longest: p.longest, arches: { missed: p.missed, cost: p.owed },
+            score: p.score, best: p.best, bestChain: p.bestChain, buoys: { clean: p.buoysClean, missed: p.buoysMissed }, seeds: this.world.flow ? { got: p.seeds, of: this.world.loose } : null, golden: p.golden, longest: p.longest,
             finale: this.finale ? { name: this.world.course.finale.name, paid: p.bonus } : null,
             tricks: p.tricksLanded, wipeouts: p.wipeouts, segments: p.segments
         };

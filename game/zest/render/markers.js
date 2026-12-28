@@ -1,12 +1,13 @@
 import * as THREE from "three/webgpu";
 import { OFF, AGAINST } from "../sim/guide.js";
-import { coming, reached } from "../sim/hoops.js";
 import { wrap } from "../sim/route.js";
 import { signs } from "../sim/signs.js";
 
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(), look = new THREE.Vector3();
 /** Metres from the line at which the turn-back signs start to come up. */
-const LEAVING = 18;
+const LEAVING = 30;
+/** How far along the course the arrow looks where he is free to choose his way. */
+const AHEAD = 45;
 /** How far a tall thing leans with the slope of the water under it. */
 const LEAN = 0.35;
 /** Metres from the eye at which the arrow is drawn. */
@@ -85,8 +86,8 @@ export class Markers {
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
-        // The arches show the way by themselves: the arrow is only for one he can't see.
-        if (this.world.flow) return p.way ? null : { ...coming(this.world, reached(this.world, p))[0], side: 0, color: "yellow", arch: true };
+        // Where he is free to choose his way it only shows which way the course goes, and only while he isn't looking there.
+        if (this.world.flow) return p.way ? null : { ...this.world.route.at(p.s + AHEAD), side: 0, color: "yellow", unseen: true };
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
@@ -111,7 +112,7 @@ export class Markers {
             x = eye.x + Math.sin(at) * d;
             z = eye.z + Math.cos(at) * d;
         }
-        if (next.arch && Math.abs(bearing) < edge / 0.74) { marker.visible = false; return; }
+        if (next.unseen && Math.abs(bearing) < edge / 0.74) { marker.visible = false; return; }
         const big = Math.min(1, d / 14) * (0.9 + Math.min(d, 130) / 34), bounce = Math.abs(Math.sin(time * 4.2)) * 0.35;
         let y = sea.height(x, z, time) + 2.1 + Math.max(0, d - 20) * 0.075 + big * (1.1 + bounce);
         // Never behind a crest, or his own head.

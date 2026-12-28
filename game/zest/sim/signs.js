@@ -12,8 +12,10 @@ export const SHORE = 300;
 const GLANCE = 25 * Math.PI / 180, REACH = 72;
 /** The start gate is big enough to see from further off. */
 const GATE = 95;
-/** How far outside a bend its sign stands. */
-const OUTSIDE = 13;
+/** How far outside a bend its sign stands, and how far where the whole width is his. */
+const OUTSIDE = 13, WIDE = 20;
+/** A turn too slight for a sign, and how far ahead he sees that there is none. */
+const BEND = 0.12, STRAIGHT = 40;
 /** Metres he covers in the half second it takes to look. */
 export const LOOK = 10;
 /** Between walls he sees which way it goes for longer without a sign. */
@@ -28,13 +30,13 @@ export function glance(from, { x, z }, reach = REACH, least = 9) {
     return d < reach && d > least && Math.abs(wrap(Math.atan2(dx, dz) - from.yaw)) < GLANCE;
 }
 
-/** What tells a rider at s where to go: a sign, one of the next buoys or the start gate, or null when he would have to guess. */
+/** What tells a rider at s where to go: a sign, one of the next buoys unless they only line the edges, the start gate or a straight between its buoys, or null when he would have to guess. */
 export function lead(world, turns, s) {
     const { route, buoys, strips = [], arches, flow } = world, here = route.at(s), gate = route.at(0);
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
-    const i = buoys.findIndex(b => b.s > s + 6), next = Array.from({ length: Math.min(buoys.length, flow ? 6 : 2) }, (_, k) => buoys[(Math.max(0, i) + k) % buoys.length]);
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    const i = buoys.findIndex(b => b.s > s + 6), next = Array.from({ length: flow ? 0 : Math.min(buoys.length, 2) }, (_, k) => buoys[(Math.max(0, i) + k) % buoys.length]);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) || flow && Math.abs(wrap(route.at(s + STRAIGHT).yaw - here.yaw)) < BEND ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -50,10 +52,10 @@ const within = ({ finale, ways }, at) => Boolean(finale?.gates) && finale.on(at)
 
 /** Is there room for a sign here, out of the way of everything he rides over, into or after? */
 function clear(world, keep, at, room) {
-    const { ramps, rocks, arches, pickups, zones, buoys, strips = [] } = world;
+    const { ramps, rocks, arches, pickups, buoys, strips = [] } = world;
     const inside = (list, reach) => list.some(o => far(at, o) < reach(o));
     return !(inside(ramps, r => r.long / 2 + room) || inside(strips, o => o.long / 2 + room / 2) || inside(rocks, r => r.r + room / 2) || inside(arches, () => 7 + room / 2)
-        || inside(pickups, () => room / 2) || inside(buoys, () => room) || inside(zones, z => z.r + room / 2) || inside(keep, () => 5 + room / 2));
+        || inside(pickups, () => room / 2) || inside(buoys, () => room) || inside(keep, () => 5 + room / 2));
 }
 
 /** Metres from s for which he would have to guess, up to most. */
@@ -65,15 +67,17 @@ export function blind(world, turns, s, most = 60) {
 
 /** A sign on the outside of a bend, ahead of whoever is coming, wherever he would be left guessing for longer than it takes to look. */
 function bends(world, keep) {
-    const { route, terrain } = world, turns = [];
+    const { route, terrain, flow } = world, turns = [], outside = flow ? WIDE : OUTSIDE;
     for (let s = 0; s < route.length; s += 2) {
         if (blind(world, turns, s) <= look(world)) continue;
         const from = route.at(s);
         let best = null, most = 0;
         // Of all the places that would do, the one that is of use for longest.
-        for (let on = 16; on < 80; on += 2) for (const out of [OUTSIDE - 2, OUTSIDE, OUTSIDE + 3, OUTSIDE + 6]) {
+        for (let on = 16; on < 80; on += 2) for (const out of [outside - 2, outside, outside + 3, outside + 6, ...(flow ? [OUTSIDE] : [])]) {
+            // Close in only where there is no room further out.
+            if (best && out < outside - 2 && Math.abs(route.nearest(best.x, best.z).offset) > OUTSIDE + 1) continue;
             const bend = wrap(route.at(s + on + 25).yaw - route.at(s + on - 25).yaw), way = bend > 0 ? -1 : 1;
-            if (Math.abs(bend) < 0.12) continue;
+            if (Math.abs(bend) < BEND) continue;
             const at = route.at(s + on, -way * out), sign = { x: at.x, z: at.z, s: (s + on) % route.length, way };
             // Dry sand will do, a hillside won't.
             if (terrain.height(at.x, at.z) > 0.9 || route.nearest(at.x, at.z).distance < out - 1 || !clear(world, keep, at, 5)) continue;

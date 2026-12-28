@@ -116,14 +116,14 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 
 `flow: true` on a course takes away the slalom. No side of a buoy is the right one, and the engine builds by riding fast (`sim/flow.js`): sooner close beside rock, for clean landings and for tricks. Dawdling, walls and falls cost some of it. Every course has it. The old rules are still there for one without.
 
-- **Buoys line the edges.** `sim/edges.js` stands them there by itself, red on his left and yellow on his right, closer together round bends, so the list in the course isn't used. Nothing floats in the middle. Whoever hits one spins once round and rides on, as on every map.
+- **Buoys outline the course.** `sim/edges.js` stands them there by itself, red on his left and yellow on his right, about 32 m from the line on open water and as far out as a river or a shore allows. Everything between them is his. The list in the course isn't used. Whoever hits one spins once round and rides on, as on every map.
 - `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Try each alone before keeping it: on the wrong side of a bend it throws him at the next wall. Lay them on more than one way round.
 - `dekopon-seed` in `pickups` is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
-- **Gates show the way.** `sim/hoops.js` stands an arch about every 130 m, up to 32 m wide, and the next two are up. No two feet come within 33 m of each other, gold ones included, and the test measures it. `apart` on the course changes the distance, and `gates` names the places outright. `render/gates.js` builds each course's own kind, in one draw: pier-heads, snowy logs, toy blocks, basalt and fire, a tiled river gate. A new course needs a kind of its own there. They aren't solid. Going through one lights it up, rings, and counts how many he has had in a row. **Missing one adds a second** to his time, his lap and his place, but not those that a shortcut goes round. Among friends the server keeps the time, so there it slows him for a moment instead. The map in the corner has them all, and marks what he had and what he missed. Nothing is drawn on the water to follow: the line is his own. The yellow arrow comes only when the next gate is out of view.
+- **Nothing stands over the course or on it to follow.** A board with arrows comes up at the outside of each bend as he nears it, and the map in the corner has the line and the shortcut. The yellow arrow comes only while he isn't looking the way the course goes.
 
 ## Shortcuts
 
-`ways` on a course are ways of their own, open on every lap, each under a gold gate (`sim/ways.js`): `name`, `s` where it leaves the line, `to` where it comes back, `path` between them as `[x, z]`, and `wide`, half its width (7).
+`ways` on a course are ways of their own, open on every lap, left open by the buoys and dashed on the map (`sim/ways.js`): `name`, `s` where it leaves the line, `to` where it comes back, `path` between them as `[x, z]`, and `wide`, half its width (7).
 
 - His place in the race runs along it from `s` to `to`, so gates and positions count as on the line.
 - `falls` puts a flume and a waterfall on it: `at` metres along, `long` (20), `high` (3.6) and `wide` (16). It needs rock on both sides, and 40 m of clear water after the edge to land in.

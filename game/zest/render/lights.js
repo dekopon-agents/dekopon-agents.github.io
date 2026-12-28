@@ -93,7 +93,7 @@ export function strung(world, { kind, color, on = [], flies = 0 }) {
     for (let s = 0; s < route.length; s += 4) line.push(route.at(s));
     /** How far a spot is from the line, and which way that is. */
     const nearest = (x, z) => line.reduce((best, p) => { const d = Math.hypot(p.x - x, p.z - z); return d < best.d ? { d, x: (p.x - x) / d, z: (p.z - z) / d } : best; }, { d: Infinity });
-    for (const b of world.buoys) points.push({ x: b.x, y: 1.9, z: b.z, size: 1.6, color: BUOYS[b.color], throws: 0.9 });
+    for (const b of world.buoys) points.push({ x: b.x, y: 1.9 * (b.big ?? 1), z: b.z, size: 1.6, color: BUOYS[b.color], throws: 0.9 });
     for (const thing of garden) if (thing.name === "lighthouse") points.push({ x: thing.x, y: thing.y + LANTERN * thing.size[1], z: thing.z, size: 9, color: "#ffcf78" });
     const spaced = (list, gap) => { const kept = []; for (const p of list) if (kept.every(q => Math.hypot(p.x - q.x, p.z - q.z) > gap)) kept.push(p); return kept; };
     const close = garden.map(thing => ({ thing, near: nearest(thing.x, thing.z) })).filter(({ near }) => near.d < REACH).sort((a, b) => a.near.d - b.near.d);

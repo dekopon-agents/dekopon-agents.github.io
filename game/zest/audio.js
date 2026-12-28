@@ -192,14 +192,6 @@ export class Audio {
                 for (const delay of [0.05, 0.42, 0.95]) { this.hiss(0.09, { from: 900, to: 180, gain: 0.5, delay, q: 0.6 }); this.tone(38, 0.12, { type: "square", gain: 0.2, slide: -10, delay }); }
             },
             engine: () => this.notes([72, 76, 79].map(n => n + data.level * 2), 0.05, { type: "triangle", gain: 0.24 }),
-            // Each arch in a row rings a step higher.
-            arch: () => {
-                const up = [0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, data.streak - 1)];
-                this.notes([67, 72, 76, 79].map(n => n + up), 0.045, { type: "triangle", gain: 0.34 });
-                this.tone(91 + up, 0.5, { type: "sine", gain: 0.16, delay: 0.16 });
-                this.hiss(0.4, { from: 700, to: 4200, gain: 0.24, q: 1.2 });
-            },
-            "arch-miss": () => { this.notes([58, 53], 0.12, { type: "square", gain: 0.13 }); this.hiss(0.25, { from: 900, to: 200, gain: 0.25 }); },
             way: () => this.notes([67, 74, 79], 0.06, { type: "triangle", gain: 0.26 }),
             through: () => this.notes([72, 76, 79, 84], 0.06, { type: "triangle", gain: 0.3 }),
             shave: () => this.hiss(0.22, { from: 2600, to: 5200, gain: 0.2, q: 2 }),

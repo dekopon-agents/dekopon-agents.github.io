@@ -11,7 +11,7 @@ As of 26 December 2026. Main is live and healthy. The branches below are pushed 
 
 ## The rules number
 
-Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 7, since free lines, and arches with shortcuts, on every map, take 8. **Cedar Cove and the food fight both still say 6: whichever merges first takes 9, the other 10.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
+Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 7, since free lines, with shortcuts and buoys along the edges, on every map, take 8. **Cedar Cove and the food fight both still say 6: whichever merges first takes 9, the other 10.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
 
 ## In this order
 
