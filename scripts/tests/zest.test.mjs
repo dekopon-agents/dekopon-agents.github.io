@@ -27,7 +27,7 @@ const { outputFiles: [bundle] } = await build({
             export { Beat, Judge, steps } from "./pace.js";
             export * as guide from "./sim/guide.js";
             export * as posts from "./sim/signs.js";
-            export { TRAIL, coming, trail } from "./sim/hoops.js";
+            export { between, coming, leg } from "./sim/hoops.js";
             export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
@@ -35,7 +35,7 @@ const { outputFiles: [bundle] } = await build({
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
 const { COURSES, World, Race, gatesAt, build: grow, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
-const { TRAIL, coming, trail } = zest;
+const { between, coming, leg } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -334,7 +334,6 @@ test("bad saves and blocked storage never stop the game", () => {
     // Nothing but a plain yes makes it night, or brings on the vegetables.
     assert.deepEqual([undefined, "true", true].map(botanical => tidy({ version: 1, settings: { botanical } }).settings.botanical), [false, false, true]);
     assert.deepEqual([undefined, "true", 1, true].map(dark => tidy({ version: 1, settings: { dark } }).settings.dark), [false, false, false, true]);
-    assert.deepEqual([undefined, "false", 0, false].map(trail => tidy({ version: 1, settings: { trail } }).settings.trail), [true, true, true, false]);
     const shut = new Save({ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } });
     shut.data.points = 50;
     assert.equal(shut.commit(), false);
@@ -1159,32 +1158,40 @@ test("something waits far out to sea on every course, and only Free Ride tells h
     }
 });
 
-test("arches stand in clear water all the way round, and two are always coming", () => {
+test("arches stand in clear water all the way round, and none is near another", () => {
     for (const world of WORLDS) {
-        const { route, terrain, hoops, rocks } = world, name = world.course.name;
-        assert.ok(hoops.filter(h => h.half).length >= 7, name + " has " + hoops.length);
-        for (const { x, z, yaw, half } of hoops.filter(h => h.half)) for (const side of [-1, 1]) {
-            const fx = x + Math.cos(yaw) * half * side, fz = z - Math.sin(yaw) * half * side;
-            assert.ok(half >= 6 && terrain.height(fx, fz) < -0.5, name + " arch on land");
-            assert.ok(!rocks.some(r => Math.hypot(r.x - fx, r.z - fz) < r.r), name + " arch in a rock");
+        const { route, terrain, hoops, rocks, ways } = world, name = world.course.name, blown = hoops.filter(h => !h.cedar && !h.banner);
+        assert.ok(blown.filter(h => !h.gold).length >= 7, name + " has " + blown.length);
+        assert.equal(blown.filter(h => h.gold).length, ways.length, name + " marks its shortcut");
+        for (const arch of blown) for (const side of [-1, 1]) {
+            const { x, z } = leg(arch, side * arch.half);
+            assert.ok(terrain.height(x, z) < -0.5, name + " arch on land at " + arch.s);
+            assert.ok(!rocks.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 1), name + " arch in a rock at " + arch.s);
         }
+        hoops.forEach((a, i) => { for (const b of hoops.slice(i + 1)) if (!a.cedar || !b.cedar) assert.ok(between(a, b) >= 20, name + " arches at " + a.s + " and " + b.s); });
         for (let s = 0; s < route.length; s += 5) {
             const [next, after] = coming(world, s);
-            assert.ok(route.ahead(s, next.s) > 0 && route.ahead(s, next.s) < 105, name + " shows nothing at " + s);
+            assert.ok(route.ahead(s, next.s) > 0 && route.ahead(s, next.s) < 120, name + " shows nothing at " + s);
             assert.notEqual(next, after);
         }
     }
 });
 
-test("the trail starts by him, ends in the middle of the way and never crosses land", () => {
-    for (const world of WORLDS) for (let s = 0; s < world.route.length; s += 6) for (const offset of [-20, -9, 0, 9, 20]) {
-        const at = world.route.at(s, offset);
-        if (world.terrain.height(at.x, at.z) > -1) continue;
-        const points = trail(world, { s, offset, way: null, cut: false, craft: at }), last = points.at(-1), d = TRAIL.from + (TRAIL.points - 1) * TRAIL.step;
-        for (const { x, z } of points) assert.ok(world.terrain.height(x, z) < -0.3, world.course.name + " trail on land at " + s + ", " + offset);
-        const end = world.route.at(s + d);
-        assert.ok(Math.hypot(last.x - end.x, last.z - end.z) < 1);
-    }
+test("riding through arches counts them in a row, and riding past one starts again", () => {
+    const [world] = WORLDS, line = world.hoops.filter(h => !h.gold && !h.banner), ride = past => {
+        const race = new Race(world, { mode: "attack", player: new Driver({ ...PILOT, hops: 0, tricks: [] }, 3), seed: 3 }), rows = [];
+        while (race.player.lap < 1 && race.time < 100) {
+            // Carried round the outside of the arch he is to miss.
+            const { player } = race, until = past ? line[2].s - player.s : 99;
+            if (past && until < 4 && until > -4) { const to = world.route.at(player.s, 24); Object.assign(player.craft, { x: to.x, z: to.z }); }
+            race.step(null);
+            for (const e of race.drain()) if (e.type === "arch" && e.racer === player) rows.push(e.streak);
+        }
+        return rows;
+    };
+    assert.deepEqual(ride(false), line.map((_, i) => i + 1));
+    const rows = ride(true);
+    assert.deepEqual(rows.slice(0, 4), [1, 2, 1, 2]);
 });
 
 for (const world of WORLDS) test("the shortcut on " + world.course.name + " can be ridden, counts, and pays", () => {

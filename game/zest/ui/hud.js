@@ -2,7 +2,7 @@ import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js
 import { LABELS } from "../sim/tricks.js";
 import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
-import { coming } from "../sim/hoops.js";
+import { coming, reached } from "../sim/hoops.js";
 import { SLIDE } from "../thumbs.js";
 
 
@@ -187,7 +187,7 @@ export class Hud {
         }
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
         const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + '<circle class="map-next" r="8"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.world.hoops.map((h, i) => h.banner ? "" : '<circle class="map-arch' + (h.gold ? " gold" : "") + '" data-arch="' + i + '" r="5" cx="' + h.x.toFixed(1) + '" cy="' + h.z.toFixed(1) + '"/>').join("") + '<circle class="map-next" r="11"/>' + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
         this.ahead = this.map.querySelector(".map-next");
@@ -339,7 +339,7 @@ export class Hud {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
         if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
-        if (id === "flow") return ["Follow the ", h("b.arch", "arches"), ". Ride fast, any line you like. ", h("b.short", "Gold"), " is a shortcut."];
+        if (id === "flow") return ["Ride through the ", h("b.arch", "arches"), ", any line you like. ", h("b.short", "Gold"), " is a shortcut."];
         if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
@@ -357,7 +357,7 @@ export class Hud {
     }
 
     plot(race) {
-        const [next] = coming(race.world, race.player.s);
+        const [next] = coming(race.world, reached(race.world, race.player), 1);
         if (this.last.next !== next.s) { this.last.next = next.s; this.ahead.setAttribute("cx", next.x.toFixed(1)); this.ahead.setAttribute("cy", next.z.toFixed(1)); }
         for (const [r, { dot }] of this.dots) if (!race.racers.includes(r)) { dot.remove(); this.dots.delete(r); }
         for (const r of race.racers) {
@@ -376,6 +376,16 @@ export class Hud {
 
     /** For the ear: all that is on the screen, and what was left off it. */
     tell(text) { this.say.textContent = text; }
+
+    /** He is through an arch: a bang in the middle of the view, a tick on the map and how many he has in a row. */
+    arch({ arch, streak }, race) {
+        this.map.querySelector('[data-arch="' + race.world.hoops.indexOf(arch) + '"]')?.classList.add("on");
+        if (this.big.querySelector(".count, .go, .lap, .finish")) return;
+        const word = h("div.arch" + (arch.gold ? ".gold" : ""), arch.gold ? "Shortcut!" : streak > 1 ? streak + " in a row!" : "Nice!");
+        this.tell(word.textContent);
+        this.big.replaceChildren(word);
+        setTimeout(() => word.remove(), 800);
+    }
 
     /** One or two things at a time, and only one beside a lesson or a tip. */
     pop(title, detail, kind = "") {
@@ -440,7 +450,9 @@ export class Hud {
             if (e.level > 1) this.learnt("flow");
         }
         if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
-        if (e.type === "way") this.pop("Shortcut!", e.name, "gold");
+        if (e.type === "arch" && mine) this.arch(e, race);
+        if (e.type === "lap" && mine) for (const dot of this.map.querySelectorAll(".map-arch")) dot.classList.remove("on");
+        if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
         if (e.type === "shave") this.pop("Close!", "+" + e.paid, "good");
         if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every seed!" : "Seed " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");

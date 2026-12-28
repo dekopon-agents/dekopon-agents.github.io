@@ -119,7 +119,7 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 - `buoys` are then only markers. Red ones on sharp bends are enough. Whoever hits one spins once round and rides on, as on every map.
 - `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Try each alone before keeping it: on the wrong side of a bend it throws him at the next wall. Lay them on more than one way round.
 - `dekopon-seed` in `pickups` is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
-- **Arches show the way.** `sim/hoops.js` stands one about every 72 m, as wide as the water allows, and the next two are up. They aren't solid and missing one costs nothing. `apart` on the course changes the distance, `guide: { color, short }` the colours. A trail on the water leads from wherever he is to the next, never over land. It can be switched off in the settings. The yellow arrow comes only when the next arch is out of view.
+- **Arches show the way.** `sim/hoops.js` stands one about every 80 m, up to 32 m wide, and the next three are up. No two arches come within 20 m of each other, gold and cedar ones included, and the test measures it. They aren't solid and missing one costs nothing. Going through one lights it up, rings, and counts how many he has had in a row. `apart` on the course changes the distance, `guide: { color, gold }` the colours. The map in the corner has them all, and ticks off the ones he had this lap. Nothing is drawn on the water to follow: the line is his own. The yellow arrow comes only when the next arch is out of view.
 
 ## Shortcuts
 

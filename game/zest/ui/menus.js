@@ -182,7 +182,6 @@ export function settings(app, { from, said }) {
         slider("Sound", "sound"), slider("Music", "music"), h("label.row", h("span", "Mute"), mute),
         choice("Graphics", "quality", [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => { delete s.tier; delete s.slow; save.commit(); note.textContent = "Graphics change next time you open the game."; }),
         choice("Motion", "calm", [[null, "Match my device"], [true, "Reduced"], [false, "Full"]]),
-        h("label.row", h("span", "Trail on the water"), h("input", { type: "checkbox", checked: s.trail, onchange: e => change("trail", e.target.checked) })),
         app.input.device === "touch" ? thumbs() : h("details", h("summary", "Controls"), keys, h("button.quiet", { type: "button", onclick: () => { s.keys = {}; save.commit(); app.input.remap({}); keys.replaceChildren(...Object.keys(ACTIONS).map(keyRow)); } }, "Reset controls"), h("p", "Gamepad: triggers to go and stop, left stick to steer, south to hop, west to boost, east to wave.")),
         h("details", { open: Boolean(said) }, h("summary", "Your save"),
             h("div.pair", h("button", { type: "button", onclick: () => {

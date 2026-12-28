@@ -169,8 +169,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-score { font-size: clamp(1.6rem, 4.6vmin, 2.6rem); font-variant-numeric: tabular-nums; }
 .hud-holding { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .3rem; }
 .hud-holding img { width: 3.2rem; height: 3.2rem; padding: .2rem; background: var(--cream); border: .2rem solid var(--teal); border-radius: 1rem; }
-.hud-map { position: absolute; left: var(--l); bottom: var(--b); width: clamp(6.5rem, 22vmin, 12rem); }
-.hud-map svg { display: block; width: 100%; max-height: 26vmin; overflow: visible; filter: drop-shadow(0 .15rem .3rem rgb(0 50 60 / .4)); }
+.hud-map { position: absolute; left: var(--l); bottom: var(--b); width: clamp(7.5rem, 27vmin, 15rem); }
+.hud-map svg { display: block; width: 100%; max-height: 31vmin; overflow: visible; filter: drop-shadow(0 .15rem .3rem rgb(0 50 60 / .4)); }
 .map-edge, .map-line, .map-start { fill: none; stroke-linejoin: round; }
 .map-edge { stroke: rgb(12 78 92 / .9); stroke-width: 15; }
 .map-line { stroke: #fff3e0; stroke-width: 8; }
@@ -178,8 +178,9 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-start { stroke: var(--coral); stroke-width: 6; }
 .map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes star { to { transform: scale(1.35); } }
-.hud-map .map-next { fill: none; stroke: #ff2f7d; stroke-width: 6; }
-.hud-map circle:not(.map-next), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
+.hud-map .map-arch { fill: #ff2f7d; stroke: none; } .hud-map .map-arch.gold { fill: #ffc21a; } .hud-map .map-arch.on { fill: #7ddc3c; }
+.hud-map .map-next { fill: none; stroke: #ff2f7d; stroke-width: 6; animation: star .8s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.hud-map circle:not(.map-next, .map-arch), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: var(--r); bottom: var(--b); width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
@@ -208,6 +209,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-big:has(.count) { top: 34%; font-size: clamp(4.8rem, 22vmin, 13rem); line-height: 1; }
 .hud-big div { animation: show .25s ease-out both; }
 .hud-big .count { color: var(--gold); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .go { color: #c8f06a; } .hud-big .finish { color: var(--gold); }
+.hud-big:has(.arch) { top: 25%; }
+.hud-big .arch { color: #ff9cc4; font-size: 1.5em; animation: slam .8s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .arch.gold { color: #ffd23f; }
 
 .touch { display: none; }
 .touching .touch { display: block; }
@@ -404,7 +407,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 @keyframes slam { 0% { transform: scale(2.2); opacity: 0; } 25%, 78% { transform: none; opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }
 .calm *, .calm *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 .calm .bubble { animation-delay: 0s; }
-.calm .pop, .calm .hud-big div, .calm .map-star { animation: none !important; }
+.calm .pop, .calm .hud-big div, .calm .map-star, .calm .map-next { animation: none !important; }
 
 /* Fingers need room. */
 .touching :is(.ui button, .ui select, .row) { min-height: 2.75rem; }

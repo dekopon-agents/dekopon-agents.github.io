@@ -83,7 +83,6 @@ export class App {
         const calm = settings.calm ?? still.matches;
         this.view.calm = calm;
         this.view.chase.steady = calm;
-        this.view.trailing = settings.trail;
         document.body.classList.toggle("calm", calm);
     }
 

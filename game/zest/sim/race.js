@@ -10,6 +10,7 @@ import { Leaps } from "./leap.js";
 import { wrap } from "./route.js";
 import { DRY, GRACE, OFF, WARN, sandClock, wrongClock } from "./guide.js";
 import { FAR } from "./signs.js";
+import { chain, through } from "./hoops.js";
 import { take } from "./ways.js";
 import { TOW, TRAILING, help, tow, wait } from "./pack.js";
 
@@ -87,7 +88,7 @@ export class Race {
             who, driver, craft: newCraft(), s: 0, lap: 0, travelled: 0, next: 0, gate: 0, sectorClean: true, place: 1, finish: null, lapTimes: [], lapStart: 0,
             shield: false, lost: 0, wrong: 0, stuck: 0, beached: 0, pressed: {}, last: { ...NOBODY }, near: [],
             score: 0, chain: [], chainLeft: 0, pending: 0, best: 0, bestChain: [], seeds: 0, buoysClean: 0, buoysMissed: 0, streak: 0, built: 0, close: 0, air: 0, longest: 0, golden: [], tricksLanded: 0, wipeouts: 0, segments: 0,
-            leap: null, bonus: 0, cut: false, way: null, along: 0, across: 0, tow: 0, towedBy: null, ...more
+            leap: null, bonus: 0, cut: false, way: null, along: 0, across: 0, arch: null, arches: 0, tow: 0, towedBy: null, ...more
         };
         this.racers.push(racer);
         return racer;
@@ -593,6 +594,8 @@ export class Race {
         const before = racer.way, way = take(world, racer, near);
         if (way && !before) this.emit("way", racer, { name: way.name });
         if (racer.through) this.emit("through", racer, { name: racer.through.name });
+        const arch = racer === this.player && racer.finish === null && this.time >= 0 && through(world, racer, STEP);
+        if (arch) this.emit("arch", racer, { arch, streak: chain(world, racer, arch) });
         const moved = route.ahead(racer.s, near.s);
         racer.travelled += moved;
         racer.offset = near.offset;

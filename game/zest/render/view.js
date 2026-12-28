@@ -70,8 +70,6 @@ export class View {
         this.stage = new Stage(canvas, options.quality ?? "high", options);
         this.quality = this.stage.quality;
         this.calm = false;
-        /** Whether the trail to the next arch lies on the water. */
-        this.trailing = true;
         /** Whether courses are shown after dark. */
         this.dark = false;
         /** Whether the vegetables are out instead of the fruit. */

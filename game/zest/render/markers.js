@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { OFF, AGAINST } from "../sim/guide.js";
-import { coming } from "../sim/hoops.js";
+import { coming, reached } from "../sim/hoops.js";
 import { wrap } from "../sim/route.js";
 import { signs } from "../sim/signs.js";
 
@@ -86,7 +86,7 @@ export class Markers {
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
         // The arches show the way by themselves: the arrow is only for one he can't see.
-        if (this.world.flow) return p.way ? null : { ...coming(this.world, p.s)[0], side: 0, color: "yellow", arch: true };
+        if (this.world.flow) return p.way ? null : { ...coming(this.world, reached(this.world, p))[0], side: 0, color: "yellow", arch: true };
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.

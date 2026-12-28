@@ -65,8 +65,6 @@ export class World {
         this.boats = (course.boats ?? []).map(({ name, s, offset, turn = 0 }) => { const at = route.at(s, offset); return { name, ...at, yaw: at.yaw + turn * Math.PI / 180 }; });
         for (const boat of this.boats) this.rocks.push(...posts(boat));
         this.zones = course.zones ?? [];
-        /** The arches he rides through, one after another. */
-        this.hoops = hoops(this);
         this.pickups = [];
         for (const { kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
             const at = x === undefined ? route.at(s + i * SPACING, offset + sway * Math.sin(i / Math.max(1, count - 1) * Math.PI)) : { x, z, yaw: 0 };
@@ -78,6 +76,8 @@ export class World {
         this.fans = course.fans ?? [];
         this.garden = made.garden ?? garden(this);
         this.solids = new Solids(this);
+        /** The arches he rides through, one after another. */
+        this.hoops = hoops(this);
     }
 
     /** Is he on fast water, and going its way? */

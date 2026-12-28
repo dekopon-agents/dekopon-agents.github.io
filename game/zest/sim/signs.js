@@ -34,7 +34,7 @@ export function lead(world, turns, s) {
     // Whatever he is level with has already told him all it can.
     const coming = (at, reach) => { const until = route.ahead(s, at); return until > 6 && until < reach; };
     const i = buoys.findIndex(b => b.s > s + 6), next = [buoys[Math.max(0, i)], buoys[(Math.max(0, i) + 1) % buoys.length]];
-    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
+    return turns.find(turn => coming(turn.s, 90) && glance(here, turn)) ?? next.find(b => b && glance(here, b)) ?? (flow ? [...strips, ...arches] : []).find(o => o.s !== undefined && coming(o.s, REACH) && glance(here, o)) ?? (coming(0, GATE) && glance(here, gate, GATE) ? gate : null);
 }
 
 /** Points along the way a last-lap surprise is ridden. */
@@ -118,8 +118,14 @@ function rim({ terrain }) {
     return list;
 }
 
+/** What no sign may stand in the way of. */
+const kept = world => [...surprise(world.finale), ...world.ways.flatMap(way => way.points)];
+
+/** The boards at the bends alone. */
+export const turns = world => bends(world, kept(world));
+
 /** All of a course's signs. yaw is the way someone reading one is heading. */
 export function signs(world) {
-    const keep = [...surprise(world.finale), ...world.ways.flatMap(way => way.points)], turns = bends(world, keep);
-    return { turns, pins: edges(world, keep, turns), backs: limits(world), rim: rim(world) };
+    const keep = kept(world), boards = bends(world, keep);
+    return { turns: boards, pins: edges(world, keep, boards), backs: limits(world), rim: rim(world) };
 }

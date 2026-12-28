@@ -1,80 +1,97 @@
-// The arches that show the way round, and the trail on the water from wherever he is to the next of them. Worked out from
-// the line, so every course gets them. Nothing here is solid, and riding past one costs nothing. No three.js.
+// The arches that show the way round. Worked out from the line, so every course gets them. Nothing here is solid, and
+// riding past one costs nothing. No three.js.
+import { turns } from "./signs.js";
 
-/** Metres from one arch to about the next, how much that may give to find a good place, and half the opening of the widest and the narrowest. */
-const APART = 72, GIVE = 14, WIDE = 12.5, LEAST = 6.5;
-/** The trail: how many points, metres from one to the next, and how far ahead of him it starts. */
-export const TRAIL = { points: 40, step: 1.8, from: 5 };
-/** Metres over which it comes from beside the line to the middle of it. */
-const HOME = 48;
-/** Metres over which it goes from the end of a shortcut across to the line. */
-const JOIN = 26;
-/** Water it needs under it. */
-const WET = 0.7;
+/** Metres from one arch to about the next, how far one may move to find a good place, and half the opening of the widest and the narrowest. */
+const APART = 80, GIVE = 44, WIDE = 16, LEAST = 8;
+/** Half the opening of a gold arch, which stands over a shortcut, and how far in it may stand. */
+const GOLD = 9, SLIM = 6, IN = [10, 38];
+/** Metres of open water between one arch and any other, more beside a gold one so that neither hides the other, and between an arch and a bridge or a gate of rock. */
+const CLEAR = 24, BESIDE = 36, SPAN = 30;
+/** Half the opening of a cedar arch, a little more than its posts leave, and of the start banner. */
+const CEDAR = 6, BANNER = 9;
 
-const smooth = f => { f = Math.max(0, Math.min(1, f)); return f * f * (3 - 2 * f); };
+/** One foot of an arch. right: which side of it, in metres. */
+export const leg = ({ x, z, yaw }, right) => ({ x: x - Math.cos(yaw) * right, z: z + Math.sin(yaw) * right });
 
-/** How far out to one side a foot can stand: in the water, clear of rocks and of what he rides over. */
-function foot({ route, terrain, rocks, ramps, strips, finale }, s, side) {
-    const free = out => {
-        const { x, z } = route.at(s, side * out), near = (o, r) => Math.hypot(o.x - x, o.z - z) < r;
-        return terrain.height(x, z) < -0.9 && route.nearest(x, z).distance > out - 1.5 && !rocks.some(r => near(r, r.r + 1.6)) && !ramps.some(r => near(r, r.long / 2 + 2)) && !strips.some(o => near(o, o.wide / 2 + 1.4)) && !(finale?.gates && finale.on({ x, z }).off < finale.wide);
-    };
-    for (let out = WIDE; out >= LEAST; out -= 0.5) if (free(out)) return out;
-    return 0;
+/** Metres between two arches, foot to foot and all along. */
+export function between(a, b) {
+    let least = Infinity;
+    for (let i = -4; i <= 4; i++) for (let k = -4; k <= 4; k++) {
+        const p = leg(a, a.half * i / 4), q = leg(b, b.half * k / 4);
+        least = Math.min(least, Math.hypot(p.x - q.x, p.z - q.z));
+    }
+    return least;
 }
 
-/** Every arch of a lap: { s, x, z, yaw, half }. The start banner is one more, at 0. */
+/** What is in the way of a foot. */
+const things = world => [
+    ...world.rocks.map(r => ({ ...r, r: r.r + 2 })), ...world.buoys.map(b => ({ ...b, r: 3 })), ...world.adrift.map(b => ({ ...b, r: 3 })), ...turns(world).map(b => ({ ...b, r: 4 })),
+    ...world.ramps.map(r => ({ ...r, r: r.long / 2 + 2 })), ...world.strips.map(o => ({ ...o, r: o.wide / 2 + 1.6 }))
+];
+
+/** Every arch in the order he comes to them: { s, x, z, yaw, half }, some cedar and some gold. No two come near each other. */
 export function hoops(world) {
-    const { route, arches, course } = world, count = Math.round(route.length / (course.apart ?? APART)), list = [];
+    const { route, terrain, course, finale, ways } = world, taken = things(world), count = Math.round(route.length / (course.apart ?? APART)), list = [];
+    const stands = ({ x, z }) => terrain.height(x, z) < -0.9 && !taken.some(o => Math.hypot(o.x - x, o.z - z) < o.r);
+    const spans = (course.props ?? []).filter(p => /footbridge|basalt-arch/.test(p.name));
+    const open = (a, room) => list.every(b => between(a, b) >= (room ?? (b.gold ? BESIDE : CLEAR))) && !spans.some(p => Math.hypot(p.x - a.x, p.z - a.z) < SPAN);
+    for (const { x, z, yaw, s } of world.arches) list.push({ x, z, yaw, s, half: CEDAR, cedar: true });
+    list.push({ ...route.at(0), s: route.length, half: BANNER, banner: true });
+    // Gold ones first: they have the fewest places to stand. As soon as the two ways are apart, and before the flume.
+    for (const way of ways) {
+        const { falls } = way, far = Math.min(IN[1], falls ? way.on(falls.x, falls.z).along - falls.long / 2 : Infinity);
+        let best = null, most = -Infinity;
+        for (let along = IN[0]; along <= far; along++) for (let half = GOLD; half >= SLIM; half -= 0.5) {
+            const at = { ...way.at(along), half };
+            if (!stands(leg(at, half)) || !stands(leg(at, -half))) continue;
+            const worth = Math.min(route.nearest(at.x, at.z).distance, half + 6) + half - (open(at, 12) ? 0 : 40);
+            if (worth > most) { most = worth; best = { ...at, s: way.counts(along), way, along, gold: true }; }
+            break;
+        }
+        if (best) list.push(best);
+    }
     for (let i = 1; i < count; i++) {
         const want = i * route.length / count;
-        let best = null, most = -Infinity;
+        let best = null, most = -Infinity, close = null, some = -Infinity;
         for (let by = -GIVE; by <= GIVE; by += 2) {
-            const s = want + by, left = foot(world, s, -1), right = foot(world, s, 1);
-            // A cedar arch says enough by itself.
-            if (!left || !right || arches.some(a => Math.abs(a.s - s) < 16)) continue;
+            const reach = side => { for (let out = WIDE; out >= LEAST; out -= 0.5) { const p = route.at(want + by, side * out); if (stands(p) && route.nearest(p.x, p.z).distance > out - 2 && !(finale?.gates && finale.on(p).off < finale.wide)) return out; } return 0; };
+            const left = reach(-1), right = reach(1);
+            if (!left || !right) continue;
+            const half = (left + right) / 2, at = { ...route.at(want + by, (right - left) / 2), s: want + by, half };
             // The widest place, and of two alike the nearer to where it should be.
-            const worth = Math.min(left, right) - Math.abs(by) * 0.12;
-            if (worth > most) { most = worth; best = { s, half: (left + right) / 2, offset: (right - left) / 2 }; }
+            const worth = half - Math.abs(by) * 0.12;
+            if (worth > most && open(at)) { most = worth; best = at; }
+            if (worth > some && open(at, CLEAR)) { some = worth; close = at; }
         }
-        if (best) list.push({ ...best, ...route.at(best.s, best.offset) });
+        // Nearer to a gold one than it might be is better than none for half a bend.
+        if (best ?? close) list.push(best ?? close);
     }
-    for (const { s } of arches) list.push({ ...route.at(s), s, half: 0, cedar: true });
     return list.sort((a, b) => a.s - b.s);
 }
 
-/** The one he comes to next and the one after, the start banner among them. */
-export function coming({ route, hoops: list }, s) {
-    const all = [...list, { ...route.at(0), s: route.length, half: 0, banner: true }], i = all.findIndex(g => g.s > s + 1);
-    return [all[Math.max(0, i)], all[(Math.max(0, i) + 1) % all.length]];
+/** The ones he comes to next, along the line. */
+export function coming({ hoops: all }, s, many = 2) {
+    const list = all.filter(h => !h.gold), i = Math.max(0, list.findIndex(h => h.s > s + 1));
+    return Array.from({ length: Math.min(many, list.length) }, (_, k) => list[(i + k) % list.length]);
 }
 
-/** The path he is on, where that isn't the line: a shortcut or the course's surprise. */
-function aside(world, racer) {
-    const { way, craft: c } = racer, { finale } = world;
-    if (way) return { long: way.long, to: way.to, along: racer.along, across: racer.across, at: (along, across, out) => way.at(along, across, out) };
-    if (!racer.cut || !finale?.at) return null;
-    return { long: finale.long, to: finale.to, along: finale.on(c).along, across: 0, at: (along, across, out) => { [out.x, out.z] = finale.at(along); return out; } };
+/** Where he is along the line, as far as the arches go. On a shortcut that is its far end. */
+export const reached = ({ finale }, { way, cut, s }) => (way ?? (cut && finale?.to ? finale : null))?.to - 2 || s;
+
+/** The arch he went through in the last tick, going the right way. */
+export function through({ hoops: all }, { way, craft: { x, z, vx, vz } }, dt) {
+    return all.find(h => {
+        const sin = Math.sin(h.yaw), cos = Math.cos(h.yaw), dx = x - h.x, dz = z - h.z, past = dx * sin + dz * cos, moved = (vx * sin + vz * cos) * dt;
+        return !h.banner && (!h.gold || way === h.way) && past >= 0 && past < moved && Math.abs(dz * sin - dx * cos) < h.half;
+    }) ?? null;
 }
 
-/** Points on the water from just ahead of him, coming gently from where he is to the middle of the way. Never over land. */
-export function trail(world, racer, out = []) {
-    const { route, terrain } = world, path = aside(world, racer), side = path ? path.across : racer.offset ?? 0;
-    const end = path?.at(path.long, 0, {}), line = path && route.at(path.to);
-    for (let i = 0; i < TRAIL.points; i++) {
-        const d = TRAIL.from + i * TRAIL.step, p = out[i] ??= {};
-        let off = side * (1 - smooth(d / HOME));
-        for (let tries = 0; tries < 6; tries++, off = tries < 5 ? off * 0.6 : 0) {
-            if (path && path.along + d < path.long) path.at(path.along + d, off, p);
-            else if (path) {
-                const past = path.along + d - path.long, left = tries < 5 ? 1 - smooth(past / JOIN) : 0;
-                route.at(path.to + past, off, p);
-                p.x += (end.x - line.x) * left;
-                p.z += (end.z - line.z) * left;
-            } else route.at(racer.s + d, off, p);
-            if (terrain.height(p.x, p.z) < -WET) break;
-        }
-    }
-    return out;
+/** How many he has gone through without leaving one out. A shortcut leaves none out. */
+export function chain({ hoops: all }, racer, hoop) {
+    const list = all.filter(h => !h.banner), i = list.indexOf(hoop), size = list.length, last = racer.arch;
+    let missed = !last;
+    for (let k = (list.indexOf(last) + 1) % size; !missed && k !== i; k = (k + 1) % size) missed = !list[k].gold && !(last.gold && list[k].s < last.way.to);
+    racer.arch = hoop;
+    return racer.arches = missed ? 1 : racer.arches + 1;
 }
