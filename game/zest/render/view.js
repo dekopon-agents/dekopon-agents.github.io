@@ -251,7 +251,7 @@ export class View {
         this.strips = world.strips.length ? new Strips(this.surfaced, world.strips) : null;
         if (this.strips) place.add(this.strips.mesh);
         this.falls = world.falls.map(falls => new FallsView(this.surfaced, falls));
-        place.add(...this.falls.map(falls => falls.group));
+        for (const { group } of this.falls) place.add(group);
         this.stocked = false;
         await breath();
         if (stocked) await this.stock();
