@@ -219,7 +219,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .touching .hud-place b { font-size: 2.8rem; }
 .touching .hud-place small, .touching .hud-points > * { font-size: 1.4rem; line-height: 1.2; }
 .touching .hud-lap { font-size: 1.1rem; line-height: 1.2; }
-.touching .hud-map { bottom: auto; top: calc(var(--t) + 4.7rem); width: 5.5rem; }
+.touching .hud-map { bottom: auto; top: calc(var(--t) + 4.7rem); width: 5.5rem; } .touching .hud-map svg { max-height: 26vmin; }
 .touching .hud-holding { position: fixed; left: var(--l); top: calc(var(--t) + 5.1rem + min(26vmin, 7rem)); margin: 0; }
 .touching .hud-holding img { width: 2rem; height: 2rem; padding: .1rem; border-width: .12rem; border-radius: .6rem; }
 .touching .hud-gauge { right: auto; left: calc(var(--l) + 12.4rem); width: 6.6rem; }
