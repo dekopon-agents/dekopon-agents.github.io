@@ -174,10 +174,12 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-edge, .map-line, .map-start { fill: none; stroke-linejoin: round; }
 .map-edge { stroke: rgb(12 78 92 / .9); stroke-width: 15; }
 .map-line { stroke: #fff3e0; stroke-width: 8; }
+.map-way { fill: none; stroke: #ffc21a; stroke-width: 6; stroke-dasharray: 9 7; stroke-linejoin: round; }
 .map-start { stroke: var(--coral); stroke-width: 6; }
 .map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes star { to { transform: scale(1.35); } }
-.hud-map circle, .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
+.hud-map .map-next { fill: none; stroke: #ff2f7d; stroke-width: 6; }
+.hud-map circle:not(.map-next), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: var(--r); bottom: var(--b); width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
 .rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
@@ -200,6 +202,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .pop { animation: pop 1.7s ease-out both; }
 .pop span { margin-left: .45rem; }
 .pop.good b { color: #d9f58a; } .pop.trick b { color: #ffd76b; } .pop.bad b, .hud-feed .red { color: #ffb3a2; } .pop.gold b, .hud-feed .yellow { color: #ffd23f; }
+.hud-feed .arch { color: #ff9cc4; } .hud-feed .short { color: #ffd23f; }
 /* The count is in the middle while he waits. The few words after it are small, and under the clock. */
 .hud-big { position: absolute; left: 0; right: 0; top: calc(var(--t) + 2.5rem + clamp(1.7rem, 5vmin, 2.9rem)); text-align: center; font-size: clamp(1.4rem, 4vmin, 2.2rem); line-height: 1.1; }
 .hud-big:has(.count) { top: 34%; font-size: clamp(4.8rem, 22vmin, 13rem); line-height: 1; }

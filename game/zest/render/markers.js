@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { OFF, AGAINST } from "../sim/guide.js";
+import { coming } from "../sim/hoops.js";
 import { wrap } from "../sim/route.js";
 import { signs } from "../sim/signs.js";
 
@@ -57,7 +58,7 @@ export class Markers {
     turnBack(dt, race) {
         const { view: { sea, time }, swarm } = this;
         if (!swarm) return;
-        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && !race.player.cut && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
+        const c = race?.player.craft, free = race?.mode === "free", leaving = c && !race.done && !race.player.cut && !race.player.way && (free || Math.abs(race.player.offset ?? 0) > LEAVING);
         let n = 0;
         for (const b of free ? this.rim : this.backs) {
             const on = leaving && Math.hypot(b.x - c.x, b.z - c.z) < (free ? 90 : 36);
@@ -84,9 +85,9 @@ export class Markers {
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
-        // Where he is free to choose his way, nothing points at one.
+        // The arches show the way by themselves: the arrow is only for one he can't see.
+        if (this.world.flow) return p.way ? null : { ...coming(this.world, p.s)[0], side: 0, color: "yellow", arch: true };
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
-        if (this.world.flow) return last && p.s > this.world.route.length - 90 ? { ...this.world.route.at(0), side: 0, color: "yellow" } : null;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
         if (last && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };
@@ -110,6 +111,7 @@ export class Markers {
             x = eye.x + Math.sin(at) * d;
             z = eye.z + Math.cos(at) * d;
         }
+        if (next.arch && Math.abs(bearing) < edge / 0.74) { marker.visible = false; return; }
         const big = Math.min(1, d / 14) * (0.9 + Math.min(d, 130) / 34), bounce = Math.abs(Math.sin(time * 4.2)) * 0.35;
         let y = sea.height(x, z, time) + 2.1 + Math.max(0, d - 20) * 0.075 + big * (1.1 + bounce);
         // Never behind a crest, or his own head.

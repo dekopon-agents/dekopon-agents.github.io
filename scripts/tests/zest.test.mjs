@@ -27,6 +27,7 @@ const { outputFiles: [bundle] } = await build({
             export { Beat, Judge, steps } from "./pace.js";
             export * as guide from "./sim/guide.js";
             export * as posts from "./sim/signs.js";
+            export { TRAIL, coming, trail } from "./sim/hoops.js";
             export * as emit from "./render/emit.js";
             export { Audio } from "./audio.js";`
     },
@@ -34,6 +35,7 @@ const { outputFiles: [bundle] } = await build({
 });
 const zest = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
 const { COURSES, World, Race, gatesAt, build: grow, Driver, SLOTS, PRESETS, FEATS, option, lock, cleanOutfit, layers, shuffle, tryOn, shown, buy, courseOpen, settle, fresh, tidy, Save, Ghost, Recorder, guide, emit, Beat, Judge, steps, Audio, posts, LUMPS, SHAPES, lumps, turned } = zest;
+const { TRAIL, coming, trail } = zest;
 const WORLDS = COURSES.map(course => new World(course));
 
 const PILOT = { drift: 0, wide: 0, boost: 0.3, hops: 0.4, tricks: ["peel-flip", "leaf-spin", "cedar-roll"], swift: 1 };
@@ -332,6 +334,7 @@ test("bad saves and blocked storage never stop the game", () => {
     // Nothing but a plain yes makes it night, or brings on the vegetables.
     assert.deepEqual([undefined, "true", true].map(botanical => tidy({ version: 1, settings: { botanical } }).settings.botanical), [false, false, true]);
     assert.deepEqual([undefined, "true", 1, true].map(dark => tidy({ version: 1, settings: { dark } }).settings.dark), [false, false, false, true]);
+    assert.deepEqual([undefined, "false", 0, false].map(trail => tidy({ version: 1, settings: { trail } }).settings.trail), [true, true, true, false]);
     const shut = new Save({ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } });
     shut.data.points = 50;
     assert.equal(shut.commit(), false);
@@ -1153,5 +1156,77 @@ test("something waits far out to sea on every course, and only Free Ride tells h
             found.push(...race.drain().filter(e => e.type === "secret"));
         }
         assert.equal(found.length, mode === "free" ? 1 : 0);
+    }
+});
+
+test("arches stand in clear water all the way round, and two are always coming", () => {
+    for (const world of WORLDS) {
+        const { route, terrain, hoops, rocks } = world, name = world.course.name;
+        assert.ok(hoops.filter(h => h.half).length >= 7, name + " has " + hoops.length);
+        for (const { x, z, yaw, half } of hoops.filter(h => h.half)) for (const side of [-1, 1]) {
+            const fx = x + Math.cos(yaw) * half * side, fz = z - Math.sin(yaw) * half * side;
+            assert.ok(half >= 6 && terrain.height(fx, fz) < -0.5, name + " arch on land");
+            assert.ok(!rocks.some(r => Math.hypot(r.x - fx, r.z - fz) < r.r), name + " arch in a rock");
+        }
+        for (let s = 0; s < route.length; s += 5) {
+            const [next, after] = coming(world, s);
+            assert.ok(route.ahead(s, next.s) > 0 && route.ahead(s, next.s) < 105, name + " shows nothing at " + s);
+            assert.notEqual(next, after);
+        }
+    }
+});
+
+test("the trail starts by him, ends in the middle of the way and never crosses land", () => {
+    for (const world of WORLDS) for (let s = 0; s < world.route.length; s += 6) for (const offset of [-20, -9, 0, 9, 20]) {
+        const at = world.route.at(s, offset);
+        if (world.terrain.height(at.x, at.z) > -1) continue;
+        const points = trail(world, { s, offset, way: null, cut: false, craft: at }), last = points.at(-1), d = TRAIL.from + (TRAIL.points - 1) * TRAIL.step;
+        for (const { x, z } of points) assert.ok(world.terrain.height(x, z) < -0.3, world.course.name + " trail on land at " + s + ", " + offset);
+        const end = world.route.at(s + d);
+        assert.ok(Math.hypot(last.x - end.x, last.z - end.z) < 1);
+    }
+});
+
+for (const world of WORLDS) test("the shortcut on " + world.course.name + " can be ridden, counts, and pays", () => {
+    const [way] = world.ways, far = way.at(way.long), back = world.route.at(way.to);
+    assert.ok(Math.hypot(far.x - back.x, far.z - back.z) < 1, "it ends on the line");
+    for (let along = 0; along <= way.long; along += 1) for (const across of [-3, 0, 3]) {
+        const { x, z } = way.at(along, across);
+        assert.ok(world.terrain.height(x, z) < -0.6, "land in it at " + along);
+        assert.ok(!world.rocks.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 1), "rock in it at " + along);
+    }
+    const lap = ways => {
+        let time = 0, ridden = 0, longest = 0;
+        for (const seed of [1, 2, 3]) {
+            const race = new Race(world, { mode: "attack", player: new Driver({ ...PILOT, hops: 0, tricks: [], ways }, seed), seed });
+            while (!race.done && race.time < 150) {
+                race.step(null);
+                for (const e of race.drain()) if (e.racer === race.player) {
+                    if (e.type === "through") ridden++;
+                    if (e.type === "wipeout") assert.ok(!race.player.way, "falls off in it");
+                }
+                if (race.player.way) longest = Math.max(longest, race.player.craft.air);
+            }
+            assert.ok(race.player.finish !== null, "finishes");
+            time += race.player.finish / race.laps / 3;
+        }
+        return { time, ridden, longest };
+    };
+    const line = lap(0), cut = lap(1), won = line.time - cut.time;
+    assert.equal(line.ridden, 0, "nobody is put on it by riding the line");
+    assert.ok(cut.ridden >= 4, "ridden " + cut.ridden);
+    assert.ok(won > 0 && won < 4, "saves " + won.toFixed(2) + " s a lap");
+    if (way.falls) assert.ok(cut.longest > 1, "a waterfall throws him");
+});
+
+test("riding back up a waterfall ends at the rock under it", () => {
+    for (const world of WORLDS) for (const falls of world.falls) {
+        const race = new Race(world, { mode: "free", seed: 1 }), { player } = race, foot = falls.spot(falls.long + 6);
+        race.step(REST);
+        race.time = 5;
+        Object.assign(player.craft, { x: foot.x, z: foot.z, yaw: falls.yaw + Math.PI, speed: 12, vx: -falls.sin * 12, vz: -falls.cos * 12 });
+        let hit = false;
+        for (let i = 0; i < 120 && !hit; i++) { race.step({ ...REST, throttle: 1 }); hit = race.drain().some(e => e.racer === player && (e.type === "wipeout" || e.type === "bump")); }
+        assert.ok(hit, world.course.name);
     }
 });

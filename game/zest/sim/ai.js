@@ -7,7 +7,7 @@ import { wrap } from "./route.js";
 export const RIVALS = {
     pip: { name: "Pip", drift: 0.6, wide: 1.0, boost: 0.55, hops: 0, tricks: [], swift: 0.935 },
     berry: { name: "Berry", drift: 2.2, wide: -2.0, boost: 0.10, hops: 0.1, tricks: ["leaf-spin"], swift: 0.945 },
-    limey: { name: "Limey", drift: 1.5, wide: 2.6, boost: 0.35, hops: 1, tricks: ["peel-flip", "cedar-roll", "leaf-spin"], swift: 0.94 }
+    limey: { name: "Limey", drift: 1.5, wide: 2.6, boost: 0.35, hops: 1, tricks: ["peel-flip", "cedar-roll", "leaf-spin"], swift: 0.94, ways: 0.5 }
 };
 
 export class Driver {
@@ -44,8 +44,15 @@ export class Driver {
             if (strip && this.likes) offset = strip.offset;
         }
         for (const arch of world.arches) if (route.ahead(racer.s, arch.s) > -2 && route.ahead(racer.s, arch.s) < ahead + 8) offset = Math.max(-1.2, Math.min(1.2, offset));
+        // A shortcut is taken or left as he comes up to it.
+        if (taste.ways) for (const way of world.ways) {
+            const until = route.ahead(racer.s, way.s);
+            if (until > 0 && until < ahead + 8) { if (this.offered !== way) { this.offered = way; this.fancies = this.random() < taste.ways; } }
+            else if (this.offered === way && Math.abs(until) > 60) this.offered = null;
+        }
+        const past = this.offered && this.fancies ? -route.ahead(racer.s, this.offered.s) : -Infinity, way = racer.way ?? (past > -ahead && past < 30 ? this.offered : null);
         const dare = taste.dare && !racer.duck ? finale?.line(racer, reach) : null;
-        const aim = racer.duck ?? dare ?? route.at(racer.s + reach, offset, this.at ??= {});
+        const aim = racer.duck ?? dare ?? ride(way, route, racer.way ? racer.along : past, racer.s, reach, offset, this.at ??= {});
         let want = wrap(Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw);
         // Shy away from rocks and other hulls in the way.
         for (const list of [world.rocks, world.flow ? world.buoys : [], racer.near ?? [], dare ? [] : world.finale?.shun ?? []]) for (const o of list) {
@@ -60,7 +67,7 @@ export class Driver {
         input.brake = Math.abs(want) > 0.75 && speed > 11 ? 0.8 : 0;
         input.throttle = Math.abs(want) > 1.2 ? 0.45 : 1;
         // Ease off when the bend ahead is tighter than the hull turns at this pace.
-        const near = route.at(racer.s + 5, 0, this.bend ??= {}).yaw, far = route.at(racer.s + 5 + speed * 0.7, 0, this.bend).yaw;
+        const line = racer.way ?? route, from = racer.way ? racer.along : racer.s, near = line.at(from + 5, 0, this.bend ??= {}).yaw, far = line.at(from + 5 + speed * 0.7, 0, this.bend).yaw;
         const bend = Math.abs(wrap(far - near)) / 0.7;
         if (bend > 1.3 && speed > 13 && !dare) { input.throttle = 0.25; input.brake = Math.max(input.brake, Math.min(0.6, bend - 1.3)); }
         input.hop = false;
@@ -80,7 +87,7 @@ export class Driver {
             }
         } else {
             this.wants = undefined;
-            if (taste.hops && !dare && speed > 12 && !c.hopRest) {
+            if (taste.hops && !dare && !way && speed > 12 && !c.hopRest) {
                 // Hop just before the top of a crest, where it pays most.
                 const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
                 const here = world.surface(c.x, c.z, t), next = world.surface(c.x + sin * 2.4, c.z + cos * 2.4, t), later = world.surface(c.x + sin * 5, c.z + cos * 5, t);
@@ -92,3 +99,9 @@ export class Driver {
 }
 
 const STEPS_IN = 0.1;
+
+/** Where to aim: along the shortcut and out of it again, or along the line. */
+function ride(way, route, along, s, reach, offset, out) {
+    if (!way) return route.at(s + reach, offset, out);
+    return along + reach < way.long ? way.at(along + reach, 0, out) : route.at(way.to + along + reach - way.long, 0, out);
+}

@@ -107,6 +107,7 @@ function open(world) {
     for (let s = 0; s < route.length; s += 2) spots.push({ ...route.at(s), r: course.garden?.lane ?? 6.5 });
     for (const ramp of ramps) for (let d = -16; d <= (ramp.finale ? 60 : 32); d += 4) spots.push({ x: ramp.x + Math.sin(ramp.yaw) * d, z: ramp.z + Math.cos(ramp.yaw) * d, r: 4 });
     if (finale?.gates) for (let along = 0; along < finale.long; along += 2) { const [x, z] = finale.at(along); spots.push({ x, z, r: 6.5 }); }
+    for (const way of world.ways) for (let along = 0; along < way.long; along += 2) spots.push({ ...way.at(along), r: way.wide - 0.5 });
     for (const p of [...buoys, ...arches]) spots.push({ x: p.x, z: p.z, r: 5.5 });
     for (const p of pickups) if (!p.lift) spots.push({ x: p.x, z: p.z, r: 4 });
     for (const p of floats) spots.push({ x: p.x, z: p.z, r: 3 });
@@ -140,7 +141,8 @@ export function* planting(world) {
         const thing = seat(terrain, name, x, z, { yaw, size: wide ? size * style.scale : size.map(s => s * style.scale), sink: wide ? sink * size * style.scale : sink });
         if (thing && style.sheer && name.startsWith("tree")) {
             const low = gap(terrain, thing);
-            if (low > 0.5) return;
+            // A small one let down that far would be gone.
+            if (low > Math.min(0.5, SHAPES[name].top * thing.size[1] * 0.25)) return;
             thing.y -= low;
         }
         add(thing);

@@ -46,7 +46,7 @@ function surprise(finale) {
 }
 
 /** The way through a lock is part of the course: nothing along it may tell him to keep out. */
-const within = ({ finale }, at) => Boolean(finale?.gates) && finale.on(at).off < finale.wide + 3;
+const within = ({ finale, ways }, at) => Boolean(finale?.gates) && finale.on(at).off < finale.wide + 3 || ways.some(way => way.on(at.x, at.z).off < way.wide + 3);
 
 /** Is there room for a sign here, out of the way of everything he rides over, into or after? */
 function clear(world, keep, at, room) {
@@ -120,6 +120,6 @@ function rim({ terrain }) {
 
 /** All of a course's signs. yaw is the way someone reading one is heading. */
 export function signs(world) {
-    const keep = surprise(world.finale), turns = bends(world, keep);
+    const keep = [...surprise(world.finale), ...world.ways.flatMap(way => way.points)], turns = bends(world, keep);
     return { turns, pins: edges(world, keep, turns), backs: limits(world), rim: rim(world) };
 }

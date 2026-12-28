@@ -19,6 +19,8 @@ import { Rim } from "./rim.js";
 import { Crowd } from "./crowd.js";
 import { Froth, feet } from "./froth.js";
 import { Strips } from "./strips.js";
+import { FallsView } from "./falls.js";
+import { Guide } from "./guide.js";
 import { ONCE } from "../sim/race.js";
 import { piers } from "./pier.js";
 import { Land, Soil, dress, shoreline, standIn } from "./land.js";
@@ -68,6 +70,8 @@ export class View {
         this.stage = new Stage(canvas, options.quality ?? "high", options);
         this.quality = this.stage.quality;
         this.calm = false;
+        /** Whether the trail to the next arch lies on the water. */
+        this.trailing = true;
         /** Whether courses are shown after dark. */
         this.dark = false;
         /** Whether the vegetables are out instead of the fruit. */
@@ -249,6 +253,9 @@ export class View {
         place.add(this.marker, this.markers.group);
         this.strips = world.strips.length ? new Strips(this.surfaced, world.strips) : null;
         if (this.strips) place.add(this.strips.mesh);
+        this.guide = new Guide(this, world);
+        this.falls = world.falls.map(falls => new FallsView(this.surfaced, falls));
+        place.add(this.guide.group, ...this.falls.map(falls => falls.group));
         this.stocked = false;
         await breath();
         if (stocked) await this.stock();
@@ -578,7 +585,10 @@ export class View {
         this.markers?.dispose();
         this.finale?.dispose?.();
         this.strips?.dispose();
-        this.strips = null;
+        this.guide?.dispose();
+        for (const falls of this.falls ?? []) falls.dispose();
+        this.strips = this.guide = null;
+        this.falls = [];
         this.life?.dispose();
         this.finale = this.life = null;
         this.scenery?.dispose();
@@ -776,6 +786,8 @@ export class View {
         this.life?.update(dt, race, focus);
         if (this.party) this.friends?.update(0, 1);
         this.markers.update(dt, race);
+        this.guide.update(dt, race);
+        for (const falls of this.falls) falls.update(dt, this);
     }
 
     /** Set everything that floats on the water, leaving out what the camera can't see. */
