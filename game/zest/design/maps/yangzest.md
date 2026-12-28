@@ -44,7 +44,7 @@ Many places take height 0 for the sea: race, world, garden, signs, land and view
 
 - White mist in bands, milky jade water, tall angular cliffs, one red pagoda. No blue sky, no rain.
 - **Bends, or a higher camera:** in a straight flight of steps you can't see the next pool over the lip. The painter had to cheat.
-- Red and yellow buoys look the same as everywhere. The research suggests changing the red ones here: don't, they say which edge is which.
+- Red and yellow buoys look the same as everywhere. The research suggests changing the red ones here: don't, they say which side to pass.
 - No drowned roofs or ghost towns: people were moved from there. No dragons as filler, no conical hats, no mock-Chinese lettering. Have a Chinese reader check any text.
 - Cut first if it drags: the ship lift, then 100 m of the lake.
 
