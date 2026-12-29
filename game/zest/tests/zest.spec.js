@@ -3,6 +3,9 @@ import { build } from "esbuild";
 import { oneThree } from "../../../scripts/one-three.mjs";
 import { RULES } from "../net/wire.js";
 
+/** Asked once by whoever is with friends. */
+const STATUS = "https://zest-coast.xavierlange.com/status";
+
 // Shaders compile on the CPU in CI, slowly.
 test.setTimeout(300000);
 test.use({ actionTimeout: 30000 });
@@ -12,7 +15,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     page.on("pageerror", error => page.errors.push(String(error)));
     page.on("console", message => { if (message.type() === "error") page.errors.push(message.text()); });
     page.on("request", request => {
-        if (/^https?:/.test(request.url()) && !request.url().startsWith(baseURL + "/")) page.errors.push(request.url());
+        if (/^https?:/.test(request.url()) && !request.url().startsWith(baseURL + "/") && !(page.friends && request.url() === STATUS)) page.errors.push(request.url());
     });
     page.on("response", response => { if (response.status() >= 400) page.errors.push(response.url()); });
     // Riding alone talks to nobody.
@@ -401,7 +404,9 @@ test.describe("on a phone that prefers less motion", () => {
 });
 
 /** A room with one friend in it, who never moves, played by the test. */
-async function friend(page, name) {
+async function friend(page, name, { voice = false } = {}) {
+    page.friends = true;
+    await page.route(STATUS, route => route.fulfill({ json: { voice }, headers: { "access-control-allow-origin": "*" } }));
     const began = Date.now(), now = () => Math.floor((Date.now() - began) * 60 / 1000), room = { sockets: [], said: [] };
     const state = {
         t: "room", world: 1, phase: "lobby", host: 0, anyone: false, closing: false, setup: { course: "sunny-side-up", laps: 1, catch_up: true }, load: 1, again: null, race: null,
@@ -436,7 +441,7 @@ async function friend(page, name) {
 }
 
 test("a link leads to friends: a name, the water, a race, and home when the server goes", async ({ page }) => {
-    const room = await friend(page, "<img src=x>");
+    const room = await friend(page, "<img src=x>", { voice: true });
     await open(page, { hash: "#K7M2QX" });
     await expect(page.locator("#start")).toHaveText("Join friends");
     await page.click("#start");
@@ -449,6 +454,13 @@ test("a link leads to friends: a name, the water, a race, and home when the serv
     await expect.poll(() => room.said.some(m => m.t === "loaded")).toBe(true);
     await step(page, 0.1);
     await expect(page.locator(".name-tag img, .crew img")).toHaveCount(0);
+    // Voice is his to turn on, and a browser that keeps the microphone to itself stops nothing.
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("", "NotAllowedError"); }; });
+    await page.getByRole("button", { name: "Voice chat" }).click();
+    await page.getByRole("button", { name: "Turn on voice" }).click();
+    await expect(page.getByText("Your browser blocked the microphone.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await screen(page)).toBe("race");
     // Nothing a friend sends stops the ride.
     for (const bad of ["{", '{"t":"room"}', '{"t":"kit","seat":0,"kit":7}', '{"t":"emote","seat":0,"id":"nope","now":1}', Buffer.from([2, 1, 0, 0, 0, 40, 1, 1]), Buffer.from([2, 1, 0, 0, 0, 40, 1, 0, 0, 0, ...Array(40).fill(255)])]) room.sockets.at(-1).send(bad);
     await page.getByRole("button", { name: "Ready" }).click();

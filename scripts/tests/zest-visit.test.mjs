@@ -62,3 +62,32 @@ test("a tab that was paid first is not written over", () => {
     visit({ save }).friends.pay(over(4));
     assert.equal(save.data.points, 700);
 });
+
+test("a friend is heard from where he is drawn, and not at all once his place is a guess", () => {
+    const { friends, race } = visit(), [me, friend] = race.racers, placed = [], at = (x, z) => ({ root: { parent: {}, position: { x, y: 0, z } } }), drawn = new Map([[me, at(0, 0)], [friend, at(25, 0)]]);
+    // Looking down the course from behind, turned a quarter: what is ahead in x is on neither side.
+    const camera = { position: { x: -6, y: 2, z: 0 }, quaternion: { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 } };
+    Object.assign(friends, { world: 3, voice: { on: true, hands: (...how) => placed.push(how), place: spots => placed.push(spots) } });
+    Object.assign(friends.room, { in: true, state: { world: 3 } });
+    Object.assign(friends.game.view, { camera, own: drawn.get(me), rider: racer => drawn.get(racer) });
+    const hear = () => { placed.length = 0; friends.hear({ talk: true }, false); assert.deepEqual(placed[0], [true, false]); return placed[1]; };
+    // Nothing has come from him yet.
+    assert.equal(hear().size, 0);
+    friend.net = { tick: race.tick - 30 };
+    const { gain, pan } = hear().get(1);
+    assert.ok(gain === 0.25 && Math.abs(pan) < 1e-9, gain + ", " + pan);
+    drawn.get(friend).root.position = { x: 0, y: 0, z: 10 };
+    assert.ok(hear().get(1).pan > 0.8);
+    friend.net.tick--;
+    assert.equal(hear().size, 0);
+    friend.net.tick = race.tick;
+    drawn.get(friend).root.parent = null;
+    assert.equal(hear().size, 0);
+    drawn.get(friend).root.parent = {};
+    for (const [what, wrong, right] of [[friends, { world: 2 }, { world: 3 }], [friends.room, { in: false }, { in: true }], [friends, { riding: false }, { riding: true }]]) {
+        Object.assign(what, wrong);
+        assert.equal(hear().size, 0);
+        Object.assign(what, right);
+        assert.equal(hear().size, 1);
+    }
+});

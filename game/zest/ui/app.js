@@ -15,7 +15,7 @@ import { Ghost, Recorder } from "../ghost.js";
 import { PARTED } from "../render/camera.js";
 
 const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Right Shift", Escape: "Esc", Space: "Space", ControlLeft: "Ctrl", Enter: "Enter" };
-const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
+const PAD_NAMES = { 0: "South", 1: "East", 2: "West", 3: "North", 5: "Right bumper", 6: "Left trigger", 7: "Right trigger", 9: "Menu", 11: "Right stick" };
 /** Milliseconds with nothing arriving before the player is offered a Retry. */
 const STALL = 20000;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,6 +80,8 @@ export class App {
     applySettings() {
         const { settings } = this.save.data;
         this.audio.set({ sound: settings.sound, music: settings.music, muted: this.save.muted });
+        // Riding on glass takes both thumbs, so there the microphone is open unless he says otherwise.
+        this.friends?.voice.set({ level: this.save.muted ? 0 : settings.voice, push: settings.push ?? !matchMedia("(pointer: coarse)").matches });
         const calm = settings.calm ?? still.matches;
         this.view.calm = calm;
         this.view.chase.steady = calm;
@@ -97,6 +99,7 @@ export class App {
         if (this.screen === "pause") { e.preventDefault(); this.resume(); }
         else if (this.screen === "photo") { e.preventDefault(); this.pause(); }
         else if (this.screen === "settings") { e.preventDefault(); this.go(this.from); }
+        else if (this.screen === "voice") { e.preventDefault(); this.resume(); }
         else if (this.screen === "switch") { e.preventDefault(); this.go("pause"); }
         else if (["courses", "wardrobe", "failed", "friends"].includes(this.screen)) { e.preventDefault(); this.go("title"); }
     }
@@ -186,6 +189,7 @@ export class App {
     async go(name, options = {}) {
         if (name === "pause") { this.show("pause", this.friends ? this.menu() : menus.pause(this)); return; }
         if (name === "switch") { this.show("switch", this.friends.crew.picker()); return; }
+        if (name === "voice") { this.show("voice", this.net.speaking(this)); return; }
         if (name === "settings") { this.from = options.from; this.show("settings", menus.settings(this, options)); return; }
         if (name === "opening") {
             // Seen once it is finished or skipped, so a closed tab brings it back.
@@ -259,6 +263,7 @@ export class App {
             void this.meet({ code, named: true });
         } }));
         const friends = this.friends = new net.Friends(this);
+        this.applySettings();
         this.show("friends", menus.calling(this));
         const why = await friends.join(code);
         if (why) this.out(why);

@@ -78,6 +78,7 @@ export function room(app) {
         go("Keep riding", () => app.resume(), ".hot"),
         (state.phase === "lobby" || friends.home) && go(me?.ready ? "Not ready" : "Ready", () => { friends.ready(); app.resume(); }),
         go("Share link", () => friends.share()),
+        friends.voice.offered && go("Voice chat", () => app.go("voice")),
         go("Settings", () => app.go("settings", { from: "pause" })),
         go("Leave friends", () => app.go("title")));
 }

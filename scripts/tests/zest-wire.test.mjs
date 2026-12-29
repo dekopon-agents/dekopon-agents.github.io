@@ -11,7 +11,7 @@ import { RULES, askTime, heard, pack, packet, report, unpack } from "../../game/
 import { chance } from "./zest/fake-link.mjs";
 
 // The server's own examples, protocol 1. A new copy comes with a new sum.
-const text = readFileSync("scripts/tests/zest/examples.json", "utf8"), SUM = "180a3f53e02d286ec5cf2a048f1478ed2186e53b7cc2cc0037d3dbd71466e4a7";
+const text = readFileSync("scripts/tests/zest/examples.json", "utf8"), SUM = "2a8f070d17b45559e6ffad2f62eb544e83e78894698d8f03314ac79add48ba97";
 const examples = JSON.parse(text);
 const bytes = hex => Uint8Array.from(Buffer.from(hex, "hex")), hex = data => Buffer.from(data).toString("hex");
 const about = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, what + ": " + got + ", not " + want);

@@ -15,7 +15,7 @@ npm run serve                  # the site on your own machine, rebuilt as you ty
 ```
 
 - Node 24.8 or newer. `uv` fetches Python and Blender by itself when a model is built, so there is no Blender to install.
-- Friends races on your own machine need the server: clone [zest-coast-server](https://github.com/dekopon-agents/zest-coast-server) and `ORIGINS=http://localhost cargo run --release`. The browser tools take its port or its program, and `?server=localhost:8080` on the page's address points a game at it.
+- Friends races on your own machine need the server: clone [zest-coast-server](https://github.com/dekopon-agents/zest-coast-server) and `ORIGINS=http://localhost cargo run --release`. The browser tools take its port or its program, and `?server=localhost:8080` on the page's address points a game at it. With `VOICE=on` as well, friends can talk. `?voice=relay` sends all of that through the relay.
 - GitHub needs two-factor sign-in on your account, and the invitation accepted, before `git push` works.
 
 ## Several agents at once

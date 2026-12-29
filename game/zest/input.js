@@ -11,9 +11,10 @@ export const ACTIONS = {
     wave: { label: "Wave to the fans", keys: ["KeyE"], pad: 1 },
     rear: { label: "Look back", keys: ["KeyC"], pad: 11 },
     recover: { label: "Recover", keys: ["KeyR"], pad: 3 },
+    talk: { label: "Talk to friends", keys: ["KeyV"], pad: 5 },
     pause: { label: "Pause", keys: ["Escape", "KeyP"], pad: 9 }
 };
-const ONCE = ["wave", "recover", "pause"];
+const ONCE = ["wave", "recover", "pause", "talk"];
 /** Seconds a double tap holds the hop down, so that a slow frame still sees it, and how long in the air it waits for the thumb to pick a side. */
 const HOP = 0.06, AIM = 0.12;
 /** What the thumbs do, in words. */
@@ -107,7 +108,7 @@ export class Input {
         const held = action => this.down.has(action) ? 1 : 0;
         const out = this.out ??= {};
         let steer = held("right") - held("left"), throttle = held("throttle"), brake = held("brake");
-        let hop = held("hop"), boost = held("boost"), rear = held("rear");
+        let hop = held("hop"), boost = held("boost"), rear = held("rear"), talk = held("talk");
         const pad = [...navigator.getGamepads?.() ?? []].find(p => p?.connected && p.mapping === "standard");
         if (pad) {
             const at = i => pad.buttons[i]?.value ?? 0;
@@ -118,6 +119,7 @@ export class Input {
             brake = Math.max(brake, at(6));
             hop ||= at(0) > 0.5; boost ||= at(2) > 0.5;
             rear ||= at(11) > 0.5 || (pad.axes[3] ?? 0) > 0.7;
+            talk ||= at(ACTIONS.talk.pad) > 0.5;
             for (const action of ONCE) {
                 const on = at(ACTIONS[action].pad) > 0.5;
                 if (on && !this.pads[action]) this.pressed.add(action);
@@ -138,6 +140,6 @@ export class Input {
         // Keys are on or off; ease them so a tap is a nudge.
         const rate = steer === 0 || Math.sign(steer) !== Math.sign(this.steer) ? 9 : 5.5;
         this.steer += Math.max(-rate * dt, Math.min(rate * dt, steer - this.steer));
-        return Object.assign(out, { steer: this.device === "keys" ? this.steer : steer, throttle, brake, hop: Boolean(hop), boost: Boolean(boost), rear: Boolean(rear) });
+        return Object.assign(out, { steer: this.device === "keys" ? this.steer : steer, throttle, brake, hop: Boolean(hop), boost: Boolean(boost), rear: Boolean(rear), talk: Boolean(talk) });
     }
 }
