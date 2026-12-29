@@ -114,14 +114,16 @@ Not a look but land, and new with Yangzest. One of `land.islands` can be a river
 
 ## The slalom
 
-Buoys show the way, as in Wave Race 64. He passes red ones on their right and yellow ones on their left. Each clean one adds a level to the engine, up to five, and a missed one takes one away. How he gets from one to the next is up to him.
+Buoys show the way, as in Wave Race 64. They are all red. An arrow over the next one says which side to pass, and it always means the inside of the bend. How he gets from one to the next is up to him.
 
-- `buoys` is the list: `s`, `color` and `gap`, metres from the line (4.5). About one every 45 m, so that the next can be seen from the last. Red goes inside a bend to the left, yellow inside one to the right, 6.5 m out where it is sharp and 3 m on a straight. The arrow over the water and the big dot on the map mark the next one.
+- `buoys` is the list: `s`, `side` (1: he passes on its right, -1: on its left) and `gap`, metres from the line (4.5). One at each real bend, and one wherever a rider would otherwise see 130 m of water without any. A river needs fewer, because its walls show the way.
+- Riding into one knocks every slice out of him. They float where they fell, for anybody. A missed one makes his engine cough. Five clean ones in a row give a slice.
 - None stands at the mouth or the end of a shortcut, and those it goes round don't count as missed.
-- **Floats line the edges** by themselves (`sim/signs.js`): slim, 20 m from the line, every 16 m and closer round a bend, further in where the water is narrow. They stop nobody.
+- Pins mark the edge of the course only on wide open water (`sim/signs.js`). Where a shore is near, the shore does that.
 - A board with arrows comes up at the outside of a bend wherever no buoy says which way it goes.
-- `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Four or five on the line are enough: more of them hide the buoys. Point each at the clean side of the next buoy and end it 20 m before, or it throws him past.
-- `dekopon-seed` in `pickups` is picked up once a race, for 250 points and 5,000 for the last. Put them where nobody in a hurry goes, at the end of the list.
+- `strips` are fast water: `s` and `offset`, or `x`, `z` and `yaw`, with `long` (14), `wide` (5) and `turn`. Two on a loop are enough, on its straightest water. They push only whoever goes their way with the throttle open.
+- `zest-segment` in `pickups` is a slice: a fifth of the boost meter, and the only power-up. Put 10 to 25 on a course. Whoever takes one takes it from everybody, and it grows back after 20 seconds.
+- `laps` is 3 for a loop. `open: true` makes the course run one way from its first point to its last, once, with no laps.
 
 ## Shortcuts
 

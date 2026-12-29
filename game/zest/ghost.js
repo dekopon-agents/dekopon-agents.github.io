@@ -2,9 +2,9 @@
 const FIELDS = ["x", "y", "z", "yaw", "pitch", "roll", "lean", "flip", "twist", "barrel"];
 const SCALE = [40, 80, 40, 5000, 5000, 5000, 5000, 5000, 5000, 5000];
 const EVERY = 6;
-const LONGEST = 2000;
+const LONGEST = 3000;
 /** Raised whenever the rules change: a run recorded under older ones would mislead. */
-const RULES = "8:";
+const RULES = "9:";
 
 export class Recorder {
     constructor() {

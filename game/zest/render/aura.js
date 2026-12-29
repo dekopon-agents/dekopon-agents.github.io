@@ -4,8 +4,8 @@ import { SEATS } from "../sim/race.js";
 import { colorOf } from "../ui/dom.js";
 import { mark } from "./props.js";
 
-/** Lines of air going past: a few round him in somebody's wake, more in fast water, and out at the sides of the view whenever he is quick. */
-const TOWED = 18, LINES = 34, PAST = 46, ALL = LINES + PAST;
+/** Lines of air going past: round him in fast water, and out at the sides of the view whenever he is quick. */
+const LINES = 34, PAST = 46, ALL = LINES + PAST;
 /** What a friend's shows and what a rival's does: beside him, far off, and its size for each metre away. */
 const FRIEND = { near: 0.12, far: 1, grow: 0.040 }, RIVAL = { near: 0.05, far: 0.50, grow: 0.024 };
 /** Metres over which it comes up from one to the other. */
@@ -17,7 +17,7 @@ const FRONT = 8;
 
 const clamp = v => Math.max(0, Math.min(1, v)), color = new THREE.Color();
 
-/** A ring of light round everybody else, in his own colour, with a pip over it that can still be made out when the ring is a dot; and the air going past in somebody's wake. One draw. */
+/** A ring of light round everybody else, in his own colour, with a pip over it that can still be made out when the ring is a dot; and the air going past. One draw. */
 export class Auras {
     constructor(time) {
         const geometry = new THREE.InstancedBufferGeometry();
@@ -84,20 +84,20 @@ export class Auras {
                 if (racer === me || racer.silent) continue;
                 const { x, y, z } = racer.shown ?? racer.craft, away = Math.hypot(x - eye.x, y - eye.y, z - eye.z), kind = racer.guest ? FRIEND : RIVAL;
                 if ((this.turn + i) % LOOKS === 0 || !this.behind.has(racer.who)) this.behind.set(racer.who, this.look(racer, eye, view.world));
-                const far = clamp((away - FROM) / (FULL - FROM)), pull = me.towedBy === racer ? me.tow : 0;
+                const far = clamp((away - FROM) / (FULL - FROM));
                 color.set(colorOf(racer));
-                put(x, y + 0.85 + away * kind.grow * 0.35, z, Math.max(1.9, away * kind.grow) + 0.4 * pull, (kind.near + (kind.far - kind.near) * far) * (this.blocked(racer) ? BLOCKED : 1) + 0.35 * pull * (1 - far));
+                put(x, y + 0.85 + away * kind.grow * 0.35, z, Math.max(1.9, away * kind.grow), (kind.near + (kind.far - kind.near) * far) * (this.blocked(racer) ? BLOCKED : 1));
             }
-            const { craft: c, tow } = me, rush = view.chase?.rush ?? 0, strong = Math.max(tow, rush);
+            const { craft: c } = me, rush = view.chase?.rush ?? 0;
             const pace = c.flying ? 0.6 : 1, quick = Math.max(0, Math.min(1, (Math.hypot(c.vx, c.vz) - 12) / 14)) * pace;
-            if ((strong > 0.12 || quick > 0.05) && !view.calm) {
+            if ((rush > 0.12 || quick > 0.05) && !view.calm) {
                 this.haste.value = Math.max(rush, quick * 0.5);
                 const speed = Math.hypot(c.vx, c.vz) || 1, wx = c.vx / speed, wz = c.vz / speed;
                 this.way.value.set(wx, 0, wz);
                 color.set("#ffffff");
-                if (strong > 0.12) for (let i = 0; i < (rush > 0.12 ? LINES : TOWED); i++) {
+                if (rush > 0.12) for (let i = 0; i < LINES; i++) {
                     const a = i * 2.4, right = Math.cos(a) * (1.1 + i % 3 * 0.45), up = 0.9 + Math.sin(a) * (0.75 + i % 2 * 0.3);
-                    put(c.x - wz * right, c.y + Math.max(0.15, up), c.z + wx * right, -1 - i, Math.min(1, (strong - 0.12) * 1.5));
+                    put(c.x - wz * right, c.y + Math.max(0.15, up), c.z + wx * right, -1 - i, Math.min(1, (rush - 0.12) * 1.5));
                 }
                 // Clear of him and of the way ahead: half of them low over the water, half beside his head.
                 for (let i = 0; i < PAST * Math.max(quick, rush); i++) {

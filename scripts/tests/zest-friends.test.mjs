@@ -4,8 +4,8 @@ import test from "node:test";
 import { build } from "esbuild";
 import { ORDINAL, PLACE, SEATS as COLORS, colorOf } from "../../game/zest/ui/dom.js";
 import { Driver } from "../../game/zest/sim/ai.js";
-import { STEP, newCraft } from "../../game/zest/sim/craft.js";
-import { tow } from "../../game/zest/sim/pack.js";
+import { STEP, newCraft, ride } from "../../game/zest/sim/craft.js";
+import { WATERS, leave, wash } from "../../game/zest/sim/wash.js";
 import { Race, SEATS } from "../../game/zest/sim/race.js";
 import { World } from "../../game/zest/sim/world.js";
 import { shares } from "../../game/zest/render/emit.js";
@@ -50,7 +50,7 @@ test("a guest is carried along and never judged", () => {
         screen.step(REST);
         told.push(...screen.drain().filter(e => e.racer === guest).map(e => e.type));
     }
-    assert.ok(guest.travelled > screen.world.route.length, "rode " + guest.travelled);
+    assert.ok(guest.travelled > screen.world.gates[2], "rode " + guest.travelled);
     assert.deepEqual([guest.lap, guest.gate, guest.score, guest.finish, guest.segments, guest.buoysMissed], [0, 0, 0, null, 0, 0]);
     // What the water does to him shows. Nothing he does counts.
     assert.deepEqual(told.filter(type => !["bump", "land", "lurch", "rush"].includes(type)), []);
@@ -96,22 +96,48 @@ test("whoever is behind gets more speed and the front waits a little, when the h
     }
 });
 
-test("a wake pulls whoever sits in it, beside it or alone he gets nothing, and never against the clock", () => {
-    const sit = (more, right, back) => {
-        const screen = new Race(world("sunny-side-up"), more), [a, b] = [screen.player, screen.racers.find(r => r !== screen.player)];
-        for (let i = 0; i < 60; i++) {
-            for (const [r, x, z] of [[a, right, -back], [b, 0, 0]]) if (r) Object.assign(r.craft, newCraft({ x, z, vz: 18 }));
-            for (const r of screen.racers) tow(r, screen.racers);
+test("whoever sits in a wake is slowed and rocked, a wave at its side lifts and shoves him out, and more so behind a boost and in bigger water", () => {
+    const sit = (right, back, { boosting = false, strength = 1, loose = false } = {}) => {
+        const [a, b] = [0, 1].map(() => ({ craft: newCraft(), trail: [], washedBy: null, loose: false }));
+        b.loose = loose;
+        for (let i = 0; i < 180; i++) {
+            const t = i / 60, z = 18 * t;
+            Object.assign(a.craft, { x: right, z: z - back, vz: 18 });
+            Object.assign(b.craft, { x: 0, z, vz: 18, boosting });
+            for (const r of [a, b]) leave(r, t);
+            wash(a, [a, b], t, strength);
         }
-        return a.tow;
+        return a.craft;
     };
-    const friends = { riders: riders(0).slice(0, 2), tick: 1000, start: 0, lastLap: null };
-    assert.ok(sit(friends, 0, 8) > 0.9);
-    assert.ok(sit(friends, 6, 8) < 0.05 && sit(friends, 0, 60) === 0 && sit(friends, 0, -8) === 0);
-    for (const mode of ["attack", "stunt"]) {
-        const screen = new Race(world("sunny-side-up"), { mode, player: new Driver(PILOT, 3) });
-        for (let i = 0; i < 60 * 12; i++) { screen.step(null); assert.equal(screen.player.tow, 0); assert.ok(screen.swift(screen.player) <= 1); }
-    }
+    const behind = sit(0, 8), far = sit(0, 50), beside = sit(9, 8), side = sit(-2.4, 8);
+    assert.ok(behind.churn > 0.5 && behind.churn > far.churn + 0.3 && beside.churn < 0.05);
+    assert.ok(side.swell > 0.15 && Math.abs(side.shoveX) > 3 && Math.sign(side.shoveX) === -1, "outwards");
+    assert.ok(sit(0, 8, { boosting: true }).churn > behind.churn && sit(0, 8, { strength: WATERS.super.wash }).churn > behind.churn && sit(0, 8, { strength: WATERS.glassy.wash }).churn < behind.churn);
+    assert.equal(sit(0, 8, { loose: true }).churn, 0);
+    assert.equal(sit(0, -8).churn, 0, "nothing in front of a hull");
+    // It costs him, and he crosses his own as well once he has gone round.
+    const flat = { sea: { waves: {}, height: () => 0, rollerAt: () => null }, surface: () => 0, depth: () => 9, room: () => 9, packed: () => 0 }, go = churn => { const c = newCraft({ vz: 18 }); for (let i = 0; i < 180; i++) { c.churn = churn; ride(c, { steer: 0, throttle: 1, brake: 0, hop: false, boost: false }, flat, i / 60, () => {}); } return c.vz; };
+    assert.ok(go(0) - go(0.7) > 1.5, go(0) + " and " + go(0.7));
+    const own = { craft: newCraft({ vz: 18 }), trail: [], loose: false };
+    for (let i = 0; i < 60; i++) { own.craft.z = i * 0.3; leave(own, i / 60); }
+    Object.assign(own.craft, { x: 0, z: 0.5 });
+    for (let i = 60; i < 80; i++) wash(own, [own], i / 60);
+    assert.ok(own.craft.churn > 0.3);
+});
+
+test("slices are shared: what one screen takes or knocks out of somebody is the same on the others", () => {
+    const [a, b] = [race(0, { tick: 1000 }), race(1, { tick: 1000 })], loot = a.world.pickups.find(p => p.kind === "zest-segment");
+    b.gone(loot.id);
+    assert.ok(b.taken.get(loot.id) > b.clock);
+    const c = a.player.craft;
+    c.meter = 0.6;
+    a.spill(a.player);
+    const { n, count, x, z, yaw } = a.drain().find(e => e.type === "spill");
+    b.scatter({ id: a.player.seat + ":" + n, count, x, z, yaw });
+    assert.deepEqual(b.spilt.map(s => s.id), a.spilt.map(s => s.id));
+    for (const [i, slice] of a.spilt.entries()) assert.deepEqual(b.drift(b.spilt[i], 1000), a.drift(slice, 1000));
+    a.gone(a.spilt[0].id);
+    assert.equal(a.spilt.length, count - 1);
 });
 
 test("a good rider and a clumsier one stay in sight of each other, and the better one mostly still wins", () => {
@@ -202,7 +228,7 @@ test("whoever rode on while the line was down keeps every metre, and a page that
     const { outputFiles: [bundle] } = await build({ entryPoints: ["game/zest/net/friends.js"], bundle: true, write: false, format: "esm", target: "es2022" });
     const { Friends } = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
     const back = (screen, told, mine) => { const friends = { race: screen, movedAt: null }; Friends.prototype.restore.call(friends, told, mine); return friends.movedAt; };
-    const told = { lap: 0, at: 40, away: 20 * 60, keep: JSON.stringify({ gate: 1, score: 300, meter: 50, level: 2 }) };
+    const told = { lap: 0, at: 40, away: 20 * 60, keep: JSON.stringify({ gate: 1, score: 300, meter: 50 }) };
     const on = race(0, { tick: 1000 });
     for (let i = 0; i < 60 * 25; i++) on.step(on.player.driver?.steer(on.player, on.world, on.clock) ?? GO);
     on.player.travelled = Math.max(on.player.travelled, 90);

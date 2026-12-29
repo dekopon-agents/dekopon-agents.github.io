@@ -1,6 +1,6 @@
 # The big engine jobs
 
-A study made before round three, with nothing changed in the code at the time. **Done since:** a look per map (section 5), night (6) and switching maps at once (7), so read those as background. **Still to build:** one-way runs (1), water that isn't level (2), tide and chasing wave (3) and ships (4). Line numbers are from then and have moved: search for the names.
+A study made before round three, with nothing changed in the code at the time. **Done since:** a look per map (section 5), night (6) switching maps at once (7) and one-way runs (1, as `open` on a course), so read those as background. **Still to build:** water that isn't level (2), tide and chasing wave (3) and ships (4). Line numbers are from then and have moved: search for the names.
 
 Paths are relative to `game/zest/`. "The server" is [zest-coast-server](https://github.com/dekopon-agents/zest-coast-server).
 

@@ -71,20 +71,20 @@ export class Chase {
         if (Math.abs(camera.fov - q.fov) > 0.01) { camera.fov = q.fov; camera.updateProjectionMatrix(); }
     }
 
-    update(dt, p, c, world, t, { rear = false, wide = 1, count = 0, tow = 0 } = {}) {
+    update(dt, p, c, world, t, { rear = false, wide = 1, count = 0, churn = 0 } = {}) {
         if (this.parted) return this.watch(dt, p, c, world, t);
         const { camera } = this;
         const speed = Math.hypot(c.vx, c.vz);
         const heading = speed > 3 ? p.yaw + turn(Math.atan2(c.vx, c.vz) - p.yaw) * 0.35 : p.yaw;
         this.yaw += turn(heading - this.yaw) * Math.min(1, dt * (c.flying ? 2.2 : 5.2));
         this.air += ((c.flying ? Math.min(1, c.air * 1.8) : 0) - this.air) * Math.min(1, dt * (c.flying ? 3.5 : 2.6));
-        this.pull += ((c.boosting ? 1 : tow * 0.6) - this.pull) * Math.min(1, dt * 4);
+        this.pull += ((c.boosting ? 1 : 0) - this.pull) * Math.min(1, dt * 4);
         // Fast water, and his own boost: he leaps away from the camera, everything widens, and it takes its time to settle.
         const rush = Math.max(Math.min(1, c.rush * 1.4), c.boosting ? 0.8 : 0), calm = this.steady ? 0.25 : 1;
         this.rush += (rush - this.rush) * Math.min(1, dt * (rush > this.rush ? 9 : 1.6));
         // Speed by itself, long before any boost: the view widens and sinks, he comes closer, and the hull hammers.
         this.pace += (Math.max(0, Math.min(1, (speed - 7) / 19)) - this.pace) * Math.min(1, dt * 2.6);
-        if (!this.steady) this.shake = Math.max(this.shake, 0.46 * this.rush, c.flying ? 0 : 0.30 * this.pace);
+        if (!this.steady) this.shake = Math.max(this.shake, 0.46 * this.rush, c.flying ? 0 : 0.30 * this.pace, 0.62 * Math.min(1, churn));
         this.y += (p.y - this.y) * Math.min(1, dt * (c.flying ? 5 : 6.5));
         // Tricks with real height get seen from the side, low, against the sky.
         const show = c.flying && c.trick && c.peak > 1.1 && !this.steady && !rear ? 1 : 0;

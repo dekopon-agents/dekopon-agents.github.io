@@ -371,14 +371,14 @@ test.describe("on a phone that prefers less motion", () => {
                 const { app, race } = window.game, { hud } = app;
                 app.save.data.settings.swapped = swapped;
                 hud.swap();
-                Object.assign(race.player, { wrong: 9, shield: true, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
+                Object.assign(race.player, { wrong: 9, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
                 hud.shown = 12340;
                 hud.hint("Limey: “I brought a towel, a snack and a plan”");
                 hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");
                 hud.pop("Keep right of red", null, "bad.wrong");
                 hud.shout("Final lap", "lap", 60000);
                 hud.update(race, 0.016);
-                const boxes = Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-holding", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; }));
+                const boxes = Object.fromEntries([".hud-left", ".hud-map", ".hud-middle", ".hud-points", ".hud-feed", ".hud-gauge", ".hud-big div", ".touch-pad", ".slide b", ".touch-top"].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return [selector, { left, right, top, bottom }]; }));
                 // These rows are wider than what is in them.
                 for (const [row, inside] of [[".hud-middle", ".hud-lost > *"], [".hud-points", ".hud-points > *"]]) {
                     const all = [...document.querySelectorAll(inside)].map(e => e.getBoundingClientRect()).filter(r => r.width);

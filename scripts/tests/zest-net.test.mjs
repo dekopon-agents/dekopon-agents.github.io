@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newCraft, speedOf } from "../../game/zest/sim/craft.js";
 import { Race } from "../../game/zest/sim/race.js";
-import { TOW } from "../../game/zest/sim/pack.js";
+import { WASH } from "../../game/zest/sim/wash.js";
 import { GONE, hear, post, read, settle } from "../../game/zest/net/guests.js";
 import { Missed } from "../../game/zest/net/missed.js";
 import { pack } from "../../game/zest/net/wire.js";
@@ -55,8 +55,8 @@ function meeting(places, acts, { seed = 5, link = LINK, clocks = [8.5, -8.5, 0] 
     const sea = world("sunny-side-up"), { route } = sea, at = route.at(60), sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
     const driver = act => ({ taste: { swift: 1 }, steer: () => act });
     const put = race => race.racers.forEach((racer, i) => {
-        const { along = 0, right = 0, speed = 18, turn = 0, level = 0 } = places[i], yaw = at.yaw + turn, x = at.x + sin * along - cos * right, z = at.z + cos * along + sin * right;
-        Object.assign(racer.craft, newCraft({ x, z, yaw, level, y: sea.surface(x, z, race.clock), vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, throttle: 1 }));
+        const { along = 0, right = 0, speed = 18, turn = 0 } = places[i], yaw = at.yaw + turn, x = at.x + sin * along - cos * right, z = at.z + cos * along + sin * right;
+        Object.assign(racer.craft, newCraft({ x, z, yaw, y: sea.surface(x, z, race.clock), vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, throttle: 1 }));
         racer.s = route.nearest(x, z).s;
     });
     const make = mine => {
@@ -78,7 +78,7 @@ function meeting(places, acts, { seed = 5, link = LINK, clocks = [8.5, -8.5, 0] 
 }
 
 const MEETINGS = {
-    "from behind, five metres a second faster": [[{ speed: 22, level: 5 }, { along: 7, speed: 17 }], [GO, GO]],
+    "from behind, five metres a second faster": [[{ speed: 22 }, { along: 4.5, speed: 17 }], [GO, GO]],
     "side by side, one steers in": [[{}, { right: 4 }], [{ ...GO, steer: 0.35 }, GO]],
     "crossing into the side": [[{ right: -9, turn: -Math.PI / 4, speed: 17 }, { along: -1.5, speed: 12 }], [GO, GO]]
 };
@@ -96,7 +96,7 @@ test("three in a heap stay a heap on every screen, and nobody is thrown about", 
             const real = all[guest.seat].player.craft, off = Math.hypot(guest.shown.x - real.x, guest.shown.z - real.z);
             assert.ok(off < 0.75, "seed " + seed + ": " + race.player.seat + " sees " + guest.seat + " " + off.toFixed(2) + " m off");
         }
-        for (const { player } of all) assert.ok(speedOf(player.craft) > 12 && speedOf(player.craft) < 24, "at " + speedOf(player.craft));
+        for (const { player } of all) assert.ok(speedOf(player.craft) > 10 && speedOf(player.craft) < 24, "at " + speedOf(player.craft));
     }
 });
 
@@ -207,10 +207,10 @@ for (const [id, way, long, rtt] of [["sunny-side-up", "down", 1], ["sunny-side-u
 });
 
 test("his own ride is the same whatever the line does", t => {
-    // But for the pull of a friend's wake, which is wherever his screen has the friend.
-    const { most } = TOW;
-    TOW.most = 0;
-    t.after(() => { TOW.most = most; });
+    // But for a friend's wash, which is wherever his screen has the friend.
+    const { life } = WASH;
+    WASH.life = 0;
+    t.after(() => { WASH.life = life; });
     const ride = stalls => { const all = screens("sunny-side-up", { count: 2, seed: 9 }), path = []; for (const race of all) { race.bump = () => {}; race.player.driver.steer = () => ({ ...GO, steer: Math.sin(race.tick / 90) * 0.4 }); } together({ screens: all, seed: 9, ticks: 60 * 20, stalls, each: () => { const { x, z } = all[0].player.craft; path.push(x, z); } }); return path; };
     assert.deepEqual(ride([{ who: 0, way: "down", from: 5000, to: 12000 }, { who: 0, way: "up", from: 9000, to: 14000 }]), ride([]));
 });

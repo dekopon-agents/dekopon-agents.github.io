@@ -111,6 +111,7 @@ export class Deke {
         this.root.position.set(0, 0, 0);
         this.root.rotation.set(0, 0, 0);
         this.cake(0);
+        this.soak(0);
         this.face("smile");
         this.look();
     }
@@ -131,6 +132,15 @@ export class Deke {
         this.caked = much;
         for (const m of [this.skin, ...[...this.worn.values()].map(w => w.paint)].flat()) m.userData.sandy.value = much;
     }
+
+    /** Water in his clothes and on his skin, 0 to 1. */
+    soak(much) {
+        if (much === this.soaked) return;
+        this.soaked = much;
+        this.each("soaked", much);
+    }
+
+    each(name, value) { for (const m of [this.skin, ...[...this.worn.values()].map(w => w.paint)].flat()) m.userData[name].value = value; }
 
     face(mood) {
         if (mood === this.mood) return;
@@ -251,7 +261,7 @@ export class Deke {
         this.model.position.set(0, sat ? -0.30 : 0, 0);
         const flail = Math.sin(time * 18) * 0.3 * (1 - sat);
         for (const [side, s] of SIDES) {
-            this.turn("thigh" + side, sat ? -1.35 : -0.5 + flail * s, 0, s * 0.35);
+            this.turn("thigh" + side, sat ? -1.28 : -0.5 + flail * s, 0, s * (sat ? 0.14 : 0.35));
             this.turn("arm" + side, sat ? -0.3 : flail, 0, s * (sat ? 0.35 : 1.5));
         }
         if (sat && happy) {
@@ -287,9 +297,11 @@ export class Deke {
         this.turn("coatB", (amount * 1.0 + flap) * (this.worn.has("back") ? 0.2 : 1), 0, flick);
     }
 
-    /** Springy leaf: push is acceleration in the head's frame. */
-    flutter(dt, pushX, pushZ, time, twist = 0) {
-        const l = this.leaf;
+    /** Springy leaf: push is acceleration in the head's frame. gale is how hard the wind of his own ride blows, 0 to 1 and past it on a boost. */
+    flutter(dt, pushX, pushZ, time, twist = 0, gale = 0) {
+        const l = this.leaf, beat = Math.sin(time * 31) * gale;
+        this.blow = (this.blow ?? 0) + dt * (4 + gale * 26);
+        for (const m of [...this.worn.values()].flatMap(w => w.paint)) m.userData.breeze.value.set(Math.min(1.3, 0.12 + gale), this.blow);
         const steps = Math.max(1, Math.ceil(dt / 0.012));
         for (let i = 0; i < steps; i++) {
             const h = dt / steps;
@@ -300,15 +312,15 @@ export class Deke {
         }
         if (twist) this.turn("leaf1", twist, 0, 0);
         const x = Math.max(-0.7, Math.min(0.7, l.x)), z = Math.max(-0.7, Math.min(0.7, l.z));
-        this.billow(0.10 + Math.min(0.7, Math.hypot(pushX, pushZ) * 0.012), time);
+        this.billow(0.10 + gale * 0.25 + Math.min(0.7, Math.hypot(pushX, pushZ) * 0.012), time);
         // Whatever stands on his hat, and the ends of his mustache.
         const breeze = Math.hypot(pushX, pushZ);
         if (this.worn.get("head")?.id === "propeller-beanie") this.bones.top.rotateY(this.whirl = (this.whirl ?? 0) + dt * (3 + breeze * 0.6));
         else this.turn("top", x * 0.25, 0, z * 0.25 + Math.sin(time * 2.4) * 0.03);
         this.turn("tacheL", 0, 0, z * 0.25 + Math.sin(time * 5.1) * 0.02);
         this.turn("tacheR", 0, 0, z * 0.25 - Math.sin(time * 5.1) * 0.02);
-        this.turn("leaf1", x * 0.6, 0, z * 0.6 + Math.sin(time * 2.1) * 0.02);
-        this.turn("leaf2", x * 0.5, 0, z * 0.5 + Math.sin(time * 3.3 + 1) * 0.03);
-        this.turn("leaf3", x * 0.5, 0, z * 0.5 + Math.sin(time * 4.7 + 2) * 0.05);
+        this.turn("leaf1", x * 0.6 + beat * 0.07, 0, z * 0.6 + Math.sin(time * 2.1) * 0.02);
+        this.turn("leaf2", x * 0.5 + Math.sin(time * 37 - 1.2) * 0.13 * gale, 0, z * 0.5 + Math.sin(time * 3.3 + 1) * 0.03);
+        this.turn("leaf3", x * 0.5 + Math.sin(time * 37 - 2.6) * 0.20 * gale, 0, z * 0.5 + Math.sin(time * 4.7 + 2) * 0.05);
     }
 }

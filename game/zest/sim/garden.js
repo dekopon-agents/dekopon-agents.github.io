@@ -103,14 +103,13 @@ export const lumps = ({ name, x, y, z, turn, size: [w, h] }) => LUMPS[name].map(
 
 /** Water that has to stay open: the line, the way to every pickup, off every ramp, and wherever he is put down. */
 function open(world) {
-    const { route, course, ramps, buoys, floats, pickups, arches, finale } = world, spots = [];
+    const { route, course, ramps, buoys, pickups, arches, finale } = world, spots = [];
     for (let s = 0; s < route.length; s += 2) spots.push({ ...route.at(s), r: course.garden?.lane ?? 6.5 });
     for (const ramp of ramps) for (let d = -16; d <= (ramp.finale ? 60 : 32); d += 4) spots.push({ x: ramp.x + Math.sin(ramp.yaw) * d, z: ramp.z + Math.cos(ramp.yaw) * d, r: 4 });
     if (finale?.gates) for (let along = 0; along < finale.long; along += 2) { const [x, z] = finale.at(along); spots.push({ x, z, r: 6.5 }); }
     for (const way of world.ways) for (let along = 0; along < way.long; along += 2) spots.push({ ...way.at(along), r: way.wide + 1.5 });
     for (const p of [...buoys, ...arches]) spots.push({ x: p.x, z: p.z, r: 5.5 });
     for (const p of pickups) if (!p.lift) spots.push({ x: p.x, z: p.z, r: 4 });
-    for (const p of floats) spots.push({ x: p.x, z: p.z, r: 3 });
     if (course.title) spots.push({ x: course.title.x, z: course.title.z, r: 6 });
     return (x, z, r) => spots.every(p => (p.x - x) ** 2 + (p.z - z) ** 2 > (p.r + r) ** 2);
 }

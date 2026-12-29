@@ -1,13 +1,13 @@
 // What goes over the wire between friends, as the server's PROTOCOL.md has it. Everything that arrives is checked here:
 // whatever doesn't fit comes out as null, and nothing in this file throws.
-import { LEVELS, newCraft } from "../sim/craft.js";
+import { newCraft } from "../sim/craft.js";
 import { SEATS } from "../sim/race.js";
 import { TRICKS, turned } from "../sim/tricks.js";
 import { cleanName } from "../name.js";
 
 export const VERSION = 1;
 /** Goes up whenever two pages would disagree about a craft, a course or a body. Only equal ones race each other. */
-export const RULES = 8;
+export const RULES = 9;
 export const TICKS = 60;
 const TAU = Math.PI * 2;
 
@@ -104,7 +104,7 @@ const PLAIN = [
 ];
 const FASTEST = 45;
 const RANGE = { Int8: [-128, 127], Uint8: [0, 255], Int16: [-32768, 32767] };
-const HOP = 1, BOOST = 2, BOOSTING = 4, FLYING = 8, DOWN = 16, MOVED = 32, SHIELD = 64, PERCHED = 128, BACKWARD = 1 << 14, WAITING = 1 << 15;
+const HOP = 1, BOOST = 2, BOOSTING = 4, FLYING = 8, DOWN = 16, MOVED = 32, PERCHED = 128, BACKWARD = 1 << 14, WAITING = 1 << 15;
 const NAMES = [null, "leaf-spin", "peel-flip", "cedar-roll", "mustache-twirl"];
 const BODY = 43, NEVER = 15;
 
@@ -112,15 +112,15 @@ const BODY = 43, NEVER = 15;
  * A craft as bytes. act is what is held; moved says he has just been put somewhere; taps are ticks since hop and boost
  * last went down; travelled is whole metres since the start.
  */
-export function pack(c, { act, moved = false, shield = false, hop = Infinity, boost = Infinity, travelled = 0 }) {
+export function pack(c, { act, moved = false, hop = Infinity, boost = Infinity, travelled = 0 }) {
     const out = new DataView(new ArrayBuffer(BODY)), put = (at, type, v) => out["set" + type](at, clamp(Math.round(v) || 0, ...RANGE[type]), true);
     for (const [key, at, type, steps] of PLAIN) put(at, type, c[key] * steps);
     out.setUint16(12, Math.round(c.yaw / TAU * 65536) & 0xffff, true);
     put(20, "Int8", act.steer * 127);
     out.setUint8(21, clamp(Math.round(act.throttle * 15), 0, 15) | clamp(Math.round(act.brake * 15), 0, 15) << 4);
     const trick = Math.max(0, NAMES.indexOf(c.trick?.name ?? null)), on = (yes, bit) => yes ? bit : 0;
-    out.setUint16(22, on(act.hop, HOP) | on(act.boost, BOOST) | on(c.boosting, BOOSTING) | on(c.flying, FLYING) | on(c.down > 0, DOWN) | on(moved, MOVED) | on(shield, SHIELD) | on(c.perched, PERCHED)
-        | clamp(c.level, 0, LEVELS) << 8 | trick << 11 | on(c.trick?.way < 0, BACKWARD) | on(c.waiting, WAITING), true);
+    out.setUint16(22, on(act.hop, HOP) | on(act.boost, BOOST) | on(c.boosting, BOOSTING) | on(c.flying, FLYING) | on(c.down > 0, DOWN) | on(moved, MOVED) | on(c.perched, PERCHED)
+        | trick << 11 | on(c.trick?.way < 0, BACKWARD) | on(c.waiting, WAITING), true);
     put(26, "Uint8", (c.down > 0 ? c.down : c.spinout) * 100);
     put(28, "Uint8", (c.trick?.time ?? 0) * 100);
     out.setUint8(30, Math.min(NEVER, hop) | Math.min(NEVER, boost) << 4);
@@ -138,7 +138,7 @@ export function unpack(bytes) {
     const stunned = has(27) ? bytes[26] / 100 : 0, trick = NAMES[flags >> 11 & 7];
     Object.assign(c, {
         steer: Math.max(-1, c.steer), hard: Math.min(1.4, c.hard), held: act.hop, boosting: Boolean(flags & BOOSTING), flying: Boolean(flags & FLYING), perched: Boolean(flags & PERCHED), waiting: Boolean(flags & WAITING),
-        level: Math.min(LEVELS, flags >> 8 & 7), down: flags & DOWN ? Math.max(0.01, stunned) : 0, spinout: flags & DOWN ? 0 : stunned
+        down: flags & DOWN ? Math.max(0.01, stunned) : 0, spinout: flags & DOWN ? 0 : stunned
     });
     // Faster than any craft goes: a bump from him would throw others across the bay.
     const speed = Math.hypot(c.vx, c.vz), slower = Math.min(1, FASTEST / speed || 0);
@@ -150,7 +150,7 @@ export function unpack(bytes) {
     }
     const ago = n => n === NEVER ? null : n;
     return {
-        craft: c, act, moved: Boolean(flags & MOVED), shield: Boolean(flags & SHIELD), hop: ago(taps & 15), boost: ago(taps >> 4),
+        craft: c, act, moved: Boolean(flags & MOVED), hop: ago(taps & 15), boost: ago(taps >> 4),
         travelled: has(40) ? from.getInt16(38, true) : null
     };
 }

@@ -82,7 +82,7 @@ export class Markers {
             // Between walls there is only one way to go.
             if (this.world.course.guides) return null;
             const on = race.finale.line(p, 24);
-            return on && { ...on, yaw: 0, side: 0, color: "yellow" };
+            return on && { ...on, yaw: 0, side: 0 };
         }
         if (Math.abs(p.offset ?? 0) > OFF || p.wrong >= AGAINST) return null;
         if (race.finale?.aimed(p)) return null;
@@ -91,9 +91,11 @@ export class Markers {
         const last = race.mode !== "free" && race.mode !== "stunt" && p.lap === race.laps - 1;
         const i = race.mode === "free" ? Math.max(0, buoys.findIndex(b => b.s > p.s)) : p.next;
         // The last buoy is behind him: there is no next lap, only the line.
-        if (last && i === 0 && p.s > this.world.route.length / 2) return { ...this.world.route.at(0), side: 0, color: "yellow" };
+        const { route } = this.world;
+        if (route.open ? i >= buoys.length || i === 0 && p.s > buoys.at(-1).s : last && i === 0 && p.s > route.length / 2) return { ...route.at(route.open ? route.length : 0), side: 0 };
         // Level with one, he is already looking for the one after.
-        return this.world.route.ahead(p.s, buoys[i].s) < 7 ? buoys[(i + 1) % buoys.length] : buoys[i];
+        if (route.ahead(p.s, buoys[i].s) >= 7) return buoys[i];
+        return route.open && i === buoys.length - 1 ? { ...route.at(route.length), side: 0 } : buoys[(i + 1) % buoys.length];
     }
 
     /** A bouncing arrow down to the water beside the next buoy, on the side to pass. It grows and rises with distance, so it can be made out over whatever is between.
@@ -122,7 +124,7 @@ export class Markers {
         this.spot.set(x, y, z);
         this.big = big;
         marker.rotation.set(0, Math.atan2(eye.x - x, eye.z - z), -tip * Math.PI / 2);
-        marker.children.forEach((m, i) => { m.visible = i === 0 || (i === 1) === (next.color === "red"); });
+        marker.children.forEach((m, i) => { m.visible = i === 0 || (i === 1) === (next.side !== 0); });
     }
 
     /** Drawn small and close instead of big and far, which looks the same from the eye but puts it in front of every post and sign on the way. Call once the camera has moved. */
@@ -135,7 +137,7 @@ export class Markers {
     dispose() { this.swarm?.dispose(); }
 }
 
-/** Fat arrows pointing down with their tips near the origin, one red and one yellow, in a dark rim that shows against any sky. */
+/** Fat arrows pointing down with their tips near the origin, a red one for the buoys and a yellow one for the line, in a dark rim that shows against any sky. */
 export function pointer() {
     const cut = grow => {
         const points = [[0, -0.95 - grow * 1.5], [0.82 + grow * 1.9, 0.02 + grow * 0.9], [0.32 + grow, 0.02 + grow * 0.9], [0.32 + grow, 0.85 + grow], [-0.32 - grow, 0.85 + grow], [-0.32 - grow, 0.02 + grow * 0.9], [-0.82 - grow * 1.9, 0.02 + grow * 0.9]];

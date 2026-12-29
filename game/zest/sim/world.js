@@ -7,11 +7,13 @@ import { Way } from "./ways.js";
 
 /** Pickups that come in strings, and how far apart they sit. */
 const SPACING = 5;
+/** Golden ones are saved by the id their course gives them. All others are numbered from here. */
+const LOOSE = 500;
 /** Cedar arches: half the opening, and how far the model is scaled up to span it. */
 export const ARCH = { half: 5.4, scale: 5.4 / 4.2 };
 export const RAMP = { long: 8, wide: 5, high: 1.9 };
-/** Red is passed on its right, yellow on its left. */
-export const SIDE = { red: 1, yellow: -1 };
+/** Metres a second from which fast water takes hold of a hull. */
+const RIDING = 8;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -20,7 +22,7 @@ export class World {
     /** made: the slow parts of the same course from sim/raise.js, worked out off the main thread. */
     constructor(course, made = {}) {
         this.course = course;
-        this.route = new Route(course.route);
+        this.route = new Route(course.route, course.open);
         this.terrain = new Terrain(course.land, made.land);
         this.sea = new Sea(course.waves, (x, z) => this.depth(x, z));
         const { route } = this;
@@ -50,29 +52,29 @@ export class World {
         // Moored beside the line, for the crowd to watch from.
         this.boats = (course.boats ?? []).map(({ name, s, offset, turn = 0 }) => { const at = route.at(s, offset); return { name, ...at, yaw: at.yaw + turn * Math.PI / 180 }; });
         for (const boat of this.boats) this.rocks.push(...posts(boat));
-        /** What he rides round, one after another: right of the red ones and left of the yellow ones. */
-        this.buoys = course.buoys.map(({ s, color, gap = 4.5 }) => ({ s, color, side: SIDE[color], offset: -SIDE[color] * gap, ...route.at(s, -SIDE[color] * gap) }))
+        /** What he rides round, one after another, each at the inside of a bend. side: 1 if he passes to the right of it, -1 to the left. */
+        this.buoys = course.buoys.map(({ s, side, gap = 4.5 }) => ({ s, side, offset: -side * gap, ...route.at(s, -side * gap) }))
             .sort((a, b) => a.s - b.s).map((b, id) => ({ ...b, id }));
         this.pickups = [];
-        for (const { kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
+        for (const { id = 0, kind, s, offset = 0, count = 1, lift = 0, x, z, sway = 0 } of course.pickups ?? []) for (let i = 0; i < count; i++) {
             const at = x === undefined ? route.at(s + i * SPACING, offset + sway * Math.sin(i / Math.max(1, count - 1) * Math.PI)) : { x, z, yaw: 0 };
-            this.pickups.push({ id: this.pickups.length, kind, x: at.x, z: at.z, lift });
+            this.pickups.push({ id: id || LOOSE + this.pickups.length, kind, x: at.x, z: at.z, lift });
         }
-        /** Buoys to pick up. */
-        this.loose = this.pickups.filter(p => p.kind === "dekopon-seed").length;
-        this.floats = (course.floats ?? []).map(({ kind, s, offset }, id) => ({ id, kind, ...route.at(s, offset) }));
         this.fans = course.fans ?? [];
         this.garden = made.garden ?? garden(this);
         this.solids = new Solids(this);
     }
 
-    /** Is he on fast water, and going its way? */
+    /** The fast water he is on, if he moves at all: way is 1 along it at a ride, 0 across or against it, and -1 too slowly to be carried. across is how far right of its middle. */
     rush({ x, z, vx, vz }) {
-        for (const { x: sx, z: sz, sin, cos, long, wide } of this.strips) {
-            const dx = x - sx, dz = z - sz;
-            if (Math.abs(dx * sin + dz * cos) < long / 2 && Math.abs(dz * sin - dx * cos) < wide / 2 + 0.4 && vx * sin + vz * cos > 0.6 * Math.hypot(vx, vz)) return true;
+        const speed = Math.hypot(vx, vz), way = ({ sin, cos }) => { const along = vx * sin + vz * cos; return along > 0.8 * speed ? speed > RIDING ? 1 : -1 : 0; };
+        if (speed < 1) return null;
+        for (const strip of this.strips) {
+            const { x: sx, z: sz, sin, cos, long, wide } = strip, dx = x - sx, dz = z - sz, across = dz * sin - dx * cos;
+            if (Math.abs(dx * sin + dz * cos) < long / 2 && Math.abs(across) < wide / 2 + 0.4) return { way: way(strip), across };
         }
-        return this.falls.some(f => f.height(x, z) > -Infinity && vx * f.sin + vz * f.cos > 0.6 * Math.hypot(vx, vz));
+        const falls = this.falls.find(f => f.height(x, z) > -Infinity);
+        return falls && vx * falls.sin + vz * falls.cos > 0.6 * speed ? { way: 1, across: 0 } : null;
     }
 
     /** Is this under the blown-up rim of a pool? */
@@ -119,10 +121,10 @@ export class World {
         return this.lift(ramp, t) + (along / ramp.long + 0.5) * (ramp.high + 0.25) - 0.25;
     }
 
-    /** A clear spot on the line to put someone back, a little before s. */
+    /** A clear spot on the line to put someone back: where he was, or before it. Asked again and again it never takes him further back. */
     safe(s) {
-        const at = this.route.at(s - 4);
-        for (let back = 0; back < 40 && this.rocks.some(r => Math.hypot(r.x - at.x, r.z - at.z) < r.r + 4); back += 4) this.route.at(s - 4 - back, 0, at);
+        const at = this.route.at(s);
+        for (let back = 0; back < 40 && this.rocks.some(r => Math.hypot(r.x - at.x, r.z - at.z) < r.r + 4); back += 4) this.route.at(s - back, 0, at);
         return at;
     }
 }

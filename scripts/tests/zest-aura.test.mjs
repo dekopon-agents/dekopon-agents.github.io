@@ -5,10 +5,9 @@ import { uniform } from "three/tsl";
 import { Auras } from "../../game/zest/render/aura.js";
 
 /** The player at the origin heading along +z, the eye behind him, and others somewhere ahead. land is how high it is over the water. */
-function show({ others, tow = 0, land = -5, calm = false, party = false, speed = 10 }) {
-    const auras = new Auras(uniform(0)), at = (x, z) => ({ x, y: 0, z, vx: 0, vz: speed }), me = { who: "deke", seat: 0, craft: at(0, 0), tow, towedBy: null };
+function show({ others, land = -5, calm = false, party = false, speed = 10 }) {
+    const auras = new Auras(uniform(0)), at = (x, z) => ({ x, y: 0, z, vx: 0, vz: speed }), me = { who: "deke", seat: 0, craft: at(0, 0) };
     const racers = [me, ...others.map(({ ahead, guest = true, ...more }, i) => ({ who: "r" + i, seat: i + 1, guest, craft: at(0, ahead), ...more }))];
-    if (tow) me.towedBy = racers[1];
     auras.update({ camera: { position: { x: 0, y: 2, z: -5 } }, world: { terrain: { height: (x, z) => z > 20 ? land : -5 } }, calm, party }, { player: me, racers });
     const [spot, tone] = auras.buffers, count = auras.mesh.geometry.instanceCount;
     return { auras, racers, count, visible: auras.mesh.visible, strong: i => tone.getW(i), size: i => spot.getW(i), color: i => [tone.getX(i), tone.getY(i), tone.getZ(i)] };
@@ -29,13 +28,6 @@ test("nobody has one alone, on the podium or gone quiet, and land in the way dim
     assert.equal(open.auras.blocked(open.racers[1]), false);
     assert.equal(hill.auras.blocked(hill.racers[1]), true);
     assert.ok(hill.strong(0) < open.strong(0) / 2);
-});
-
-test("a tow can be seen, except with less motion", () => {
-    const others = [{ ahead: 8 }];
-    assert.ok(show({ others, tow: 1 }).count > 10);
-    assert.equal(show({ others, tow: 1, calm: true }).count, 1);
-    assert.equal(show({ others }).count, 1);
 });
 
 test("the air goes past whenever he is quick, more of it the quicker he is, and none with less motion", () => {

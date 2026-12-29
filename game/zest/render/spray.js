@@ -125,6 +125,22 @@ export class Sparks {
         }
     }
 
+    /** Juice squirted out behind him, in drops of orange and yellow. */
+    juice(x, y, z, vx, vy, vz, count) {
+        for (let i = 0; i < count; i++) {
+            const k = 0.6 + Math.random() * 0.7, r = () => (Math.random() - 0.5) * 2.2;
+            this.pool.add({ x, y, z, vx: vx * k + r(), vy: vy * k + Math.random() * 1.5, vz: vz * k + r(), size: 0.035 + Math.random() * 0.05, life: 0.3 + Math.random() * 0.35, drag: 0.8, fall: 1, kind: Math.random() < 0.7 ? 1 : 0, spin: Math.random() * 6 });
+        }
+    }
+
+    /** Confetti that goes along with whoever earned it. */
+    cheer(x, y, z, vx, vz, count) {
+        for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2, out = 1 + Math.random() * 2.6;
+            this.pool.add({ x: x + Math.sin(a) * 0.4, y: y + Math.random() * 0.8, z: z + Math.cos(a) * 0.4, vx: vx + Math.sin(a) * out, vy: 2.5 + Math.random() * 3.5, vz: vz + Math.cos(a) * out, size: 0.05 + Math.random() * 0.05, life: 0.9 + Math.random() * 0.7, drag: 0.5, fall: 0.6, kind: 8 + Math.floor(Math.random() * 5), spin: Math.random() * 6, turn: (Math.random() - 0.5) * 16 });
+        }
+    }
+
     /** Dry sand kicked up. */
     sand(x, y, z, count) {
         for (let i = 0; i < count; i++) {
@@ -243,6 +259,19 @@ export class Spray {
             const k = 0.75 + Math.random() ** 2 * 0.75;
             this.drops.add({ x: x + r() * wide, y: y + Math.random() * 0.05, z: z + r() * wide, vx: cx + (push[0] - cx) * k + r() * 0.5, vy: push[1] * k + r() * 0.3, vz: cz + (push[2] - cz) * k + r() * 0.5, cx, cz,
                 size: 0.014 + Math.random() ** 3 * 0.044, life: 1.2, drag: 1.1, floor: true });
+        }
+    }
+
+    /** The rooster tail: a narrow column of water, seen from any side, that breaks up into drops at the top. */
+    jet(count, x, y, z, up, vx, vz) {
+        const r = () => Math.random() * 2 - 1;
+        for (let i = 0; i < count; i++) {
+            const k = 0.72 + Math.random() * 0.34;
+            this.painted.add({ x: x + r() * 0.05, y, z: z + r() * 0.05, vx: vx + r() * 0.35, vy: up * k, vz: vz + r() * 0.35, cx: vx, cz: vz, size: 0.07 + Math.random() * 0.04, grow: 0.16 + up * 0.022, life: up * k / 9.81 * 1.35, drag: 0.15, fall: 1, kind: pick(FAN) });
+            for (let n = 0; n < 2; n++) {
+                const high = 0.8 + Math.random() * 0.45;
+                this.drops.add({ x: x + r() * 0.05, y, z: z + r() * 0.05, vx: vx + r() * 0.6, vy: up * high, vz: vz + r() * 0.6, cx: vx, cz: vz, size: 0.007 + Math.random() ** 3 * 0.015, life: up * high / 9.81 * 1.9, drag: 0.1, kind: 1 + Math.random() * 3, floor: true });
+            }
         }
     }
 
