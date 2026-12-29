@@ -343,8 +343,9 @@ to justify weakening one of these.
 - Distinguish the application from the independently versioned chart. Read current
   pins from `release.json`, check registry publication before changing availability
   claims, and do not mistake a published chart for a live deployment.
-- The SDK version to pin is `crate` in `src/_data/providerSdk.json`: the newest one on
-  crates.io, which can be older than the application's. Check crates.io before changing it.
+- `scripts/repin.mjs` writes `crate` in `src/_data/providerSdk.json`. It picks the newest
+  version at or below the core pin that crates.io lists as unyanked for both
+  `dekopon-provider-sdk` and `dekopon-provider-sdk-testkit`.
 - Homebrew archives, images and chart publication need their own remote receipts.
 - Never claim the static model "prevents misuse" or "understands" anything. It
   decides an exact allow/deny against declared entities. Its whole value is that

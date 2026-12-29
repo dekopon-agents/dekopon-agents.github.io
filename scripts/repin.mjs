@@ -54,7 +54,16 @@ export async function derivePin(tag, current, sources) {
         },
         imageDigest
     };
-    return { release, sdk: { versions: { rust: toolchain.rust, wasmTools: toolchain.wasmTools }, interfaces } };
+    let crate;
+    try {
+        crate = await sources.latestPublishedSdkVersion(version);
+    } catch (error) {
+        if (!current.sdk.crate) throw error;
+        crate = current.sdk.crate;
+        console.warn(`Could not read the crates.io SDK indexes: ${error.message}. Keeping SDK ${crate}.`);
+    }
+    if (!crate) throw new Error(`crates.io lists no shared, unyanked SDK and testkit version at or below ${version}`);
+    return { release, sdk: { crate, versions: { rust: toolchain.rust, wasmTools: toolchain.wasmTools }, interfaces } };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
