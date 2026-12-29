@@ -373,6 +373,8 @@ test.describe("on a phone that prefers less motion", () => {
                 hud.swap();
                 Object.assign(race.player, { wrong: 9, chainLeft: 5, chain: ["a", "b", "c"], score: 12340 });
                 hud.shown = 12340;
+                // A slice he takes flies into the gauge.
+                hud.event({ type: "pickup", kind: "zest-segment", racer: race.player, x: race.player.craft.x, z: race.player.craft.z }, race);
                 hud.hint("Limey: “I brought a towel, a snack and a plan”");
                 hud.pop("Peel Flip + Leaf Spin", "+1,200", "trick");
                 hud.pop("Keep right of red", null, "bad.wrong");

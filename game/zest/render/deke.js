@@ -261,7 +261,7 @@ export class Deke {
         this.model.position.set(0, sat ? -0.30 : 0, 0);
         const flail = Math.sin(time * 18) * 0.3 * (1 - sat);
         for (const [side, s] of SIDES) {
-            this.turn("thigh" + side, sat ? -1.28 : -0.5 + flail * s, 0, s * (sat ? 0.14 : 0.35));
+            this.turn("thigh" + side, sat ? -1.45 : -0.5 + flail * s, 0, s * (sat ? -0.09 : 0.35));
             this.turn("arm" + side, sat ? -0.3 : flail, 0, s * (sat ? 0.35 : 1.5));
         }
         if (sat && happy) {

@@ -236,7 +236,7 @@ export class Hud {
     }
 
     /** What he took flies from where it was into the slice of the gauge that it fills. */
-    feed(e, race) {
+    collect(e, race) {
         const from = this.app.view.onScreen(e.x, race.player.craft.y + 0.8, e.z), into = this.wedges[Math.max(0, slices(race.player.craft) - 1)], to = into.getBoundingClientRect();
         const bit = h("i.hud-slice", svg('<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M3 12 Q20 -4 37 12 L20 31Z"/></svg>'));
         const x = to.x + to.width / 2, y = to.y + to.height / 2;
@@ -452,7 +452,7 @@ export class Hud {
         if (e.type === "buoy") { if (e.earned) { this.gesture("fed"); this.pop(STREAK + " clean buoys", "+1 slice", "good"); } else this.tell("Clean, " + e.streak + " in a row"); }
         if (e.type === "buoy-hit") this.pop("Whoa!", "Hit a buoy", "bad");
         if (e.type === "spill") { this.gesture("spilt"); this.pop("Dropped " + (e.count === 1 ? "a slice" : e.count + " slices") + "!", race.racers.length > 1 ? "Anyone can take them" : "Go and get them", "bad"); }
-        if (e.type === "pickup" && e.kind === "zest-segment") this.feed(e, race);
+        if (e.type === "pickup" && e.kind === "zest-segment") this.collect(e, race);
         if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
         if (e.type === "wipeout") this.tell(e.sandy ? "Fresh sandbox" : "Splash!");
