@@ -164,6 +164,13 @@ test("a slice burns whole, for as long as a slice lasts", () => {
     const lasted = on.filter(Boolean).length / 60;
     assert.ok(Math.abs(lasted - BURN) < 0.1, "burns for " + lasted);
     assert.equal(slices(c), 1);
+    // The brake stops it, and what was left of the slice is still his.
+    c.meter = 0.4;
+    for (let i = 0; i < 30; i++) race.step({ ...REST, throttle: 1, boost: i < 3 });
+    const { meter } = c;
+    race.step({ ...REST, brake: 1 });
+    assert.deepEqual([c.boosting, c.meter], [false, meter]);
+    assert.ok(meter > 0.3);
 });
 
 test("fast water pays only for riding along it", () => {
@@ -269,7 +276,7 @@ test("fast water carries whoever goes its way, and saves him time", () => {
 
 test("over the line he rides on along the course by himself, whatever is held", () => {
     for (const world of WORLDS) {
-        const race = new Race(world, { mode: "tour", player: null }), { player } = race, pilot = new Driver(PILOT, 1);
+        const race = new Race(world, { mode: "tour", player: null }), { player } = race, pilot = new Driver({ ...PILOT, boost: 9, hops: 0, tricks: [] }, 1);
         while (player.finish === null && race.time < 400) race.step(pilot.steer(player, world, race.clock));
         const from = player.travelled, places = race.results().order;
         for (let i = 0; i < 60 * 5; i++) race.step({ throttle: 0, brake: 1, steer: 1, hop: true, boost: false });

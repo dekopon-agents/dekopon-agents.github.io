@@ -55,8 +55,9 @@ export const fill = (c, count = 1) => { c.meter = Math.min(1, c.meter + count * 
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** Burn the slice he has begun. True while there is boost: to the end of it, and on into the next if he holds on. */
-function burn(c, held, flying) {
+/** Burn the slice he has begun. True while there is boost: to the end of it, and on into the next if he holds on. The brake stops it, and leaves him the rest. */
+function burn(c, held, flying, brake) {
+    if (brake > 0.5 && !flying) return false;
     if (!c.boosting) return held && !flying && c.meter > 0.01;
     if (flying) return true;
     const begun = slices(c), rest = Math.max(0, begun - 1) * SLICE;
@@ -119,7 +120,7 @@ export function ride(c, input, world, t, emit, swift = 1) {
         c.rush = RUSH.time;
     } else if (strip && brake) c.rush = 0;
 
-    c.boosting = !helpless && burn(c, input.boost, c.flying);
+    c.boosting = !helpless && burn(c, input.boost, c.flying, brake);
 
     const w = footing(c, world, t, foot);
     const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
