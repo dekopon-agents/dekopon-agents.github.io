@@ -50,8 +50,9 @@ export class Hud {
         this.feed = h("div.hud-feed", this.sand, this.lesson, this.tip, this.pops);
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
+        this.mic = h("p.hud-mic");
         this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.lost, this.time), h("div.hud-right", h("div.hud-points", this.chain, this.score), this.holding, this.feed),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.touch(), this.say);
+            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.touch(), this.mic, this.say);
         this.last = {};
     }
 
@@ -70,7 +71,7 @@ export class Hud {
         };
         const icon = path => svg('<svg viewBox="0 0 48 48" aria-hidden="true">' + path + "</svg>");
         return h("div.touch", this.steering(), this.slider(),
-            h("div.touch-top", button("wave", "Wave", icon('<path d="M14 26V14a3 3 0 0 1 6 0v8-12a3 3 0 0 1 6 0v12-10a3 3 0 0 1 6 0v14c0 8-4 14-11 14-6 0-9-4-12-10l-3-6c-1-3 3-5 5-2Z"/>')), button("rear", "Look back", icon('<path d="M20 10v8c12 0 20 7 20 20-5-8-11-10-20-10v8L6 23Z"/>')), button("recover", "Recover", icon('<path d="M24 10a14 14 0 1 0 13 19l-5-2a9 9 0 1 1-2-9l-5 5h14V9l-5 5a14 14 0 0 0-10-4Z"/>')), button("pause", "Pause", icon('<path d="M13 9h8v30h-8ZM27 9h8v30h-8Z"/>'))));
+            h("div.touch-top", button("talk", "Talk to friends", icon('<path d="M24 5a6 6 0 0 0-6 6v12a6 6 0 0 0 12 0V11a6 6 0 0 0-6-6Z"/><path d="M12 21v2a12 12 0 0 0 10 11.8V39h-6v4h16v-4h-6v-4.2A12 12 0 0 0 36 23v-2h-4v2a8 8 0 0 1-16 0v-2Z"/>')), button("wave", "Wave", icon('<path d="M14 26V14a3 3 0 0 1 6 0v8-12a3 3 0 0 1 6 0v12-10a3 3 0 0 1 6 0v14c0 8-4 14-11 14-6 0-9-4-12-10l-3-6c-1-3 3-5 5-2Z"/>')), button("rear", "Look back", icon('<path d="M20 10v8c12 0 20 7 20 20-5-8-11-10-20-10v8L6 23Z"/>')), button("recover", "Recover", icon('<path d="M24 10a14 14 0 1 0 13 19l-5-2a9 9 0 1 1-2-9l-5 5h14V9l-5 5a14 14 0 0 0-10-4Z"/>')), button("pause", "Pause", icon('<path d="M13 9h8v30h-8ZM27 9h8v30h-8Z"/>'))));
     }
 
     /** One finger at a time on this part of the glass, until it lifts, is taken away or the game lets go of it. */
@@ -243,6 +244,11 @@ export class Hud {
         }
         if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, Math.min(race.laps, p.lap + 1), lap => "Lap " + lap + "/" + race.laps);
         if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
+        const { voice } = this.app.friends ?? {}, talk = !voice?.on ? "" : voice.state !== "on" ? "wait" : voice.live ? "live" : voice.push ? "hold" : "muted";
+        if (this.last.talk !== talk) {
+            this.root.dataset.talk = this.last.talk = talk;
+            this.mic.replaceChildren(...{ wait: ["Voice is connecting…"], live: ["Mic on"], hold: ["Hold ", this.app.key("talk", 1), " to talk"], muted: ["Mic off"] }[talk] ?? []);
+        }
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
         const home = p.finish !== null;

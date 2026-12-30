@@ -83,7 +83,7 @@ export class Crew {
         this.root = h("aside.crew", { "aria-label": "Friends", hidden: true }, this.fold, this.body);
         this.news = h("div.news", { role: "status" });
         this.folded = false;
-        this.root.addEventListener("click", e => { if (e.target.closest("button") && !e.target.closest(".crew-share, .crew-change")) this.app.game.canvas.focus({ preventScroll: true }); });
+        this.root.addEventListener("click", e => { if (e.target.closest("button") && !e.target.closest(".crew-share, .crew-change, .crew-voice")) this.app.game.canvas.focus({ preventScroll: true }); });
     }
 
     get lost() { return this.down; }
@@ -114,10 +114,10 @@ export class Crew {
         this.fold.setAttribute("aria-label", this.folded ? "Show friends" : "Hide friends");
         this.root.classList.toggle("folded", this.folded);
         const lines = [this.down && h("p.crew-lost", "Lost the server. Trying again…"), state.closing && h("p.crew-lost", "The server is closing soon.")];
-        const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.changer(), this.riders(state.race), this.count]
+        const parts = !page ? [] : page === "late" ? [h("h2", "Race on"), h("p", "You’re in the next one."), this.share(), this.speak(), this.changer(), this.riders(state.race), this.count]
             : page === "loading" ? [h("h2", "Get ready!"), this.players(state)]
-            : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.changer(), this.foot(state, "Again")]
-            : [h("h2", "Race Friends"), this.share(), this.players(state), this.setup(state), this.foot(state, "Ready")];
+            : page === "results" ? [this.headline(state), this.earned(state), this.riders(state.race), state.race.over && this.setup(state), this.speak(), this.changer(), this.foot(state, "Again")]
+            : [h("h2", "Race Friends"), this.share(), this.speak(), this.players(state), this.setup(state), this.foot(state, "Ready")];
         this.body.replaceChildren(...[...lines, ...parts].flat().filter(Boolean));
         if (at) this.body.querySelector('[data-id="' + at + '"]')?.focus({ preventScroll: true });
         this.tick();
@@ -164,6 +164,8 @@ export class Crew {
     }
 
     share() { return this.button("share", "Share link", () => this.friends.share(), ".crew-share"); }
+
+    speak() { const { voice } = this.friends; return voice?.offered && this.button("voice", voice.on ? "Voice chat ✓" : "Voice chat", () => this.app.go("voice"), ".crew-voice"); }
 
     dot(seat) { return h("i.seat", { style: { "--seat": SEATS[seat] } }); }
 

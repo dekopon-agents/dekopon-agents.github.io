@@ -13,7 +13,7 @@ export const FEATS = {
     "stunt-10000": "Score 10,000 in Stunt Session"
 };
 
-const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h", dark: false, botanical: false, swapped: false });
+const settings = () => ({ sound: 0.8, music: 0.6, voice: 0.8, push: null, quality: "auto", calm: null, keys: {}, units: "km/h", dark: false, botanical: false, swapped: false });
 export const fresh = () => ({ version: VERSION, name: "", outfit: cleanOutfit({}), bought: [], feats: [], points: 0, medals: {}, best: {}, laps: {}, attack: {}, stunt: {}, golden: {}, ghosts: {}, lines: { ...LINES }, seen: {}, paid: [], settings: settings() });
 
 /** Which layout of each course the saved times were set on. A new layout starts them again. */
@@ -42,6 +42,8 @@ export function tidy(raw) {
     const s = raw.settings ?? {};
     out.settings.sound = number(s.sound, 0, 1) ?? out.settings.sound;
     out.settings.music = number(s.music, 0, 1) ?? out.settings.music;
+    out.settings.voice = number(s.voice, 0, 1) ?? out.settings.voice;
+    if (typeof s.push === "boolean") out.settings.push = s.push;
     if (["auto", "high", "medium", "low"].includes(s.quality)) out.settings.quality = s.quality;
     if (["medium", "low"].includes(s.tier)) out.settings.tier = s.tier;
     if (s.slow === true) out.settings.slow = true;

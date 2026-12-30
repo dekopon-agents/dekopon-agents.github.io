@@ -1,7 +1,7 @@
 // Riding with friends: what the room says becomes a race on this screen, and what happens here is told to the room.
 import { Room, switched } from "./room.js";
 import { readOptions } from "./options.js";
-import { post } from "./guests.js";
+import { SILENT, post } from "./guests.js";
 import { Missed } from "./missed.js";
 import { RULES, TICKS, pack } from "./wire.js";
 import { STEP } from "../sim/craft.js";
@@ -10,9 +10,12 @@ import { cleanOutfit, option } from "../sim/wardrobe.js";
 import { reward } from "../sim/progress.js";
 import { Overtaken } from "../latest.js";
 import { PLACE } from "../ui/dom.js";
+import { Voice, placed } from "../voice.js";
+import { whyNot } from "../ui/voice.js";
 import { Crew } from "../ui/crew.js";
 
 export { naming, outOf } from "../ui/crew.js";
+export { speaking } from "../ui/voice.js";
 
 const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 /** Ticks away after which nobody plays out what they missed. */
@@ -55,6 +58,8 @@ export class Friends {
         this.room = new Room({ url, open, tell: (what, ...rest) => this["on_" + what](...rest) });
         this.crew = new Crew(this);
         this.missed = new Missed();
+        // ?voice=relay sends every word through the relay, for whoever wants to keep his address to himself, or to test it.
+        this.voice = new Voice({ url, audio: app.audio, changed: why => this.spoken(why), relay: new URLSearchParams(location.search).get("voice") === "relay" });
         this.world = null;
         this.riding = false;
         /**
@@ -65,7 +70,7 @@ export class Friends {
         this.tally = kept(TALLY);
         this.settled = null;
         this.movedAt = this.hopAt = this.boostAt = this.sent = -Infinity;
-        this.seen = () => this.room.wake(!document.hidden);
+        this.seen = () => { this.room.wake(!document.hidden); this.voice?.wake(!document.hidden); };
     }
 
     get save() { return this.app.save; }
@@ -96,11 +101,15 @@ export class Friends {
         this.retell = true;
         this.lostAt = null;
         this.crew.lost = false;
+        this.voice?.follow({ code, token });
+        void this.voice?.probe();
         void this.awake();
     }
 
     on_lost() {
         const since = this.lostAt ??= performance.now();
+        // Nobody knows where anybody is.
+        this.voice?.hush();
         if (!this.racing) return this.crew.lost = true;
         setTimeout(() => { if (this.lostAt === since && !this.gone) this.crew.lost = true; }, QUIET);
     }
@@ -115,6 +124,9 @@ export class Friends {
         // After a drop the race he knew may have been over long ago. Only when there is none at all was it called off.
         const change = switched(before ?? (state.race ? null : this.was), state), best = Math.max(...state.players.map(p => p.rules));
         this.was = state;
+        this.voice?.here(state.players.map(p => p.seat));
+        // At once, because no more frames may be drawn until another course is there.
+        if (state.world !== this.world) this.voice?.hush();
         // Somebody has a newer game. Once is enough to get it, and a made-up number can't do it again.
         if (best > RULES && state.phase === "lobby" && kept(RELOADED) !== RULES) {
             kept(RELOADED, RULES);
@@ -134,6 +146,7 @@ export class Friends {
     hush() {
         this.riding = this.home = false;
         this.game.clear();
+        this.voice?.hush();
         this.app.hud.end();
         // Until the next race, so that nothing still ringing outlasts it.
         this.app.audio.pause(true);
@@ -354,6 +367,33 @@ export class Friends {
         return Math.max(0, Math.min(1, due - race.tick));
     }
 
+    /** Every voice from where its rider is drawn. Whoever's place is only a guess can't be heard. */
+    hear(act, tapped) {
+        const { voice, race, room, game: { view } } = this;
+        if (!voice?.on) return;
+        voice.hands(Boolean(act.talk), tapped);
+        const spots = new Map(), ear = view.own?.root.position;
+        if (this.riding && room.in && this.world === this.state?.world && ear) {
+            const { position: eye, quaternion: { x, y, z, w } } = view.camera;
+            // The camera's own right.
+            const right = { x: 1 - 2 * (y * y + z * z), y: 2 * (x * y + w * z), z: 2 * (x * z - w * y) };
+            for (const racer of race.racers) {
+                if (!racer.guest || !racer.net || race.tick - racer.net.tick > SILENT) continue;
+                const rider = view.rider(racer);
+                if (rider?.root.parent) spots.set(racer.seat, placed({ ear, eye, right }, rider.root.position));
+            }
+        }
+        voice.place(spots);
+    }
+
+    /** Something about voice has changed. why: it went off by itself. */
+    spoken(why) {
+        const { app } = this;
+        if (this.gone) return;
+        this.crew.draw(true);
+        if (app.screen === "voice") app.go("voice"); else if (why) app.toast(whyNot(why));
+    }
+
     /** Once everything that happened has been told, where that left him. */
     report() {
         const { race, room } = this, { player: p, tick } = race;
@@ -438,6 +478,7 @@ export class Friends {
         if (this.gone) return;
         this.gone = true;
         this.riding = false;
+        this.voice?.stop();
         document.removeEventListener("visibilitychange", this.seen);
         document.removeEventListener("visibilitychange", this.holding);
         void this.lock?.release?.().catch(() => {});
