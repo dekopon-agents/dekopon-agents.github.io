@@ -1,18 +1,27 @@
 import { ORDINAL, PLACE, clock, colorOf, h, points, svg, tenths } from "./dom.js";
-import { LABELS } from "../sim/tricks.js";
+import { BIG_ZEST, LABELS } from "../sim/tricks.js";
+import { STREAK } from "../sim/race.js";
 import { LINES } from "../sim/casts.js";
 import { bearing, headingOf, onMap, sandNotice, strip, wayBack } from "../sim/guide.js";
 import { SLIDE } from "../thumbs.js";
+import { SLICE, SLICES, slices } from "../sim/craft.js";
 
 
-/** A slice of citrus with five segments: Engine Level inside, Zest Boost round the rind. */
+/** Half a citrus with five slices in it: the boost he has. Each empties towards the middle as it burns. */
 function gauge() {
     const wedge = i => {
-        const a = Math.PI * (1 - i / 5) - 0.05, b = Math.PI * (1 - (i + 1) / 5) + 0.05, at = (angle, r) => (100 + Math.cos(angle) * r).toFixed(1) + " " + (100 - Math.sin(angle) * r).toFixed(1);
-        return '<path class="wedge" d="M' + at((a + b) / 2, 13) + " L" + at(a, 60) + " Q" + at((a + b) / 2, 70) + " " + at(b, 60) + ' Z"/>';
+        const a = Math.PI * (1 - i / SLICES) - 0.045, b = Math.PI * (1 - (i + 1) / SLICES) + 0.045, at = (angle, r) => (100 + Math.cos(angle) * r).toFixed(1) + " " + (100 - Math.sin(angle) * r).toFixed(1);
+        const d = "M" + at((a + b) / 2, 12) + " L" + at(a, 74) + " Q" + at((a + b) / 2, 88) + " " + at(b, 74) + " Z";
+        return '<g class="wedge"><path d="' + d + '"/><path class="juice" d="' + d + '"/></g>';
     };
-    return svg('<svg viewBox="0 0 200 116" aria-hidden="true"><path class="rind" d="M6 100 A94 94 0 0 1 194 100 Q194 110 184 110 L16 110 Q6 110 6 100Z"/><path class="track" d="M17 100 A83 83 0 0 1 183 100"/><path class="meter" pathLength="100" d="M17 100 A83 83 0 0 1 183 100"/><path class="flesh" d="M28 100 A72 72 0 0 1 172 100 Z"/>' + [0, 1, 2, 3, 4].map(wedge).join("") + "</svg>");
+    const drops = Array.from({ length: 7 }, (_, i) => '<circle class="drop" r="' + (3 + i % 3 * 1.6) + '" cx="100" cy="60" style="--x:' + (i - 3) * 17 + "px;--y:" + -(46 + i * 37 % 28) + 'px"/>').join("");
+    return svg('<svg viewBox="0 0 200 116" aria-hidden="true"><path class="rind" d="M6 100 A94 94 0 0 1 194 100 Q194 110 184 110 L16 110 Q6 110 6 100Z"/><path class="flesh" d="M16 100 A84 84 0 0 1 184 100 Z"/>' + Array.from({ length: SLICES }, (_, i) => wedge(i)).join("") + drops + "</svg>");
 }
+
+/** What the crowd would say, by how many kinds of trick there are in it. */
+const CHEERS = ["", "Zesty!", "Juicy!", "Squeezed!", "Freshly squeezed!", "Maximum pulp!"];
+/** What comes out of the water for a big combo. */
+const ANIMAL = { "flying-fish": "the flying fish", salmon: "the salmon", carp: "the carp", frog: "the frog", manta: "the manta ray", sailfish: "the sailfish" };
 
 /** Where the last lap's surprise is on the map: hollow until it opens. */
 function star(finale) {
@@ -33,10 +42,9 @@ export class Hud {
         this.score = h("div.hud-score");
         this.chain = h("div.hud-chain");
         this.gauge = gauge();
-        this.meter = this.gauge.querySelector(".meter");
         this.wedges = [...this.gauge.querySelectorAll(".wedge")];
+        this.juice = [...this.gauge.querySelectorAll(".juice")];
         this.speed = h("div.hud-speed");
-        this.holding = h("div.hud-holding");
         this.pops = h("div.hud-pops");
         this.big = h("div.hud-big");
         this.tip = h("div.hud-tip");
@@ -50,8 +58,8 @@ export class Hud {
         this.feed = h("div.hud-feed", this.sand, this.lesson, this.tip, this.pops);
         this.map = h("div.hud-map");
         this.say = h("p.unseen", { role: "status" });
-        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.lost, this.time), h("div.hud-right", h("div.hud-points", this.chain, this.score), this.holding, this.feed),
-            this.map, h("div.hud-gauge", this.gauge, this.speed), this.big, this.touch(), this.say);
+        this.root = h("div.hud", { hidden: true }, h("div.hud-left", this.placeBox, this.lap), h("div.hud-middle", this.compass, this.lost, this.time), h("div.hud-right", h("div.hud-points", this.chain, this.score), this.feed),
+            this.map, this.fruit = h("div.hud-gauge", this.gauge, this.speed), this.big, this.touch(), this.say);
         this.last = {};
     }
 
@@ -184,9 +192,10 @@ export class Hud {
             minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
             path += (i ? "L" : "M") + x.toFixed(1) + " " + z.toFixed(1);
         }
+        if (route.open) { const end = route.at(route.length); path += "L" + end.x.toFixed(1) + " " + end.z.toFixed(1); } else path += "Z";
         this.box = { minX: minX - 14, minZ: minZ - 14, maxX: maxX + 14, maxZ: maxZ + 14 };
-        const start = route.at(0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
-        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + 'Z"/><path class="map-line" d="' + path + 'Z"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.world.buoys.map(b => '<circle class="map-buoy ' + b.color + '" r="5" cx="' + b.x.toFixed(1) + '" cy="' + b.z.toFixed(1) + '"/>').join("") + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
+        const start = route.at(route.open ? route.length : 0), sx = Math.cos(start.yaw) * 9, sz = -Math.sin(start.yaw) * 9;
+        this.map.replaceChildren(svg('<svg viewBox="' + [this.box.minX, this.box.minZ, this.box.maxX - this.box.minX, this.box.maxZ - this.box.minZ].join(" ") + '" aria-hidden="true"><path class="map-edge" d="' + path + '"/><path class="map-line" d="' + path + '"/>' + race.world.ways.map(way => '<path class="map-way" d="M' + way.points.filter((_, i) => i % 3 === 0 || i === way.count).map(({ x, z }) => x.toFixed(1) + " " + z.toFixed(1)).join("L") + '"/>').join("") + '<path class="map-start" d="M' + (start.x - sx) + " " + (start.z - sz) + "L" + (start.x + sx) + " " + (start.z + sz) + '"/>' + race.world.buoys.map(b => '<circle class="map-buoy" r="5" cx="' + b.x.toFixed(1) + '" cy="' + b.z.toFixed(1) + '"/>').join("") + star(race.finale) + '<path class="map-away" fill="' + colorOf(race.player) + '" d="M18 0 L-14 -15 L-6 0 L-14 15Z"/></svg>'));
         this.away = this.map.querySelector(".map-away");
         this.mark = this.map.querySelector(".map-star");
         this.rounds = [...this.map.querySelectorAll(".map-buoy")];
@@ -218,12 +227,23 @@ export class Hud {
 
     end() { this.root.hidden = true; }
 
-    /** The whole slice lights up: what he took went in there. */
-    glow() {
-        const { parentNode: gauge } = this.gauge;
-        gauge.classList.remove("fed");
-        void gauge.offsetWidth;
-        gauge.classList.add("fed");
+    /** Play one of the gauge's animations from its start. */
+    gesture(name) {
+        const { fruit } = this;
+        fruit.classList.remove("fed", "squirt", "spilt");
+        void fruit.offsetWidth;
+        fruit.classList.add(name);
+    }
+
+    /** What he took flies from where it was into the slice of the gauge that it fills. */
+    collect(e, race) {
+        const from = this.app.view.onScreen(e.x, race.player.craft.y + 0.8, e.z), into = this.wedges[Math.max(0, slices(race.player.craft) - 1)], to = into.getBoundingClientRect();
+        const bit = h("i.hud-slice", svg('<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M3 12 Q20 -4 37 12 L20 31Z"/></svg>'));
+        const x = to.x + to.width / 2, y = to.y + to.height / 2;
+        this.root.append(bit);
+        const land = () => { bit.remove(); this.gesture("fed"); };
+        if (!bit.animate || this.app.view.calm) return land();
+        bit.animate([{ transform: "translate(" + from.x + "px," + from.y + "px) scale(1.5)" }, { transform: "translate(" + (from.x * 0.4 + x * 0.6) + "px," + (Math.min(from.y, y) - 60) + "px) scale(1.3) rotate(200deg)", offset: 0.55 }, { transform: "translate(" + x + "px," + y + "px) scale(.8) rotate(360deg)" }], { duration: 420, easing: "ease-in" }).onfinish = land;
     }
 
     /** say puts a value into words, and is only asked when it has changed. */
@@ -241,7 +261,7 @@ export class Hud {
             this.text("place", this.place, p.place, n => ORDINAL[n].slice(0, 1));
             this.text("small", this.placeSmall, p.place, n => ORDINAL[n].slice(1));
         }
-        if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, Math.min(race.laps, p.lap + 1), lap => "Lap " + lap + "/" + race.laps);
+        if (race.mode === "tour" || race.mode === "attack") this.text("lap", this.lap, race.world.route.open ? Math.round(Math.max(0, Math.min(1, p.travelled / race.world.route.length)) * 20) * 5 : Math.min(race.laps, p.lap + 1), n => race.world.route.open ? n + "% down the river" : "Lap " + n + "/" + race.laps);
         if (race.mode !== "free") this.text("time", this.time, tenths(race.left === Infinity ? p.finish ?? race.time : race.left), n => clock(n / 10));
         const hurry = race.left < 10;
         if (this.last.hurry !== hurry) { this.last.hurry = hurry; this.time.classList.toggle("hurry", hurry); }
@@ -251,22 +271,20 @@ export class Hud {
         if (p.score - this.shown < 1) this.shown = p.score;
         this.text("score", this.score, Math.round(this.shown), points);
         this.text("speed", this.speed, Math.round(Math.hypot(c.vx, c.vz) * 3.6), speed => speed + " km/h");
-        const meter = Math.round(c.meter * 100);
-        if (this.last.meter !== meter) { this.last.meter = meter; this.meter.style.strokeDasharray = meter + " 100"; this.gauge.classList.toggle("full", meter >= 98); }
-        if (this.last.boosting !== c.boosting) { this.last.boosting = c.boosting; this.gauge.classList.toggle("boosting", c.boosting); }
-        if (this.last.cough !== c.cough > 0) this.gauge.classList.toggle("cough", this.last.cough = c.cough > 0);
-        if (this.last.level !== c.level) {
-            this.last.level = c.level;
-            this.wedges.forEach((w, i) => w.classList.toggle("on", i < c.level));
-            this.gauge.classList.toggle("max", c.level === 5);
+        const meter = Math.round(c.meter / SLICE * 20) / 20;
+        if (this.last.meter !== meter) {
+            const whole = slices(c);
+            this.last.meter = meter;
+            this.juice.forEach((juice, i) => { juice.style.transform = "scale(" + Math.max(0, Math.min(1, meter - i)).toFixed(2) + ")"; });
+            this.gauge.classList.toggle("full", whole === SLICES);
+            // Another slice is squeezed while he holds on.
+            if (c.boosting && whole < this.last.slices) this.gesture("squirt");
+            this.last.slices = whole;
         }
+        if (this.last.boosting !== c.boosting) { this.last.boosting = c.boosting; this.gauge.classList.toggle("boosting", c.boosting); if (c.boosting) this.gesture("squirt"); }
+        if (this.last.cough !== c.cough > 0) this.gauge.classList.toggle("cough", this.last.cough = c.cough > 0);
         const chain = p.chainLeft > 0 ? Math.min(5, new Set(p.chain).size) : 0;
         if (this.last.chain !== chain) { this.last.chain = chain; this.chain.textContent = chain > 1 ? "×" + chain : ""; }
-        const holding = p.shield;
-        if (this.last.holding !== holding) {
-            this.last.holding = holding;
-            this.holding.replaceChildren(...holding ? [h("img", { src: "/assets/zest/cards/leaf-shield.webp", alt: "Leaf shield" })] : []);
-        }
         this.app.input.touch.flying = c.flying;
         const heading = headingOf(this.app.view.camera.quaternion);
         this.turnCompass(heading);
@@ -337,8 +355,8 @@ export class Hud {
     words(id) {
         const { app } = this, key = action => app.key(action, 1), touch = app.input.device === "touch";
         if (id === "hop") return [key("hop"), " to hop."];
-        if (id === "buoys") return ["Pass ", h("b.red", "right of red ▲"), ", ", h("b.yellow", "left of yellow ◆"), "."];
-        if (id === "tricks") return [key("hop"), touch ? ", in the air to flip. Slide on the second for a spin." : " in the air to flip. Steer too for a spin."];
+        if (id === "buoys") return ["Go round the ", h("b.red", "buoys"), ", on the side their arrow points to. Hit one and you drop every slice."];
+        if (id === "tricks") return touch ? [key("hop"), ", in the air to flip. Slide on the second for a spin."] : [key("hop"), " in the air to flip. Add ", key("brake"), " for a backflip, or ", key("left"), " ", key("right"), " for a spin."];
         if (app.input.device === "pad") return [key("throttle"), " to go. Left stick steers."];
         if (touch) return [key("throttle"), " to go. ", app.gestures.steer, " steers."];
         return [key("throttle"), " to go. ", key("left"), " and ", key("right"), " steer."];
@@ -431,32 +449,37 @@ export class Hud {
         if (!mine) return;
         const { app } = this;
         // The gauge, the splash and the lap counter show these, so they are only said.
-        if (e.type === "buoy") { if (e.level === 5 && this.last.level !== 5) this.pop("Max zest!", null, "good"); else this.tell("Clean, " + 100 * e.level); }
+        if (e.type === "buoy") { if (e.earned) { this.gesture("fed"); this.pop(STREAK + " clean buoys", "+1 slice", "good"); } else this.tell("Clean, " + e.streak + " in a row"); }
         if (e.type === "buoy-hit") this.pop("Whoa!", "Hit a buoy", "bad");
-        if (e.type === "pickup" && e.kind === "zest-segment") this.glow();
+        if (e.type === "spill") { this.gesture("spilt"); this.pop("Dropped " + (e.count === 1 ? "a slice" : e.count + " slices") + "!", race.racers.length > 1 ? "Anyone can take them" : "Go and get them", "bad"); }
+        if (e.type === "pickup" && e.kind === "zest-segment") this.collect(e, race);
         if (e.type === "way") this.pop(e.name, null, "gold");
         if (e.type === "through") this.tell("Out of the shortcut");
-        if (e.type === "pickup" && e.of) this.pop(e.got === e.of ? "Every seed!" : "Seed " + e.got + " of " + e.of, e.got === e.of ? "+5,000" : null, "good");
         if (e.type === "wipeout") this.tell(e.sandy ? "Fresh sandbox" : "Splash!");
         if (e.type === "lap" && !e.last) this.tell("Lap " + e.lap);
-        if (e.type === "buoy-miss") this.pop("Keep " + (e.buoy.color === "red" ? "right of red" : "left of yellow"), null, "bad.wrong");
-        if (e.type === "combo") this.pop(e.tricks.length > 2 ? e.tricks.length + " tricks" : e.tricks.map(t => LABELS[t]).join(" + "), "+" + points(e.paid), "trick");
+        if (e.type === "buoy-miss") this.pop("Missed a buoy", "Pass " + (e.buoy.side > 0 ? "right" : "left") + " of it", "bad.wrong");
+        if (e.type === "combo") {
+            const { tricks, times, paid, earned } = e, said = "+" + points(paid) + (earned ? " · +" + earned + (earned === 1 ? " slice" : " slices") : "");
+            if (earned) this.gesture("fed");
+            if (tricks.length > 1 || times > 1) this.shout(CHEERS[Math.min(CHEERS.length - 1, Math.max(times, new Set(tricks).size))], "cheer", 1500);
+            this.pop(tricks.length > 2 ? tricks.length + " tricks" : tricks.map(t => LABELS[t]).join(" + "), said, "trick");
+            const { seen } = app.save.data, animal = ANIMAL[race.world.course.animal];
+            if (!earned && tricks.some(t => t !== BIG_ZEST) && !seen.again) { this.learnt("again"); this.hint("The same trick twice earns no slice. Try another."); }
+            else if (animal && seen.tricks && !seen.animals) { this.learnt("animals"); this.hint("Two tricks in one jump call " + animal + "."); }
+        }
         if (e.type === "lap" && e.last) this.shout("Final lap", "lap", 1300);
         if (e.type === "extend") this.pop("+" + e.bonus + " seconds", null, "good");
         if (e.type === "gate" && race.mode === "attack" && !e.clean) this.pop("No bonus", "Missed a buoy", "bad");
         if (e.type === "finale") this.finale(e, race);
         if (e.type === "secret") this.pop(e.name, e.say, "gold");
         if (e.type === "finish") this.shout(race.mode === "tour" && !race.friends ? PLACE[e.place] + "!" : "Finished!", "finish", 2400);
-        if (e.type === "duck") this.pop("Quack!", e.name + " looked", "good");
         if (e.type === "pinch") this.pop("Yow!", "Crabs pinch whoever parks", "bad");
-        if (e.type === "shield") this.pop("Leaf shield", "Saved you", "good");
         if (e.type === "pickup" && e.kind === "golden-dekopon") {
             const { course } = race.world, pays = race.mode !== "free" && !race.friends, had = app.save.data.golden[course.id]?.includes(race.player.golden.at(-1));
+            this.gesture("fed");
+            this.shout("Juice overload!", "cheer", 1700);
             this.pop("Golden Dekopon!", !pays ? null : had ? "You have this one" : "+100 Peel Points", "gold");
         }
-        // What he holds is beside the map. What it is for is said once.
-        const good = e.type === "pickup" && { "leaf-shield": ["Leaf shield", "takes one knock"] }[e.kind];
-        if (good) { if (app.save.data.seen[e.kind]) this.tell(good[0]); else { this.learnt(e.kind); this.pop(...good, "good"); } }
         if (e.type === "pass") this.remark(race, e.place + 1, 2);
         if (e.type === "passed") this.remark(race, e.place - 1, 1);
         if (e.type === "pass" || e.type === "finish") this.tell(PLACE[race.player.place]);
@@ -466,7 +489,7 @@ export class Hud {
         if (e.type === "hop" && app.input.device === "touch") this.learnt("hop");
         if (e.type === "launch" && e.power > 4) this.jumped = true;
         const { seen } = app.save.data;
-        if (e.type === "buoy" && race.player.craft.meter > 0.5 && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to boost."); }
+        if (e.type === "buoy" && race.player.craft.meter >= SLICE && !seen.boost) { this.learnt("boost"); this.hint(app.key("boost", 1), " to squeeze a slice for boost."); }
         if (e.type === "launch" && e.power > 4 && seen.tricks && !seen.lean && !this.tip.firstChild) { this.learnt("lean"); this.hint(app.input.device === "touch" ? "" : "Hold ", app.key("brake", 1), " in the air to land clean."); }
     }
 }

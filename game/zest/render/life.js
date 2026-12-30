@@ -109,6 +109,8 @@ export class Life {
         near.length = 0;
         for (const home of crabs.homes) {
             const away = (home.x - focus.x) ** 2 + (home.z - focus.z) ** 2;
+            // At the results one would stand right in front of the picture.
+            if (view.party && away < 100) continue;
             if (away < FAR * FAR || crabs.out.has(home.id)) near.push({ home, away });
         }
         near.sort((a, b) => a.away - b.away);

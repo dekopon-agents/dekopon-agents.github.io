@@ -29,6 +29,8 @@ export class Driver {
         const speed = speedOf(c);
         const ahead = 7 + speed * 0.62;
         let offset = (taste.lane ?? 0) + taste.wide * Math.sin(racer.travelled * 0.017 + this.seed % 7) + Math.sin(t * 0.7 + taste.wide) * taste.drift;
+        // Out of the white water of whoever is in front.
+        if (c.churn > 0.3 && racer.washedBy) offset += Math.sign((racer.offset ?? 0) - (racer.washedBy.offset ?? 0) || 1) * 4;
         // Round the buoy coming up before looking past it, or the short cut leads down its wrong side.
         const buoy = racer.way || this.turning ? null : world.buoys[racer.next];
         let reach = ahead;
@@ -47,8 +49,8 @@ export class Driver {
         const past = this.offered && this.fancies ? -route.ahead(racer.s, this.offered.s) : -Infinity, way = racer.way ?? (past > -ahead && past < 30 ? this.offered : null);
         // Once he makes for a shortcut, the buoys it goes round are nothing to him.
         this.turning = Boolean(way);
-        const dare = taste.dare && !racer.duck ? finale?.line(racer, reach) : null;
-        const aim = racer.duck ?? dare ?? ride(way, route, racer.way ? racer.along : past, racer.s, reach, offset, this.at ??= {});
+        const dare = taste.dare ? finale?.line(racer, reach) : null;
+        const aim = dare ?? ride(way, route, racer.way ? racer.along : past, racer.s, reach, offset, this.at ??= {});
         let want = wrap(Math.atan2(aim.x - c.x, aim.z - c.z) - c.yaw);
         // Shy away from rocks and other hulls in the way.
         for (const list of [world.rocks, racer.near ?? [], dare ? [] : world.finale?.shun ?? []]) for (const o of list) {
@@ -68,7 +70,7 @@ export class Driver {
         if (bend > 1.3 && speed > 13 && !dare) { input.throttle = 0.25; input.brake = Math.max(input.brake, Math.min(0.6, bend - 1.3)); }
         input.hop = false;
         if (c.meter > taste.boost && Math.abs(want) < 0.22 && bend < 0.7 && !c.flying) this.boosting = true;
-        if (c.meter < 0.06 || Math.abs(want) > 0.5 || bend > 1.1) this.boosting = false;
+        if (Math.abs(want) > 0.5 || bend > 1.1) this.boosting = false;
         input.boost = Boolean(this.boosting);
         if (c.flying) {
             if (c.air < STEPS_IN && this.wants === undefined) {

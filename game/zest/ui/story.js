@@ -4,7 +4,7 @@ import { h } from "./dom.js";
 // Someone unseen speaks from past the left edge. A wide screen sees the picture's middle band and an upright phone its middle column, so each has its own places.
 const PANELS = [
     {
-        shape: 1.5, caption: "Friday, 5:59 p.m.",
+        shape: 1.5, caption: "Friday. He hustled with agents all week.",
         alt: "Deke, a dekopon with a leaf on top, closes his laptop beside a tall stack of binders.",
         lines: [
             { who: "Boss", say: "Deke! One more\nream before you go!", unseen: true, at: [0, 33, 0], tall: [0, 20, 0] },
@@ -29,7 +29,7 @@ const PANELS = [
         ]
     },
     {
-        caption: "He came to race his friends.",
+        caption: "Time to cut loose with his fruit friends.",
         alt: "Pip the pineapple in sunglasses, Berry the scowling strawberry and Limey the lime in a life vest, knee-deep in the sea.",
         lines: [
             { who: "Pip", say: "I’m not a pine.\nOr an apple.", named: true, at: [25, 41, 50], tall: [25, 23, 30] },

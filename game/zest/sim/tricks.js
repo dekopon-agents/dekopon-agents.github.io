@@ -34,12 +34,12 @@ export function perform(c, input, pressed, emit) {
     }
     if (c.trick?.name === "mustache-twirl") c.trick = null;
     if (!c.trick && c.air > 0.05) {
-        const side = Math.abs(input.steer) > 0.4, fore = input.throttle > 0.5 !== input.brake > 0.5 && (pressed.up || pressed.down || !side);
+        const side = Math.abs(input.steer) > 0.4;
         let name = null, way = 1;
         if (pressed.boost && side) { name = "cedar-roll"; way = Math.sign(input.steer); }
         else if (pressed.hop && side) { name = "leaf-spin"; way = Math.sign(input.steer); }
-        else if (pressed.hop && fore) { name = "peel-flip"; way = input.brake > 0.5 ? 1 : -1; }
-        else if (pressed.hop) { name = "peel-flip"; way = 1; }
+        // Forwards with the throttle he holds anyway, backwards with the brake.
+        else if (pressed.hop) { name = "peel-flip"; way = input.brake > 0.5 ? 1 : -1; }
         if (name) {
             c.trick = { name, time: 0, length: TRICKS[name].length, way };
             emit("trick-start", { name });

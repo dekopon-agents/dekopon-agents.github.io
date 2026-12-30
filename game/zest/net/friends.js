@@ -4,7 +4,7 @@ import { readOptions } from "./options.js";
 import { post } from "./guests.js";
 import { Missed } from "./missed.js";
 import { RULES, TICKS, pack } from "./wire.js";
-import { STEP } from "../sim/craft.js";
+import { SLICES, STEP } from "../sim/craft.js";
 import { Race } from "../sim/race.js";
 import { cleanOutfit, option } from "../sim/wardrobe.js";
 import { reward } from "../sim/progress.js";
@@ -19,7 +19,6 @@ const STILL = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 const AWAY = 600;
 /** Ticks for which a jump is told, so that a lost packet doesn't lose it. */
 const TELL = 10;
-const DUCK = 4;
 /** Milliseconds before he is told that the line is down. Most come back sooner, and he is riding. */
 const QUIET = 4000;
 const ADDRESS = "wss://zest-coast.xavierlange.com/play", SEAT = "zest.room", TALLY = "zest.tally", RELOADED = "zest.rules";
@@ -151,20 +150,25 @@ export class Friends {
         if (racer?.guest && option("emote", id)) this.game.view.rider(racer)?.play(id, 1.8);
     }
 
-    on_duck({ from, to }) {
-        if (!this.racing || to !== this.room.seat) return;
-        const { race, app } = this, { route } = race.world, at = route.at(race.player.s + 24);
-        this.game.view.decoy({ x: at.x, z: at.z, yaw: at.yaw, until: race.clock + DUCK });
-        app.audio.cue("duck");
-        app.hud.pop("Quack!", "From " + (this.state.players.find(p => p.seat === from)?.name ?? "a friend"), "bad");
-    }
+    /** Servers know of ducks. This game has none any more. */
+    on_duck() {}
 
     on_item({ seat, body, now }) {
         const racer = this.riding && this.world === this.state.world && this.race.racers.find(r => r.seat === seat);
-        if (racer?.guest) this.caught?.(racer, body, now);
+        if (racer?.guest) this.caught(racer, body);
     }
 
-    /** Send the others something that was thrown, or hit. They get it as `caught`; the server drops all past ten at once or four a second. */
+    /** A friend took a slice, or lost all of his. Whatever else a body says is nothing. */
+    caught(racer, body) {
+        let told = null;
+        try { told = JSON.parse(body); } catch { return; }
+        const { race } = this, near = (v, most) => Number.isFinite(v) && Math.abs(v) <= most;
+        if (typeof told?.took === "string" || Number.isInteger(told?.took)) race.gone(told.took);
+        const [n, count, x, z, yaw] = Array.isArray(told?.lost) ? told.lost : [];
+        if (Number.isInteger(n) && Number.isInteger(count) && count > 0 && count <= SLICES && near(x, 1024) && near(z, 1024) && near(yaw, 100)) race.scatter({ id: racer.seat + ":" + n, count, x, z, yaw });
+    }
+
+    /** Tell the others. They get it as `caught`; the server drops all past ten at once or four a second. */
     throw(body) { return this.riding && this.world === this.state?.world && this.room.item(body); }
 
     on_crafts(crafts) {
@@ -197,8 +201,8 @@ export class Friends {
     async turn(state) {
         const { game, app, room } = this, { race: on } = state, racing = under(state), course = this.course(state);
         this.pay(state);
-        const { night, botanical } = readOptions((racing ? on : state.setup).more);
-        Object.assign(game, { dark: night, botanical });
+        const { night, botanical, glassy, big } = readOptions((racing ? on : state.setup).more);
+        Object.assign(game, { dark: night, botanical, water: glassy ? "glassy" : big ? "super" : "splash" });
         if (this.world !== state.world || !this.riding) {
             const moved = !this.riding || this.race.world.course.id !== course || game.view.inside;
             if (!game.known(course)) return this.on_out("old_page"), false;
@@ -277,9 +281,9 @@ export class Friends {
         const able = state.players.filter(p => p.rules === RULES || p.seat === room.seat), entered = racing ? on.riders.flatMap(r => able.find(p => p.seat === r.seat) ?? []) : able;
         const rest = able.filter(p => !entered.includes(p)), mine = entered.some(p => p.seat === room.seat);
         const riders = [...entered.map(p => this.rider(p)), ...rest.map(p => ({ ...this.rider(p), loose: true }))];
-        const { botanical } = game, race = game.race = new Race(game.view.world, racing
-            ? { botanical, mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
-            : { botanical, mode: "free", riders, tick, start: 0 });
+        const { botanical, water } = game, race = game.race = new Race(game.view.world, racing
+            ? { botanical, water, mode: mine ? "tour" : "free", riders, tick, start: on.start, laps: on.laps, lastLap: on.last_lap, catchUp: on.catch_up }
+            : { botanical, water, mode: "free", riders, tick, start: 0 });
         // Off the end of a race everybody rides on from where they are.
         const on2 = before && !moved && !racing;
         if (on2) for (const racer of race.racers) {
@@ -309,7 +313,6 @@ export class Friends {
         race.resume({ lap, gate: whole(more.gate, race.world.gates.length - 1), at: away >= AWAY ? 0 : at });
         player.score = Math.max(player.score, whole(more.score, 1e6));
         player.craft.meter = whole(more.meter, 100) / 100;
-        player.craft.level = whole(more.level, 5);
         this.movedAt = race.tick;
     }
 
@@ -361,7 +364,7 @@ export class Friends {
         if (this.world !== this.state?.world || tick - this.sent < 2) return;
         this.sent = tick;
         room.send({ seat: p.seat, tick, body: pack(p.craft, {
-            act: p.act ?? STILL, moved: tick - this.movedAt < TELL, shield: p.shield, hop: tick - this.hopAt, boost: tick - this.boostAt, travelled: p.travelled
+            act: p.act ?? STILL, moved: tick - this.movedAt < TELL, hop: tick - this.hopAt, boost: tick - this.boostAt, travelled: p.travelled
         }) });
         if (this.racing && p.finish === null && race.time > 0 && (tick - (this.kept ?? 0) >= TICKS || p.gate !== this.gate)) this.keep();
     }
@@ -380,7 +383,7 @@ export class Friends {
         this.count();
         this.kept = tick;
         this.gate = p.gate;
-        this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100), level: p.craft.level }) });
+        this.room.say("progress", { lap: p.lap, at: Math.max(0, Math.round(p.travelled)), keep: JSON.stringify({ gate: p.gate, score: p.score, meter: Math.round(p.craft.meter * 100) }) });
     }
 
     /** What happened on this screen that others have to know. */
@@ -388,7 +391,8 @@ export class Friends {
         const { race, room } = this;
         if (e.racer !== race.player) return;
         if (e.type === "recover") this.movedAt = race.tick;
-        if (e.type === "duck") room.say("duck", { to: e.to });
+        if (e.type === "pickup" && e.kind === "zest-segment") this.throw(JSON.stringify({ took: e.id }));
+        if (e.type === "spill") this.throw(JSON.stringify({ lost: [e.n, e.count, ...[e.x, e.z, e.yaw].map(v => Math.round(v * 100) / 100)] }));
         if (e.type === "finish") {
             this.count();
             room.say("finish", { tick: this.finished });

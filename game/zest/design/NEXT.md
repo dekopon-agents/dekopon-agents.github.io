@@ -4,30 +4,30 @@ As of 26 December 2026. Main is live and healthy. The branches below are pushed 
 
 | Branch | What's there | What's missing |
 | --- | --- | --- |
-| `zest/cedar-cove` | Cedar Cove as a three-lap slalom (every map has a slalom again since, with a buoy about every 45 m, so compare the two layouts first), its results screen, a night colour for every map | One full `npm test` on it. Unit tests passed |
+| `zest/cedar-cove` | Cedar Cove as a three-lap slalom (every map has had a new, longer course since, so compare the two layouts first), its results screen, a night colour for every map | One full `npm test` on it. Unit tests passed |
 | `zest/food-fight` | Crates, seven things to throw, models, buttons, friends throwing at each other | A race of four phones and a look at phone pictures on this very commit. `npm test` passed in full |
 | `zest/hang-tangerine` | The surfable wave, finished. Its sky, rain and rainbow, never seen on screen | [Most of the map](maps/hang-tangerine.md) |
 | `zest/phone-tools` | A better throttled-phone test tool | Nothing. Merge it when you like: players don't notice |
 
 ## The rules number
 
-Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 7, since the slalom and a shortcut on every map take 8. **Cedar Cove and the food fight both still say 6: whichever merges first takes 9, the other 10.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
+Only pages with the same `RULES` in `net/wire.js` race each other, so it goes up with every change to physics, courses or messages. Main says 9, since the wash, the shared slices and the longer courses. **Cedar Cove and the food fight both still say 6: whichever merges first takes 10, the other 11.** Ghosts have a number of their own in `ghost.js`. A course whose shape changes also raises its `revision`, which clears its best times and keeps its medals.
 
 ## In this order
 
 1. **Cedar Cove.** Merge main into it, `npm test`, ship. An hour, and it proves you can ship.
-2. **The food fight.** Merge main, rules number up. Then with a race server running (see [PLAYWRIGHT](PLAYWRIGHT.md)):
+2. **The food fight.** Slices are now the only power-up, on purpose, and a leaf shield and engine levels no longer exist. Decide first whether it is still wanted, and if so as a mode of its own. Merge main, rules number up. Then with a race server running (see [PLAYWRIGHT](PLAYWRIGHT.md)):
    - `node game/zest/design/tools/food-friends.mjs 4 sunset-zest 18080 _site-tests/food phone`: everybody must agree on every hit and on the result.
    - `node game/zest/design/tools/food-hud.mjs _site-tests/hud`: look at every picture. Nothing may cover the throw button, the warning or the way ahead.
    - Ship it. Afterwards: the tomato model still shows facets (its script is fixed, the model needs building again), and eight browsers at once.
 3. **Hang Tangerine**, from its brief.
 4. **Strait Squeeze.** It waits for nothing else, and it's the first really new toy: moving ships.
-5. **Marsh Melon.** It builds one-way runs, the tide and the current.
+5. **Marsh Melon.** It builds the tide and the current. One-way runs exist: `open` on a course.
 6. **Yangzest's falls.** The level river is built. One grey fall first. Then **Pulp Malebo**, which reuses all of it.
 7. **Juice on the Loose**, after its prototype has frightened somebody. **Normandy** and **Rind de Janeiro** fit in anywhere.
 8. **Menus for twelve.** Opening maps one at a time would be a slog, so they become three weekends of four. Finishing two maps opens the next weekend. Friends can race any map, as now.
 
-The order is a recommendation. Two rules aren't: one-way runs come before Yangzest, and water that falls is proven in grey before anything is modelled.
+The order is a recommendation. One rule isn't: water that falls is proven in grey before anything is modelled.
 
 ## The food fight, as designed
 

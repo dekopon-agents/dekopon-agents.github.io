@@ -43,7 +43,8 @@ Each also gets its own crowd, leaping animal, music, last-lap surprise, far-off 
 2. **Eight screens agree.** Anything that moves by itself follows from the race clock, never from who is leading. Chance is seeded.
 3. **Never break a player's save.** Best times, medals, what they own. Golden dekopons are saved by their place in the course's list: new pickups go at the end.
 4. **A phone has to run it.** No map may cost more than a tenth above the dearest live one. Measure with `soak.mjs` by day and after dark.
-5. **Red cones and yellow lemons look the same everywhere.** They say which side to pass.
+5. **Every buoy to pass is red, and looks the same everywhere.** The arrow over the next one says which side.
 6. **Nothing that flashes more than three times a second.**
-7. Every map is raced by AI riders in 75 to 105 seconds. A test holds you to it.
-8. The repository is public: no names of players, no local paths, no secrets.
+7. AI riders finish three laps of a loop in two to three and a half minutes, and a one-way run in 80 to 120 seconds. A test holds you to it.
+8. **Slices are the only power-up.** Boost is worth something because it is scarce: count the slices and strips on a map before you add one.
+9. The repository is public: no names of players, no local paths, no secrets.

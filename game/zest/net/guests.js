@@ -2,6 +2,7 @@
 import { Driver } from "../sim/ai.js";
 import { STEP, speedOf } from "../sim/craft.js";
 import { wrap } from "../sim/route.js";
+import { wash } from "../sim/wash.js";
 import { unpack } from "./wire.js";
 
 /** Ticks without a word before nobody can say what a friend's hands are doing: he rides on along the course, and shoves nobody. */
@@ -17,6 +18,8 @@ const UNSEEN = 90;
 const PLACE = ["x", "y", "z", "yaw", "pitch", "roll"], still = () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
 /** What a packet leaves out because it only shows: it goes on from what was on the screen. */
 const LOOKS = ["lean", "landing", "shallow"];
+/** The wash he is in is worked out here, tick by tick, and settles from what it was. */
+const WASHED = ["churn", "swell", "shoveX", "shoveZ"];
 const REST = { throttle: 0, brake: 0, steer: 0, hop: false, boost: false };
 
 /** Hands for whoever can't be asked: they keep to the side of the course he was on and to the speed he had. */
@@ -79,11 +82,10 @@ export function hear(race, racer, { tick, body }, until = race.tick) {
     net.tick = tick;
     net.onward = null;
     racer.act = net.act = told.act;
-    racer.shield = told.shield;
     // What is heard is from before these shoves, so they are done to it again.
     racer.shoves = told.moved ? [] : racer.shoves.filter(shove => shove.tick > tick);
     const c = racer.craft = { ...was, ...told.craft };
-    for (const key of LOOKS) c[key] = was[key];
+    for (const key of [...LOOKS, ...WASHED]) c[key] = was[key];
     // This is from before he touched it, so he is about to again.
     if (racer.touchedAt > tick * STEP) racer.touched = null;
     const from = route.nearest(c.x, c.z, undefined, race.found ??= {}).s;
@@ -91,6 +93,8 @@ export function hear(race, racer, { tick, body }, until = race.tick) {
     let landing = null, come = 0;
     const emit = (type, data) => { if (type === "land") landing = data; };
     for (let n = Math.max(tick, now - PLAYED) + 1; n <= now; n++) {
+        // The water was rough where he was then, not where he is now.
+        wash(racer, race.racers, n * STEP, race.water.wash);
         race.carry(racer, (n - race.start) * STEP >= 0 ? hands(race, racer, n) : REST, n * STEP, emit);
         for (const shove of racer.shoves) if (shove.tick === n) shoved(c, shove);
         // The course steers him from here on, so it has to know where he is.
@@ -100,7 +104,7 @@ export function hear(race, racer, { tick, body }, until = race.tick) {
     come += along(race, racer);
     if (told.travelled !== null) {
         // The packet has whole metres; where he is on the course has the rest.
-        const near = from + route.length * Math.round((told.travelled - from) / route.length);
+        const near = route.open ? from : from + route.length * Math.round((told.travelled - from) / route.length);
         racer.travelled = (Math.abs(near - told.travelled) < 20 ? near : told.travelled) + come;
     }
     if (c.down > 0) {

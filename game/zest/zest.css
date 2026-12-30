@@ -72,6 +72,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .pick-ticks label { display: flex; align-items: center; gap: .55rem; padding: .3rem 1rem .35rem .7rem; font-weight: 600; background: var(--paper); border: .15rem solid var(--line); border-radius: 999px; cursor: pointer; }
 .pick-ticks .dark:has(:checked) { color: #dce8ff; background: #1d3470; border-color: #4a6fa5; }
 .pick-ticks .botanical:has(:checked) { color: #fff; background: #6a2f9e; border-color: #3f8f3a; }
+.pick-ticks select { padding: .3rem .7rem .35rem .8rem; font-weight: 600; background: var(--paper); border: .15rem solid var(--line); border-radius: 999px; cursor: pointer; }
 .pick-ticks input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--orange); }
 .courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .9rem; }
 .course { position: relative; display: flex; flex-direction: column; justify-content: flex-start; padding: 0; overflow: hidden; text-align: left; background: var(--paper); border: .22rem solid var(--line); border-radius: 1.3rem; }
@@ -141,8 +142,8 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-left, .hud-middle, .hud-right, .hud-place, .hud-lap, .hud-time, .hud-score, .hud-chain, .hud-speed, .hud-big { paint-order: stroke fill; -webkit-text-stroke: .34em rgb(12 78 92 / .92); text-stroke: .34em rgb(12 78 92 / .92); }
 .hud-left { position: absolute; left: var(--l); top: var(--t); }
 /* Over the line there is nothing left to ride by. */
-.hud :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .hud-holding, .touch-pad, .slide) { transition: opacity .5s; }
-.hud.home :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .hud-holding, .touch-pad, .slide) { opacity: 0; }
+.hud :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .touch-pad, .slide) { transition: opacity .5s; }
+.hud.home :is(.hud-left, .hud-map, .hud-gauge, .hud-compass, .touch-pad, .slide) { opacity: 0; }
 .hud-place { line-height: .95; }
 .hud-place b { font-size: clamp(4rem, 13vmin, 7.2rem); font-weight: 400; color: var(--gold); }
 .hud-place small { font-size: clamp(1.5rem, 4.6vmin, 2.6rem); color: var(--gold); }
@@ -167,8 +168,6 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-points { display: flex; align-items: baseline; justify-content: flex-end; gap: .6rem; }
 .hud-chain { font-size: clamp(1.2rem, 3.4vmin, 1.9rem); color: #ffd76b; }
 .hud-score { font-size: clamp(1.6rem, 4.6vmin, 2.6rem); font-variant-numeric: tabular-nums; }
-.hud-holding { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .3rem; }
-.hud-holding img { width: 3.2rem; height: 3.2rem; padding: .2rem; background: var(--cream); border: .2rem solid var(--teal); border-radius: 1rem; }
 .hud-map { position: absolute; left: var(--l); bottom: var(--b); width: clamp(7.5rem, 27vmin, 15rem); }
 .hud-map svg { display: block; width: 100%; max-height: 31vmin; overflow: visible; filter: drop-shadow(0 .15rem .3rem rgb(0 50 60 / .4)); }
 .map-edge, .map-line, .map-start { fill: none; stroke-linejoin: round; }
@@ -178,20 +177,26 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .map-start { stroke: var(--coral); stroke-width: 6; }
 .map-star { fill: rgb(255 250 241 / .35); stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; } .map-star.on { fill: #ffd23f; animation: star 1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes star { to { transform: scale(1.35); } }
-.hud-map .map-buoy { stroke: #0b4650; stroke-width: 2; } .hud-map .map-buoy.red { fill: #ff4a36; } .hud-map .map-buoy.yellow { fill: #ffc81f; } .hud-map .map-buoy.next { r: 10px; }
+.hud-map .map-buoy { stroke: #0b4650; stroke-width: 2; } .hud-map .map-buoy { fill: #ff4a36; } .hud-map .map-buoy.next { r: 10px; }
 .hud-map circle:not(.map-buoy), .map-away { stroke: #fffaf1; stroke-width: 3; stroke-linejoin: round; }
 .hud-gauge { position: absolute; right: var(--r); bottom: var(--b); width: clamp(9rem, 30vmin, 15rem); text-align: center; }
 .hud-gauge svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 .25rem .4rem rgb(0 50 60 / .35)); }
-.rind { fill: #fff3e0; } .track, .meter { fill: none; stroke-width: 13; stroke-linecap: butt; } .track { stroke: #dcc9a8; } .meter { stroke: var(--coral); stroke-dasharray: 0 100; }
-.full .meter { stroke: #ff3d6a; } .boosting .meter { stroke: #ffd23f; }
-.flesh { fill: #ffe9c4; } .wedge { fill: #ecd3a4; transition: fill .15s; } .wedge.on { fill: var(--orange); } .max .wedge.on { fill: #ff6a1f; }
-.hud-gauge.fed { animation: fed .7s ease-out; } .hud-gauge.fed .meter { animation: feed .7s ease-out; } .hud-gauge.fed .rind { animation: rind .7s ease-out; }
-@keyframes fed { 0%, 25% { transform: scale(1.12); filter: drop-shadow(0 0 1rem #ffd23f) brightness(1.15); } }
-@keyframes feed { 0%, 35% { stroke: #ffb300; stroke-width: 19; } }
-@keyframes rind { 0%, 35% { fill: #ffe27a; } }
-.calm .hud-gauge.fed { animation: none; }
-.hud-gauge.boosting svg, .max { animation: hum .12s infinite alternate; }
-.cough { animation: cough .19s infinite alternate; } .cough .wedge.on { fill: #a98f6a; }
+.rind { fill: #ff9d2e; } .flesh { fill: #fff3dc; }
+.wedge path { fill: #ecd9b8; } .wedge .juice { fill: var(--orange); transform-origin: 100px 100px; } .full .juice { fill: #ff6a1f; } .boosting .juice { fill: #ffb01f; }
+.drop { fill: #ff9229; opacity: 0; }
+.hud-gauge.squirt svg { animation: squeeze .5s ease-out; } .hud-gauge.squirt .drop { animation: drop .6s ease-out; }
+.hud-gauge.fed svg { animation: fed .6s ease-out; } .hud-gauge.fed .rind { animation: rind .6s ease-out; }
+.hud-gauge.spilt svg { animation: cough .16s 4 alternate; } .hud-gauge.spilt .drop { animation: drop .9s ease-out; }
+@keyframes squeeze { 0% { transform: scale(1); } 25% { transform: scale(1.14, .78); } 55% { transform: scale(.95, 1.08); } }
+@keyframes drop { 0% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)); } }
+@keyframes fed { 0%, 25% { transform: scale(1.14); } }
+@keyframes rind { 0%, 35% { fill: #ffd23f; } }
+.calm .hud-gauge svg, .calm .drop { animation: none !important; }
+.hud-gauge.squirt svg, .hud-gauge svg { transform-origin: 50% 100%; }
+.cough { animation: cough .19s infinite alternate; } .cough .juice { fill: #a98f6a; }
+.hud-slice { position: fixed; left: -1.25rem; top: -1rem; width: 2.5rem; pointer-events: none; z-index: 3; }
+.hud-slice path { fill: var(--orange); stroke: #fff3dc; stroke-width: 3; stroke-linejoin: round; }
+@keyframes cheer { from { transform: scale(.2) rotate(-14deg); } to { transform: rotate(-3deg); } }
 .hud-speed { margin-top: -.1rem; font-size: clamp(1rem, 2.8vmin, 1.5rem); font-variant-numeric: tabular-nums; }
 /* Whatever is said while he rides: small, at the side, under the score, and never in front of him. */
 .hud-feed { display: grid; justify-items: end; gap: .3rem; width: min(19rem, 40vw); margin: .5rem 0 0 auto; font: 500 .98em/1.3 "Zest", system-ui, sans-serif; -webkit-text-stroke: 0; }
@@ -206,7 +211,7 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .hud-big { position: absolute; left: 0; right: 0; top: calc(var(--t) + 2.5rem + clamp(1.7rem, 5vmin, 2.9rem)); text-align: center; font-size: clamp(1.4rem, 4vmin, 2.2rem); line-height: 1.1; }
 .hud-big:has(.count) { top: 34%; font-size: clamp(4.8rem, 22vmin, 13rem); line-height: 1; }
 .hud-big div { animation: show .25s ease-out both; }
-.hud-big .count { color: var(--gold); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .go { color: #c8f06a; } .hud-big .finish { color: var(--gold); }
+.hud-big .count { color: var(--gold); animation: slam .9s cubic-bezier(.2, 1.6, .4, 1) both; } .hud-big .go { color: #c8f06a; } .hud-big .cheer { font-size: clamp(2rem, 7.5vmin, 4.4rem); color: #ffb01f; animation: cheer .55s cubic-bezier(.2, 1.7, .4, 1) both; } .hud-big .finish { color: var(--gold); }
 
 .touch { display: none; }
 .touching .touch { display: block; }
@@ -216,8 +221,6 @@ h1 img { display: block; width: min(34rem, 82vw); height: auto; margin: auto; fi
 .touching .hud-place small, .touching .hud-points > * { font-size: 1.4rem; line-height: 1.2; }
 .touching .hud-lap { font-size: 1.1rem; line-height: 1.2; }
 .touching .hud-map { bottom: auto; top: calc(var(--t) + 4.7rem); width: 5.5rem; } .touching .hud-map svg { max-height: 26vmin; }
-.touching .hud-holding { position: fixed; left: var(--l); top: calc(var(--t) + 5.1rem + min(26vmin, 7rem)); margin: 0; }
-.touching .hud-holding img { width: 2rem; height: 2rem; padding: .1rem; border-width: .12rem; border-radius: .6rem; }
 .touching .hud-gauge { right: auto; left: calc(var(--l) + 12.4rem); width: 6.6rem; }
 /* Under the small buttons. */
 .touching .hud-feed { margin-top: 3.2rem; width: min(15.5rem, 62vw); font-size: .88rem; }

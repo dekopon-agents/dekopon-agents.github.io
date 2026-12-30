@@ -14,6 +14,8 @@ export const MODES = {
     stunt: { label: "Stunt Session", line: "Ninety seconds of showing off." },
     free: { label: "Free Ride", line: "No clock. No rules. Bring the camera." }
 };
+/** The water, from calm to silly. Best times against the clock are only set on the usual. */
+export const WATER = [["glassy", "Glassy water"], ["splash", "Splash"], ["super", "Super splash"]];
 const url = name => "/assets/zest/art/" + name + ".webp";
 const back = (app, to, label = "Back") => h("button.back", { type: "button", onclick: () => { app.audio.cue("back"); to(); } }, label);
 
@@ -47,7 +49,9 @@ export function courses(app, { mode }) {
                 open && h("span.facts", best && h("i", "Best " + best), all > 0 && h("i", golden + "/" + all + " golden"))));
     };
     const tick = (key, label, title) => h("label." + key, title && { title }, h("input", { type: "checkbox", checked: data.settings[key], onchange: e => { data.settings[key] = e.target.checked; app.save.commit(); app.audio.cue("press"); } }), label);
-    return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("div.pick-line", h("p", MODES[mode].line), h("div.pick-ticks", tick("botanical", "Botanical", "Tomatoes are fruit too"), tick("dark", "After dark"))), h("div.courses", COURSES.map(cell)));
+    const waters = h("select", { "aria-label": "Water", title: "How big the wakes and splashes are", onchange: e => { data.settings.water = e.target.value; app.save.commit(); app.audio.cue("press"); } },
+        WATER.map(([value, label]) => h("option", { value, selected: data.settings.water === value }, label)));
+    return h("section.panel.pick", { "aria-label": "Choose a course" }, back(app, () => app.go("title")), h("h2", MODES[mode].label), h("div.pick-line", h("p", MODES[mode].line), h("div.pick-ticks", mode !== "attack" && waters, tick("botanical", "Botanical", "Tomatoes are fruit too"), tick("dark", "After dark"))), h("div.courses", COURSES.map(cell)));
 }
 
 export function failed(app, again) {
@@ -105,7 +109,6 @@ export function results(app, { results: r, news }) {
             fact("Best combo", r.best ? [points(r.best), r.bestChain.length > 0 && h("span.chain", " (" + [...new Set(r.bestChain)].map(t => LABELS[t]).join(", ") + ")")] : "–"),
             r.finale && fact(r.finale.name, r.finale.paid ? "+" + points(r.finale.paid) : "–"),
             r.mode !== "free" && fact("Buoys", r.buoys.clean + "/" + (r.buoys.clean + r.buoys.missed)),
-            r.seeds && fact("Seeds", r.seeds.got + "/" + r.seeds.of),
             fact("Longest air", r.longest.toFixed(1) + " s"),
             fact("Splashes", r.wipeouts)),
         news.records.length > 0 && h("p.record", "New best " + news.records.map(x => ({ race: "race", attack: "time", stunt: "score", lap: "lap" })[x]).join(" and ") + "!"),

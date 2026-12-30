@@ -42,6 +42,8 @@ export class Game {
         this.dark = false;
         /** The vegetables instead of the fruit, from then on too. */
         this.botanical = false;
+        /** How lively the water is, from then on too: a name out of sim/wash.js. */
+        this.water = "splash";
         this.outfit = cleanOutfit(options.outfit ?? HERO);
         this.wanted = 0;
     }
@@ -97,7 +99,7 @@ export class Game {
         const { view } = this, step = this.setOff(), world = await this.enter(id, {}, step);
         // Against the clock every try is the same, so times and ghosts compare.
         const chance = this.manual || options.mode === "attack" ? undefined : Math.floor(Math.random() * 1e6);
-        this.race = new Race(world, { botanical: this.botanical, chance, ...options });
+        this.race = new Race(world, { botanical: this.botanical, water: this.water, chance, ...options });
         await step(view.seatRacers(this.race, racer => racer.wear(this.outfit)));
         await view.haunt(ghost, this.outfit);
         // Them too.
@@ -125,7 +127,7 @@ export class Game {
         view.spray.clear();
         view.sparks.pool.clear();
         view.life?.clear();
-        for (const thing of [view.duck, view.crater]) if (thing) thing.removeFromParent();
+        view.crater?.removeFromParent();
         view.dug = view.roar = 0;
     }
 
@@ -220,7 +222,7 @@ export class Game {
         if (!player) return;
         view.update(dt, { race, ease, time: race.clock - STEP * (1 - ease) });
         if (player.sat && !view.calm) view.chase.orbit(player.sat, { yaw: player.sat.yaw, back: 4.3, up: 0.19, high: 0.52, fov: 46 });
-        else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time, tow: race.player.tow });
+        else view.chase.update(dt, player.at, c, race.world, view.time, { rear: act.rear, count: -race.time, churn: c.flying ? 0 : c.churn });
         if (input?.took("wave")) this.wave();
         if (input?.took("recover")) race.recover();
     }
@@ -247,7 +249,7 @@ export class Game {
         if (view.fansClose > 48) return;
         view.roar = 3;
         this.app?.audio.cue("cheer");
-        this.app?.hud.pop("The crowd goes bananas", race.payWave() ? "+Zest" : null, "good");
+        this.app?.hud.pop("The crowd goes bananas", race.payWave() ? "+1 slice" : null, "good");
     }
 
     happened(event) {
@@ -263,6 +265,7 @@ export class Game {
         }
         if (event.type === "buoy-hit") event.buoy.kick = 1;
         if (mine && ["bump", "wipeout", "pinch"].includes(event.type)) view.chase.kick(0.8);
+        if (event.type === "combo") view.applaud(event);
         if (mine && event.type === "combo" && view.fansClose < 70) view.roar = 2;
         if (event.type === "recover") {
             const rider = view.rider(event.racer);

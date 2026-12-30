@@ -54,6 +54,8 @@ export class Sea {
         this.waves = pack(waves);
         /** How far the tide has moved the whole sea, in metres. */
         this.level = 0;
+        /** How high the swells run, against how the course has them. */
+        this.swell = 1;
         this.depthAt = depthAt;
     }
 
@@ -77,7 +79,7 @@ export class Sea {
             const crest = (1 + Math.sin(s.kx * x + s.kz * z - s.omega * t + s.phase)) / 2;
             h += s.amp * (2 * crest ** s.sharp - s.mean);
         }
-        h *= grouping(x, z, t);
+        h *= grouping(x, z, t) * this.swell;
         const roller = this.rollerAt(x, z, t);
         if (roller?.strength) {
             const { height, crest } = this.waves.roller;

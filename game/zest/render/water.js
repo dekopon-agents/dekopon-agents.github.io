@@ -20,6 +20,7 @@ export class SeaNodes {
         this.roller = { place: uniform(new THREE.Vector4()), size: uniform(new THREE.Vector4(0, 60, 5, 182)), run: uniform(182), curl: uniform(1), front: uniform(0), window: uniform(0) };
         this.shoal = uniform(3.2);
         this.level = uniform(0);
+        this.swell = uniform(1);
         this.bed = { map: null, box: uniform(new THREE.Vector4(0, 0, 1, 1)), range: uniform(new THREE.Vector2(-30, 0)), on: uniform(0) };
         this.surface = Fn(([p]) => {
             const t = this.time;
@@ -31,7 +32,7 @@ export class SeaNodes {
                 const slope = shape.x.mul(shape.y).mul(lift).mul(cos(angle));
                 total.addAssign(vec3(shape.x.mul(lift.mul(crest).mul(2).sub(shape.z)), slope.mul(wave.x), slope.mul(wave.y)));
             }
-            total.mulAssign(sin(p.x.mul(0.021).add(p.y.mul(0.017)).add(t.mul(0.11))).mul(0.24).add(0.76));
+            total.mulAssign(sin(p.x.mul(0.021).add(p.y.mul(0.017)).add(t.mul(0.11))).mul(0.24).add(0.76).mul(this.swell));
             const { place, size, front, run } = this.roller;
             const q = p.sub(place.xy);
             const along = dot(q, place.zw);
@@ -80,6 +81,7 @@ export class SeaNodes {
     update(sea, t, eye) {
         this.time.value = t;
         this.level.value = sea.level;
+        this.swell.value = sea.swell;
         const r = this.waves;
         if (!r) return;
         this.roller.size.value.x = r.height;

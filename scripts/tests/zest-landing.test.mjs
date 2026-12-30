@@ -64,9 +64,11 @@ test("bigger falls go deeper, and everyday hops stay light", () => {
 test("a clean landing gains speed, a flop or a dive loses it", () => {
     for (const hit of [7, 11, 15]) {
         const lean = drop({ hit, act: t => ({ ...GO, brake: t === null ? 1 : 0 }) }), flop = drop({ hit, pitch: FLOP }), dive = drop({ hit, pitch: DIVE });
+        // Coming down hard any other way than nose up sinks him, and costs him speed.
+        if (hit > 10) assert.ok(drop({ hit }).later < drop({ hit: 0.5 }).later - 0.4 && lean.later > drop({ hit: 0.5 }).later);
         assert.ok(lean.land.grade > 0.95 && flop.land.grade < 0.3 && dive.land.grade < 0.3);
-        assert.ok(lean.later > 18.25, hit + " clean " + lean.later);
-        for (const bad of [flop, dive]) assert.ok(bad.later < 17.9 && bad.later < lean.later - hit * 0.1, hit + " bad " + bad.later);
+        assert.ok(lean.later > 19.6, hit + " clean " + lean.later);
+        for (const bad of [flop, dive]) assert.ok(bad.later < 18.6 && bad.later < lean.later - hit * 0.15, hit + " bad " + bad.later);
     }
 });
 
@@ -106,11 +108,12 @@ test("boosting off the flat again and again uses up the meter", () => {
     Object.assign(c, { y: 0.4, vy: 5, flying: false, hopped: false });
     ride(c, { ...GO, boost: true }, flat, 0, (type, data) => launches.push([type, data.big]));
     assert.deepEqual(launches[1], ["launch", true]);
-    for (const [hopped, filled] of [[true, 0], [false, 0.05]]) {
+    // A jump by itself fills nothing, however clean.
+    for (const hopped of [true, false]) {
         c.meter = 0.2;
         c.tricks = [];
         race.happened(player, "land", { air: 1, clean: true, hopped });
-        assert.ok(Math.abs(c.meter - 0.2 - filled) < 1e-9);
+        assert.equal(c.meter, 0.2);
     }
 });
 

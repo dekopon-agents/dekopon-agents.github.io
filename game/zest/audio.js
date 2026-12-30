@@ -111,7 +111,7 @@ export class Audio {
     }
 
     /** Called every frame with the player's craft, or null for silence. */
-    ride(c, t, tow = 0, away = 0) {
+    ride(c, t, churn = 0, away = 0) {
         if (!c) return this.halt();
         if (!this.context || !this.heard) return;
         if (!this.engine) this.motor();
@@ -129,14 +129,14 @@ export class Audio {
         if (this.coughing && !cough) this.caught = t;
         this.coughing = cough;
         const roar = Math.max(0, 1 - Math.abs(t - this.caught) / 0.45) * c.throttle, missing = choke > 0.2 && Math.sin(t * 66) > 0.1 ? 0.25 : cough && Math.sin(t * 38) > 0 ? 0.12 : 1;
-        const revs = (46 + speed * 3.1 + c.throttle * 16 + c.level * 3.5 + (c.boosting ? 26 : 0) + Math.min(1, c.rush) * 16 + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5) * (1 - choke * 0.38) * (cough ? 0.72 : 1) + roar * 22;
+        const revs = (46 + speed * 3.1 + c.throttle * 16 + 10 + (c.boosting ? 26 : 0) + Math.min(1, c.rush) * 16 + (c.flying ? 24 : 0) + Math.sin(t * 31) * 1.5) * (1 - choke * 0.38) * (cough ? 0.72 : 1) + roar * 22;
         for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(revs * ratio, now, 0.05);
-        low.frequency.setTargetAtTime(clear(260 + speed * 22 + c.level * 60 + (c.boosting ? 700 : 0) + roar * 700, 170), now, choke ? 0.03 : 0.06);
+        low.frequency.setTargetAtTime(clear(260 + speed * 22 + 180 + (c.boosting ? 700 : 0) + roar * 700, 170), now, choke ? 0.03 : 0.06);
         out.gain.setTargetAtTime(c.down <= 0 ? (0.10 + c.throttle * 0.10 + roar * 0.05) * missing * near : 0, now, choke || cough ? 0.012 : 0.08);
-        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 : 0, pull = c.down > 0 ? 0 : Math.max(tow * tow, Math.min(1, c.rush) * 0.9, c.boosting ? 0.75 : 0, Math.min(0.6, Math.max(0, (speed - 9) / 26)));
+        const wet = !c.flying && c.down <= 0 ? Math.min(1, speed / 22) * (0.12 + Math.abs(c.lean) * 0.30) + choke * 0.22 + churn * 0.16 : 0, pull = c.down > 0 ? 0 : Math.max(Math.min(1, c.rush) * 0.9, c.boosting ? 0.75 : 0, Math.min(0.6, Math.max(0, (speed - 9) / 26)));
         if (c.boosting && !this.burning) this.cue("boost");
         this.burning = c.boosting;
-        // At a boost, in fast water and in somebody's wake the air rushes past, higher the better he sits in it.
+        // At a boost and in fast water the air rushes past, and somebody's wash slaps at the hull.
         amount.gain.setTargetAtTime((wet + pull * 0.34) * near, now, 0.06);
         band.frequency.setTargetAtTime(clear(600 + speed * 45, 240) + pull * 1500, now, choke ? 0.04 : 0.1);
     }
@@ -193,7 +193,12 @@ export class Audio {
             },
             way: () => this.notes([67, 74, 79], 0.06, { type: "triangle", gain: 0.26 }),
             through: () => this.notes([72, 76, 79, 84], 0.06, { type: "triangle", gain: 0.3 }),
-            boost: () => { this.hiss(0.6, { from: 400, to: 3000, gain: 0.34, q: 1.1 }); this.tone(36, 0.4, { type: "sine", gain: 0.32, slide: -6 }); },
+            boost: () => {
+                // A squeeze, the squirt, and off he goes.
+                this.tone(58, 0.14, { type: "sine", gain: 0.34, slide: 17 });
+                this.hiss(0.2, { from: 5200, to: 1800, gain: 0.4, q: 1.8, delay: 0.03 });
+                this.hiss(0.6, { from: 400, to: 3000, gain: 0.34, q: 1.1 }); this.tone(36, 0.4, { type: "sine", gain: 0.32, slide: -6 });
+            },
             rush: () => { this.hiss(0.9, { from: 300, to: 3600, gain: 0.46, q: 1.1 }); this.tone(33, 0.5, { type: "sine", gain: 0.42, slide: -7 }); this.tone(55, 0.5, { type: "triangle", gain: 0.18, slide: 17 }); },
             "buoy-hit": () => { this.tone(50, 0.5, { type: "square", gain: 0.2, slide: -14 }); this.tone(88, 0.6, { type: "sine", gain: 0.2 }); },
             hop: () => this.tone(55, 0.16, { type: "triangle", gain: 0.24, slide: 9 }),
@@ -227,11 +232,9 @@ export class Audio {
             "trick-start": () => this.hiss(0.25, { from: 700, to: 2600, gain: 0.16, q: 2 }),
             trick: () => this.notes([76, 81, 85], 0.045, { type: "square", gain: 0.10 }),
             combo: () => this.notes([72, 76, 79, 84, 88].slice(0, 2 + data.times).map(n => n + data.times), 0.055, { type: "triangle", gain: 0.28 }),
-            pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 }) : data.of ? this.notes([76 + data.got % 12, 83 + data.got % 12], 0.06, { type: "triangle", gain: 0.26 }) : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
-            duck: () => this.squeak(),
-            shield: () => this.notes([84, 79, 91], 0.05, { type: "sine", gain: 0.3 }),
+            pickup: () => data.kind === "golden-dekopon" ? this.notes([79, 83, 86, 91, 95], 0.07, { type: "triangle", gain: 0.3 })  : data.kind === "zest-segment" ? this.tone(86 + (data.step ?? 0) % 8, 0.12, { type: "triangle", gain: 0.2, slide: 5 }) : this.notes([74, 81], 0.07, { type: "square", gain: 0.14 }),
+            spill: () => { this.notes([84, 79, 74, 69, 62].slice(0, data.count + 1), 0.06, { type: "triangle", gain: 0.28 }); this.hiss(0.4, { from: 2600, to: 500, gain: 0.3 }); },
             bump: () => { this.tone(43, 0.16, { type: "square", gain: 0.2, slide: -7 }); this.hiss(0.2, { from: 800, to: 300, gain: 0.3 }); },
-            "float-hit": () => this.tone(data.kind === "beach-ball" ? 64 : 45, 0.2, { type: "sine", gain: 0.4, slide: 12 }),
             wipeout: () => { this.tone(74, 0.7, { type: "square", gain: 0.13, slide: -28 }); this.hiss(0.9, { from: 1600, to: 200, gain: 0.7, delay: 0.42 }); },
             recover: () => { this.choked = 0; this.notes([60, 67, 72], 0.06, { type: "triangle", gain: 0.24 }); },
             gate: () => this.notes([79, 84], 0.09, { type: "triangle", gain: 0.24 }),

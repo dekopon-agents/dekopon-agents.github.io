@@ -12,7 +12,7 @@ const GOLDEN = new THREE.Color(0.95, 1.30, 0.42);
 const WINDY = [["palm", 1], ["grass", 0.6], ["cedar-tree", 0.5], ["tree-clump", 0.4], ["bush", 0.4], ["flower", 0.4], ["citrus", 0.4], ["bunting", 0.25]];
 
 /** What shines after dark so that nobody misses it, and what snow settles on. */
-const LIT = [["buoy", 1], ["checkpoint", 0.8], ["turn-", 0.9], ["edge-pin", 0.9], ["slice-ramp", 0.55], ["start-banner", 0.6], ["golden", 0.8], ["zest", 0.7], ["leaf-shield", 0.7], ["rubber", 0.7], ["token", 0.7], ["bucket-spade", 0.7], ["crate", 0.4], ["beach-ball", 0.5], ["lighthouse", 0.3], ["vault", 0.3], ["pagoda", 0.35], ["lock-", 0.25], ["footbridge", 0.25]];
+const LIT = [["buoy", 1], ["checkpoint", 0.8], ["turn-", 0.9], ["edge-pin", 0.9], ["slice-ramp", 0.55], ["start-banner", 0.6], ["golden", 0.8], ["zest", 0.7], ["rubber", 0.7], ["token", 0.7], ["bucket-spade", 0.7], ["crate", 0.4], ["beach-ball", 0.5], ["lighthouse", 0.3], ["vault", 0.3], ["pagoda", 0.35], ["lock-", 0.25], ["footbridge", 0.25]];
 const SNOWY = /^(cedar|tree|bush|flower|boulder|sea-stack|palm|grass|citrus|sandcastle|umbrella|lifeguard)/;
 
 /** What a course can paint its own colour: 1 for plants, 2 for stone. */

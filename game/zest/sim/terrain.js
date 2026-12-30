@@ -27,10 +27,14 @@ const smooth = (a, b, x) => {
 const REACH = 6;
 
 /** A river as pieces [ax, az, half the width there, dx, dz, change of it, one over the length squared]. */
-function reaches({ path, creeks = [] }) {
-    const course = new Route(path), corners = path.map(([x, z]) => course.nearest(x, z).s), count = Math.round(course.length / REACH), lines = creeks.map(creek => [...creek]);
+function reaches({ path, creeks = [], open = false }) {
+    const course = new Route(path, open), corners = path.map(([x, z]) => course.nearest(x, z).s), count = Math.round(course.length / REACH), lines = creeks.map(creek => [...creek]);
     lines.push(Array.from({ length: count + 1 }, (_, i) => {
-        const s = i % count * course.length / count, { x, z } = course.at(s);
+        const s = (open ? i : i % count) * course.length / count, { x, z } = course.at(s);
+        if (open) {
+            const next = Math.max(1, Math.min(path.length - 1, corners.findIndex(c => c > s) + path.length * !corners.some(c => c > s) + !corners.some(c => c > s))), last = next - 1;
+            return [x, z, path[last][2] + (path[next][2] - path[last][2]) * smooth(corners[last], corners[next], s)];
+        }
         const next = (corners.findIndex(c => c > s) + path.length) % path.length, last = (next || path.length) - 1, room = (corners[next] - corners[last] + course.length) % course.length;
         const f = smooth(0, 1, (s - corners[last] + course.length) % course.length / room);
         return [x, z, path[last][2] + (path[next][2] - path[last][2]) * f];

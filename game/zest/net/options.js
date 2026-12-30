@@ -1,5 +1,5 @@
 // What the host may turn on for everybody. The server passes it on unread in the setup's `more`, as JSON of at most 256 bytes.
-const USUAL = { night: false, botanical: false, items: true };
+const USUAL = { night: false, botanical: false, items: true, glassy: false, big: false };
 
 /** Every option, whatever was sent: what is missing or makes no sense is as usual, and what this page doesn't know is left out. */
 export function readOptions(more) {

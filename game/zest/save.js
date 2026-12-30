@@ -2,6 +2,7 @@ import data from "./data/customizer.json";
 import { COURSES } from "./courses/index.js";
 import { cleanOutfit, known } from "./sim/wardrobe.js";
 import { cleanName } from "./name.js";
+import { WATERS } from "./sim/wash.js";
 
 export const KEY = data.saveKey;
 const VERSION = 1;
@@ -9,11 +10,11 @@ export const MEDALS = ["gold", "silver", "bronze"];
 export const FEATS = {
     "sandbar-wipeout": "Wipe out on a sandbar",
     "three-trick-combo": "Land a three-trick combo",
-    "duck-decoy": "Distract a rival with the rubber duck",
+    "duck-decoy": "Take a slice that somebody else dropped",
     "stunt-10000": "Score 10,000 in Stunt Session"
 };
 
-const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h", dark: false, botanical: false, swapped: false });
+const settings = () => ({ sound: 0.8, music: 0.6, quality: "auto", calm: null, keys: {}, units: "km/h", dark: false, botanical: false, water: "splash", swapped: false });
 export const fresh = () => ({ version: VERSION, name: "", outfit: cleanOutfit({}), bought: [], feats: [], points: 0, medals: {}, best: {}, laps: {}, attack: {}, stunt: {}, golden: {}, ghosts: {}, lines: { ...LINES }, seen: {}, paid: [], settings: settings() });
 
 /** Which layout of each course the saved times were set on. A new layout starts them again. */
@@ -37,7 +38,7 @@ export function tidy(raw) {
     for (const key of ["best", "laps", "attack"]) out[key] = current(raw, record(raw[key], v => number(v, 5, 3600)));
     out.stunt = record(raw.stunt, v => number(v, 0, 1e9));
     out.golden = record(raw.golden, v => Array.isArray(v) ? [...new Set(v.filter(n => Number.isInteger(n) && n >= 0 && n < 500))] : null);
-    out.ghosts = current(raw, record(raw.ghosts, v => typeof v === "string" && v.length < 60000 ? v : null));
+    out.ghosts = current(raw, record(raw.ghosts, v => typeof v === "string" && v.length < 85000 ? v : null));
     out.seen = Object.fromEntries(Object.entries(raw.seen ?? {}).filter(([, v]) => v === true));
     const s = raw.settings ?? {};
     out.settings.sound = number(s.sound, 0, 1) ?? out.settings.sound;
@@ -47,6 +48,7 @@ export function tidy(raw) {
     if (s.slow === true) out.settings.slow = true;
     if (typeof s.calm === "boolean") out.settings.calm = s.calm;
     if (s.dark === true) out.settings.dark = true;
+    if (Object.hasOwn(WATERS, s.water)) out.settings.water = s.water;
     if (s.botanical === true) out.settings.botanical = true;
     if (s.swapped === true) out.settings.swapped = true;
     if (s.keys && typeof s.keys === "object") out.settings.keys = Object.fromEntries(Object.entries(s.keys).filter(([, list]) => Array.isArray(list) && list.every(code => typeof code === "string")).map(([k, list]) => [k, list.slice(0, 3)]));

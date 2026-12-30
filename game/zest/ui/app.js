@@ -10,6 +10,7 @@ import { COURSES } from "../courses/index.js";
 import { KEY } from "../save.js";
 import { Overtaken } from "../latest.js";
 import { cleanName } from "../name.js";
+import { slices } from "../sim/craft.js";
 import { settle } from "../sim/progress.js";
 import { Ghost, Recorder } from "../ghost.js";
 import { PARTED } from "../render/camera.js";
@@ -225,6 +226,7 @@ export class App {
         this.show("loading", null);
         this.game.dark = this.save.data.settings.dark;
         this.game.botanical = this.save.data.settings.botanical;
+        this.game.water = this.save.data.settings.water;
         this.game.prepare(id).catch(() => {});
         const loaded = await this.behind(async () => {
             const ghost = mode === "attack" ? Ghost.read(this.save.data.ghosts[id]) : null;
@@ -368,7 +370,7 @@ export class App {
         if (e.type === "pickup") e.step = race.player.segments;
         this.audio.cue(e.type, e);
         if (e.type === "wipeout" && e.sandy) this.feats.add("sandbar-wipeout");
-        if (e.type === "duck") this.feats.add("duck-decoy");
+        if (e.type === "pickup" && String(e.id).includes(":") && !String(e.id).startsWith("deke:") && !String(e.id).startsWith(race.player.seat + ":")) this.feats.add("duck-decoy");
         if (e.type === "end" && !this.friends) this.over = 0.0001;
     }
 
@@ -377,7 +379,7 @@ export class App {
         const { race } = this.game;
         this.hud.update(race, dt);
         this.recorder?.add(race);
-        this.audio.ride(race.player.craft, race.clock, race.player.tow, this.view.chase.away);
+        this.audio.ride(race.player.craft, race.clock, race.player.craft.churn, this.view.chase.away);
         this.friends?.crew.update();
         if (this.screen === "race" && this.input.took("pause")) return this.pause();
         if (this.over) {
@@ -405,7 +407,7 @@ export class App {
 
     tick() {
         const race = this.game.race;
-        this.audio.tick(this.screen === "race" ? race?.player.craft.level ?? 0 : 0);
+        this.audio.tick(this.screen === "race" ? race ? slices(race.player.craft) : 0 : 0);
     }
 }
 

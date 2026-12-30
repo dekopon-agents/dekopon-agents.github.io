@@ -40,8 +40,10 @@ const LURE = 85;
 /** How high up the beach the fans' rope runs. */
 const FENCE = 0.6;
 /** How big each hangs over the water, where that isn't 1.1. */
-const SIZES = { "golden-dekopon": 1.25, "dekopon-seed": 0.9 };
-const PICKUPS = ["zest-segment", "golden-dekopon", "dekopon-seed", "leaf-shield", "rubber-duck", "token-mustache", "token-sunglasses", "token-boot"];
+const SIZES = { "golden-dekopon": 1.7, "zest-segment": 1.5 };
+/** Most spilt slices there can be to draw. */
+const SPILT = 48;
+const PICKUPS = ["zest-segment", "golden-dekopon"];
 /** What stands on the bed with its feet in the sea. */
 const ROOTED = ["cedar-arch", "start-banner", "basalt-arch"];
 /** Froth further off than this is too small to see, and how far under the surface a thing that floats is drawn. */
@@ -235,7 +237,7 @@ export class View {
         this.crowds(world, put, fans);
         for (const arch of world.arches) placed.push({ name: "cedar-arch", matrix: new THREE.Matrix4().makeRotationY(arch.yaw).scale(new THREE.Vector3().setScalar(ARCH.scale)).setPosition(arch.x, 0, arch.z) });
         const start = world.route.at(0);
-        placed.push({ name: "start-banner", matrix: new THREE.Matrix4().makeRotationY(start.yaw + Math.PI).setPosition(start.x, 0, start.z) });
+        for (const at of world.route.open ? [start, world.route.at(world.route.length)] : [start]) placed.push({ name: "start-banner", matrix: new THREE.Matrix4().makeRotationY(at.yaw + Math.PI).setPosition(at.x, 0, at.z) });
         this.placed = placed;
         await breath();
         this.whole = stocked;
@@ -243,8 +245,7 @@ export class View {
         place.add(this.land.mesh, this.scenery.group);
         this.root(placed);
         this.markers = new Markers(this, world);
-        const buoy = color => world.buoys.filter(b => b.color === color);
-        this.buoys = [["buoy-red", buoy("red")], ["buoy-yellow", buoy("yellow")], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ...this.markers.floating]
+        this.buoys = [["buoy-red", world.buoys], ["slice-ramp", world.ramps.filter(r => !r.finale)], ...["buoy-cedar", "checkpoint-left", "checkpoint-right"].map(name => [name, world.adrift.filter(f => f.name === name)]), ...this.markers.floating]
             .filter(([name, list]) => list.length && props.has(name)).map(([name, list, options]) => this.afloat(name, list, options));
         for (const { swarm } of this.buoys) place.add(swarm.group);
         place.add(this.marker, this.markers.group);
@@ -343,20 +344,10 @@ export class View {
         return Promise.all(race.racers.map(racer => this.board(race, racer)));
     }
 
-    /** Somebody's duck: far too big, and right where he was going. */
-    decoy({ x, z, yaw, until }) {
-        this.duck ??= this.props.has("rubber-duck") && this.props.single("rubber-duck");
-        if (!this.duck) return;
-        this.duck.userData.decoy = { x, z, yaw, until };
-        this.stage.scene.add(this.duck);
-    }
-
-    bobDuck(time) {
-        const { x, z, yaw, until } = this.duck.userData.decoy, left = until - time;
-        if (left <= 0) return this.duck.removeFromParent();
-        this.duck.position.set(x, this.sea.height(x, z, time) - 0.3, z);
-        this.duck.rotation.set(Math.sin(time * 5) * 0.14, yaw + Math.PI, Math.sin(time * 3.7) * 0.12);
-        this.duck.scale.setScalar(4.5 * Math.min(1, left * 2, (4 - left) * 4 + 0.05));
+    /** Where in the window something out there is, in pixels. */
+    onScreen(x, y, z) {
+        const at = ahead.set(x, y, z).project(this.camera);
+        return { x: Math.max(0, Math.min(1, (at.x + 1) / 2)) * innerWidth, y: Math.max(0, Math.min(1, (1 - at.y) / 2)) * innerHeight };
     }
 
     afloat(name, list, options) {
@@ -379,8 +370,9 @@ export class View {
             place.add(this.scenery.group);
         }
         this.pickups = PICKUPS.map(kind => ({ kind, list: world.pickups.filter(p => p.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
-        this.floats = ["beach-ball", "crate"].map(kind => ({ kind, list: world.floats.filter(f => f.kind === kind) })).filter(({ kind, list }) => list.length && props.has(kind)).map(({ kind, list }) => ({ kind, ...this.afloat(kind, list, { far: true }) }));
-        for (const { swarm } of [...this.pickups, ...this.floats]) place.add(swarm.group);
+        this.spilt = props.has("zest-segment") ? this.props.swarm("zest-segment", SPILT, { far: true }) : null;
+        if (this.spilt) place.add(this.spilt.group);
+        for (const { swarm } of this.pickups) place.add(swarm.group);
         this.life = new Life(this, world, wildlife);
         place.add(this.life.group);
         this.finale = staged(this, world);
@@ -506,8 +498,14 @@ export class View {
     }
 
     sparkle({ kind, x, z, racer }) {
-        const colors = { "golden-dekopon": [0, 0, 1, 5], "zest-segment": [0, 1], "leaf-shield": [4, 5], "rubber-duck": [0, 5], "dekopon-seed": [0, 1] }[kind] ?? [0, 5];
-        this.sparks.glint(x, racer.craft.y + 0.8, z, colors, kind === "golden-dekopon" ? 34 : 9);
+        const golden = kind === "golden-dekopon";
+        this.sparks.glint(x, racer.craft.y + 0.8, z, golden ? [0, 0, 1, 5] : [0, 1], golden ? 40 : 14);
+    }
+
+    /** Confetti for whoever has just landed a trick, more of it the more kinds there were. */
+    applaud({ racer, tricks, times }) {
+        const { x, y, z, vx, vz } = racer.craft, many = 10 + 14 * Math.max(times, new Set(tricks).size);
+        if (this.near(x, z)) this.sparks.cheer(x, y + 1.2, z, vx * 0.95, vz * 0.95, this.calm ? 8 : Math.min(80, many));
     }
 
     /** Fans, fence, umbrellas, palms and bunting along each stretch of beach. */
@@ -576,8 +574,10 @@ export class View {
         this.crowd?.dispose();
         for (const own of [this.boats, this.rides, this.rim]) own?.dispose();
         this.crowd = this.boats = this.rides = this.rim = null;
-        for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? [], ...this.floats ?? []]) swarm.dispose();
-        this.buoys = this.pickups = this.floats = [];
+        for (const { swarm } of [...this.buoys ?? [], ...this.pickups ?? []]) swarm.dispose();
+        this.spilt?.dispose();
+        this.spilt = null;
+        this.buoys = this.pickups = [];
         this.markers?.dispose();
         this.finale?.dispose?.();
         this.strips?.dispose();
@@ -708,7 +708,6 @@ export class View {
         this.froth.flush();
         const focus = this.focus ?? this.own?.root.position ?? this.watch;
         if (world) this.dressing(dt, race, focus);
-        if (this.duck?.parent) this.bobDuck(time);
         // Where the map is small, more of it goes where he is heading.
         const { vx = 0, vz = 0 } = race?.player.craft ?? {}, { lead } = this.quality;
         wake.update(dt, focus.x + vx * lead, focus.z + vz * lead);
@@ -747,7 +746,6 @@ export class View {
             const yaw = b.yaw + (b.ramp ? 0 : Math.PI), sin = Math.sin(yaw), cos = Math.cos(yaw);
             for (const { x, z, a, b: long, square } of this.feet(name, b.ramp ? 0 : DIP)) froth.ring(b.x + (x * cos + z * sin) * big, b.z + (z * cos - x * sin) * big, yaw, { a: a * big, b: long * big, square }, { wide: b.ramp ? 0.5 : 0.32 * big + (b.kick ?? 0) * 0.4, seed: b.x % 1 });
         }
-        for (const f of race?.floats ?? []) if (near(f.x, f.z) && this.floats.length && Math.abs(f.y - sea.height(f.x, f.z, time)) < 0.3) froth.ring(f.x, f.z, f.yaw, f.kind === "crate" ? { a: 0.42, square: 0.2 } : { a: 0.34 }, { wide: 0.26, seed: f.x % 1 });
     }
 
     /** What the course does by itself. Where things float is settled in render, once the camera has moved. */
@@ -768,7 +766,6 @@ export class View {
         for (const { kind, list } of this.pickups) for (const p of list) {
             const until = race?.taken.get(p.id);
             const gone = this.chase.parted || until !== undefined && (ONCE.has(kind) || until > race.clock);
-            if (kind === "rubber-duck" && !(race && race.fooled(race.player))) { p.shown = 0; continue; }
             p.shown = Math.max(0, Math.min(1, (p.shown ?? 1) + (gone ? -dt * 7 : dt * 3)));
         }
         if (this.crowd) {
@@ -816,17 +813,17 @@ export class View {
             }
             swarm.flush(n);
         }
-        for (const { kind, swarm, wide } of this.floats) {
-            let n = 0, i = -1;
-            for (const f of this.race?.floats ?? []) {
-                if (f.kind !== kind) continue;
-                i++;
-                if (!seen(f.x, f.y, f.z, wide)) continue;
-                euler.set(f.spin * 0.9 + Math.sin(time + i) * 0.08, f.yaw + f.spin * 0.3, 0);
-                swarm.set(n++, m4.compose(pos.set(f.x, f.y, f.z), quat.setFromEuler(euler), size.setScalar(1)));
-            }
-            swarm.flush(n);
+        if (!this.spilt) return;
+        let n = 0;
+        for (const slice of this.race?.spilt ?? []) {
+            if (n === SPILT) break;
+            const { x, z, up } = this.race.drift(slice, time, this.there ??= {}), left = Math.min(1, slice.until - time, (time - slice.born) * 6 + 0.3);
+            if (left <= 0 || !seen(x, up, z, 2)) continue;
+            // Tumbling while it flies, and nodding once it is down.
+            euler.set(up > 0.05 ? time * 11 : Math.sin(time * 3 + n) * 0.25, time * 2.4 + n, 0);
+            this.spilt.set(n++, m4.compose(pos.set(x, sea.height(x, z, time) + 0.75 + up, z), quat.setFromEuler(euler), size.setScalar(left * SIZES["zest-segment"])));
         }
+        this.spilt.flush(n);
     }
 
     render() {

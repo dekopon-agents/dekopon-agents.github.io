@@ -39,16 +39,19 @@ test("a craft reads as the examples say, and packs back to the same bytes", () =
         const got = unpack(bytes(raw)), { craft: c, act } = got;
         for (const [key, by] of Object.entries({ x: 1 / 64, y: 1 / 512, z: 1 / 64, vx: 1 / 512, vy: 1 / 512, vz: 1 / 512, yaw: 1e-4, pitch: 1 / 160, roll: 1 / 160, spin: 1 / 4096, steer: 1 / 254, throttle: 1 / 510, meter: 1 / 510, air: 0.01, wobble: 0.005 })) about(c[key], m[key], by + 1e-9, name + " " + key);
         for (const key of ["steer", "throttle", "brake"]) about(act[key], m.held[key], 0.04, name + " held " + key);
-        assert.equal(c.level, m.level);
         assert.equal(c.trick?.name ?? "none", m.trick);
         if (c.trick) { assert.equal(c.trick.way, m.trick_way); about(c.trick.time, m.trick_time, 0.006, name); }
         about(c.hopRest, m.hop_rest, 0.006, name);
         about(c.down || c.spinout, m.stunned, 0.006, name);
         assert.deepEqual([got.hop, got.boost], [m.hop_tapped, m.boost_tapped]);
-        const flags = { hop: act.hop, boost: act.boost, boosting: c.boosting, flying: c.flying, down: c.down > 0, moved: got.moved, shield: got.shield, perched: Boolean(c.perched) };
-        assert.deepEqual(Object.keys(flags).filter(key => flags[key]).sort(), [...m.flags].sort());
-        const again = pack(c, { act, moved: got.moved, shield: got.shield, hop: got.hop ?? undefined, boost: got.boost ?? undefined });
-        assert.equal(hex(again.subarray(0, 31)), raw, name);
+        const flags = { hop: act.hop, boost: act.boost, boosting: c.boosting, flying: c.flying, down: c.down > 0, moved: got.moved, perched: Boolean(c.perched) };
+        assert.deepEqual(Object.keys(flags).filter(key => flags[key]).sort(), m.flags.filter(flag => flag !== "shield").sort());
+        const again = pack(c, { act, moved: got.moved, hop: got.hop ?? undefined, boost: got.boost ?? undefined });
+        // Bits 6 and 8 to 10 of the flags once held a shield and a level, and are left empty now.
+        const want = bytes(raw);
+        want[22] &= ~64;
+        want[23] &= ~7;
+        assert.equal(hex(again.subarray(0, 31)), hex(want), name);
     }
 });
 
@@ -65,7 +68,7 @@ test("no bytes and no message can break the game", () => {
     for (let i = 0; i < 30000; i++) {
         const { craft: c, act, travelled } = unpack(some(i % 65));
         for (const [key, value] of Object.entries(c)) if (typeof value === "number") assert.ok(Number.isFinite(value) && Math.abs(value) < 1100, key + " " + value);
-        assert.ok(c.level <= 5 && c.meter <= 1 && Math.abs(act.steer) <= 1 && act.throttle <= 1 && (travelled === null || Math.abs(travelled) < 40000));
+        assert.ok(c.meter <= 1 && Math.abs(act.steer) <= 1 && act.throttle <= 1 && (travelled === null || Math.abs(travelled) < 40000));
         const got = packet(some(i % 90));
         if (got?.crafts) for (const craft of got.crafts) assert.ok(craft.seat < 8 && craft.body.length <= 64);
         const own = some(4 + i % 80);
@@ -370,14 +373,14 @@ test("a course that changes under everybody is told apart from a race that start
 });
 
 test("options survive the trip, and nothing sent as options can do more than turn one on or off", () => {
-    const usual = { night: false, botanical: false, items: true };
+    const usual = { night: false, botanical: false, items: true, glassy: false, big: false };
     assert.equal(writeOptions(usual), "");
-    for (const night of [true, false]) for (const botanical of [true, false]) for (const items of [true, false]) {
-        const options = { night, botanical, items }, text = writeOptions(options);
+    for (const night of [true, false]) for (const botanical of [true, false]) for (const items of [true, false]) for (const [glassy, big] of [[false, false], [true, false], [false, true]]) {
+        const options = { night, botanical, items, glassy, big }, text = writeOptions(options);
         assert.deepEqual(readOptions(text), options);
         assert.ok(text.length <= 256);
         // The same choice is always the same text, or the server would have everybody load again.
-        assert.equal(writeOptions({ items, botanical, night, else: 1 }), text);
+        assert.equal(writeOptions({ big, glassy, items, botanical, night, else: 1 }), text);
     }
     for (const more of [undefined, null, "", "{", "null", "7", '"night"', "[]", "[true]", "{}", '{"night":1,"items":"no","botanical":null}', '{"__proto__":{"night":true}}', '{"constructor":true}', "[".repeat(256), 7, {}]) assert.deepEqual(readOptions(more), usual, String(more));
     assert.deepEqual(readOptions('{"night":true,"fog":true,"items":{}}'), { ...usual, night: true });
