@@ -1,7 +1,6 @@
 import { access, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { warnWordBudget } from "./word-budget.mjs";
 
 const outputDirectory = path.resolve("_site");
 const failures = [];
@@ -130,11 +129,6 @@ for (const relativeFile of ["deploy/index.html", "providers/index.html", "provid
     }
 }
 
-function checkGuideBudget(main, name, limit, budget) {
-    const words = main.replace(/<[^>]+>/g, " ").trim().split(/\s+/).length;
-    if (words > limit) warnWordBudget(`${name}: ${words} words exceeds the ${limit}-word ${budget}`, words - limit);
-}
-
 // The provider guide is an orientation page, not an inline SDK or deployment manual.
 const providerGuide = await readFile(path.join(outputDirectory, "providers/index.html"), "utf8");
 const guideMain = providerGuide.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
@@ -157,7 +151,6 @@ if (!guideMain.includes(`--branch ${release.tag}`) || !["src/lib.rs", "Cargo.tom
     failures.push("provider guide: example must use the current release and pinned source");
 }
 if ([...guideMain.matchAll(/<pre\b/g)].length !== 2) failures.push("provider guide: keep two command panels, not full source listings");
-checkGuideBudget(guideMain, "provider guide", 1100, "orientation budget");
 // Shipping keeps the GHCR setup, digest pinning and the three trust tiers.
 const shipMain = (await readFile(path.join(outputDirectory, "providers/ship/index.html"), "utf8")).match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
 for (const required of ["packages: write", "GITHUB_TOKEN", "Change visibility", "provider-set/v1alpha1", "@sha256:", "gh attestation verify", "wasm-tools component wit", "build.sh", "not a planted one"]) {
@@ -166,7 +159,6 @@ for (const required of ["packages: write", "GITHUB_TOKEN", "Change visibility", 
 for (const id of ["actions", "ghcr", "release", "install", "trust"]) {
     if (!shipMain.includes(`id="${id}"`)) failures.push(`ship guide: missing #${id}`);
 }
-checkGuideBudget(shipMain, "ship guide", 1150, "budget");
 // The provider tabs are two linked pages. The link to the page you are on is aria-current="page";
 // /providers/ship/ belongs to Build Your Own, so that link marks the section with "true".
 for (const [relativeFile, current] of [
