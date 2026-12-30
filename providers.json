@@ -1,23 +1,24 @@
 {
-  "snapshotDate": "31 October 2026",
-  "sourcesNote": "Each entry's sources name the file:line on the provider repository's main branch at the commit given, read on the snapshot date. Release is the newest tag from git ls-remote --tags; oci was checked with an anonymous GHCR manifest request for that version.",
+  "snapshotDate": "30 December 2026",
+  "sourcesNote": "scripts/repin.mjs writes each release from GitHub and dates the snapshot when any release changes. Each row cites files and lines at the tagged commit reviewed by hand. The OCI source names the registry manifest checked for that review.",
   "providers": [
     {
       "repo": "dekopon-provider-gh",
       "command": [
         "gh"
       ],
-      "release": "v0.13.0",
-      "description": "Calls fixed GitHub endpoints for repos, pull requests and issues; no raw API passthrough.",
-      "needs": "A GitHub PAT or App installation token, injected by the broker for api.github.com.",
+      "release": "v0.46.0",
+      "description": "Reads and updates GitHub pull requests, issues and Actions runs. The optional GraphQL grant lets the agent use the token’s full GraphQL permissions.",
+      "needs": "A personal access token or GitHub App installation token that the broker binds to the GitHub API.",
       "oci": "ghcr.io/dekopon-agents/provider-gh",
       "sources": {
-        "commit": "edbf41d4e56d",
-        "command": "src/lib.rs:173; README.md:13",
-        "description": "Cargo.toml:9; README.md:5-8",
-        "needs": "README.md:172-188",
-        "oci": "README.md:299; ghcr.io/v2/dekopon-agents/provider-gh/manifests/0.13.0 200"
+        "commit": "c79f894d3a46",
+        "command": "src/lib.rs:203",
+        "description": "README.md:233-244,302-327",
+        "needs": "README.md:399-428",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-gh/manifests/0.46.0"
       },
+      "guideRelease": "v0.13.0",
       "manifestDigest": "sha256:48cad066565720782f0dc933cbda4ab6fe7f5ea6ce6e08a1e58673a433582a72"
     },
     {
@@ -25,16 +26,16 @@
       "command": [
         "exa"
       ],
-      "release": "v0.4.0",
-      "description": "Runs Exa web search, contents and answer requests; every call is billable.",
-      "needs": "An Exa API key, injected as a Bearer token for api.exa.ai.",
+      "release": "v0.9.0",
+      "description": "Searches the web, fetches page contents and answers questions through Exa. Each request is billable.",
+      "needs": "An Exa API key that the broker sends as a bearer token to api.exa.ai.",
       "oci": "ghcr.io/dekopon-agents/provider-exa-search",
       "sources": {
-        "commit": "4672caad06fa",
-        "command": "src/lib.rs:46; README.md:3",
-        "description": "README.md:3; README.md:23",
-        "needs": "README.md:23",
-        "oci": "ghcr.io/v2/dekopon-agents/provider-exa-search/manifests/0.4.0 200 (README names no OCI path)"
+        "commit": "5598f0733605",
+        "command": "src/lib.rs:48",
+        "description": "README.md:13",
+        "needs": "README.md:13,35-36",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-exa-search/manifests/0.9.0"
       }
     },
     {
@@ -42,16 +43,16 @@
       "command": [
         "python"
       ],
-      "release": "v0.10.0",
-      "description": "Runs Python in a fresh RustPython interpreter per call; selected modules, no pip.",
-      "needs": "Nothing for pure scripts; HTTP hosts you allow (no credential), and storage for python sql.",
+      "release": "v0.24.0",
+      "description": "Runs each script in a fresh RustPython interpreter with selected modules and no pip.",
+      "needs": "No extra grants for pure scripts. Grant HTTP or child scripts separately, and read-write storage for python sql.",
       "oci": "ghcr.io/dekopon-agents/provider-python",
       "sources": {
-        "commit": "6fac468a79bc",
-        "command": "src/lib.rs:82; tests/broker.rs:24; README.md:21-22",
-        "description": "Cargo.toml:9; README.md:5-7; README.md:270-273; README.md:331-332",
-        "needs": "README.md:29-30; README.md:34-38; README.md:153-161",
-        "oci": "ghcr.io/v2/dekopon-agents/provider-python/manifests/0.10.0 200 (README names no OCI path)"
+        "commit": "3dc6fc3623fb",
+        "command": "src/lib.rs:36,81",
+        "description": "README.md:3-7,473-475",
+        "needs": "README.md:30-42,246-247,348-352,473-475",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-python/manifests/0.24.0"
       }
     },
     {
@@ -59,16 +60,16 @@
       "command": [
         "rg"
       ],
-      "release": "v0.6.1",
-      "description": "Searches piped stdin with ripgrep-style flags; it opens no files.",
-      "needs": "Nothing: no network, storage or file access.",
+      "release": "v0.15.0",
+      "description": "Searches piped text or the conversation’s workspace. It can also list workspace files.",
+      "needs": "Read-only workspace access for files. Piped text needs no storage grant.",
       "oci": "ghcr.io/dekopon-agents/provider-ripgrep",
       "sources": {
-        "commit": "0129c4ce0bf1",
-        "command": "src/commands.rs:11; src/lib.rs:83; README.md:13",
-        "description": "Cargo.toml:9; README.md:3; README.md:13",
-        "needs": "README.md:3",
-        "oci": "ghcr.io/v2/dekopon-agents/provider-ripgrep/manifests/0.6.1 200 (README names no OCI path)"
+        "commit": "bb661cb339fd",
+        "command": "src/lib.rs:100",
+        "description": "README.md:3-6,20",
+        "needs": "README.md:5-6",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-ripgrep/manifests/0.15.0"
       }
     },
     {
@@ -76,16 +77,16 @@
       "command": [
         "curl"
       ],
-      "release": "v0.6.1",
-      "description": "Sends one bounded GET to a host you allow; the grant covers every path there.",
-      "needs": "Hosts you allow, no credential; optionally a secret you bind and name by DRN.",
+      "release": "v0.11.0",
+      "description": "Sends one bounded HTTP GET. Without a login, the grant covers every path and query on the host.",
+      "needs": "A host you allow. You can bind a default credential or let the agent choose one by name.",
       "oci": "ghcr.io/dekopon-agents/provider-curl",
       "sources": {
-        "commit": "26c7e31a7ba0",
-        "command": "src/lib.rs:46; README.md:10",
-        "description": "Cargo.toml:9; README.md:3; README.md:40-42; README.md:52-54; README.md:186",
-        "needs": "README.md:40; README.md:48-49; README.md:154-170",
-        "oci": "README.md:237-238; ghcr.io/v2/dekopon-agents/provider-curl/manifests/0.6.1 200"
+        "commit": "d2f4792686ad",
+        "command": "src/lib.rs:47",
+        "description": "src/lib.rs:48; README.md:189-192",
+        "needs": "README.md:150-162,189-192",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-curl/manifests/0.11.0"
       }
     },
     {
@@ -93,16 +94,16 @@
       "command": [
         "turso"
       ],
-      "release": "v0.7.0",
-      "description": "Runs SQLite-compatible SQL on broker-owned files; trip the write budget and you lose the database.",
-      "needs": "A storage grant: the namespace it opens, its byte budgets and quota.",
+      "release": "v0.14.0",
+      "description": "Runs SQLite-compatible SQL on broker-owned files. A full database can block even reads.",
+      "needs": "An attested chat and read-write storage, even for queries. Choose a personal, channel or team database.",
       "oci": "ghcr.io/dekopon-agents/provider-turso-sql",
       "sources": {
-        "commit": "ff34b895fbaf",
-        "command": "src/component.rs:81; README.md:42",
-        "description": "Cargo.toml:10; README.md:3; README.md:34-40",
-        "needs": "README.md:115-117",
-        "oci": "README.md:245; ghcr.io/v2/dekopon-agents/provider-turso-sql/manifests/0.7.0 200"
+        "commit": "a3c0d6db6905",
+        "command": "src/component.rs:104",
+        "description": "README.md:3,80-82",
+        "needs": "README.md:186-205",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-turso-sql/manifests/0.14.0"
       }
     },
     {
@@ -110,16 +111,16 @@
       "command": [
         "image"
       ],
-      "release": "v0.6.0",
-      "description": "Generates or edits PNG images on a ChatGPT subscription; each call spends quota.",
-      "needs": "A ChatGPT subscription credential for chatgpt.com and an asset attach grant; asset send delivers the image.",
+      "release": "v0.11.0",
+      "description": "Generates or edits an image and attaches a PNG. Each call spends ChatGPT quota.",
+      "needs": "A ChatGPT subscription credential bound to chatgpt.com and permission to attach assets. Sending the image takes a separate grant.",
       "oci": "ghcr.io/dekopon-agents/provider-gpt-image",
       "sources": {
-        "commit": "49dceff143a3",
-        "command": "src/lib.rs:52; src/commands.rs:9; README.md:42-43",
-        "description": "Cargo.toml:9; README.md:6; README.md:8-9; README.md:48",
-        "needs": "README.md:96-104; README.md:115-130; README.md:64-66",
-        "oci": "README.md:191-192; ghcr.io/v2/dekopon-agents/provider-gpt-image/manifests/0.6.0 200"
+        "commit": "188a50dbd5d7",
+        "command": "src/lib.rs:52",
+        "description": "src/lib.rs:53; README.md:6-9,48-53",
+        "needs": "README.md:65-69,95-108,113",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-gpt-image/manifests/0.11.0"
       }
     },
     {
@@ -127,50 +128,34 @@
       "command": [
         "wikipedia"
       ],
-      "release": "v0.8.0",
-      "description": "Searches Wikipedia and reads one bounded lead, outline or section at a time; read-only.",
-      "needs": "One exact Wikipedia host, such as en.wikipedia.org; no credential.",
+      "release": "v0.13.0",
+      "description": "Searches Wikipedia, reads article leads and sections, and lists headings and links.",
+      "needs": "HTTPS GET access to one Wikipedia host, such as en.wikipedia.org. No credential.",
       "oci": "ghcr.io/dekopon-agents/provider-mediawiki",
       "sources": {
-        "commit": "c4280645935a",
-        "command": "src/lib.rs:83; README.md:3; README.md:23",
-        "description": "Cargo.toml:9; README.md:3-11",
-        "needs": "README.md:155; README.md:170; README.md:216",
-        "oci": "README.md:141; ghcr.io/v2/dekopon-agents/provider-mediawiki/manifests/0.8.0 200"
-      }
-    },
-    {
-      "repo": "dekopon-provider-memory-chat",
-      "command": [
-        "memory"
-      ],
-      "release": "v0.6.1",
-      "description": "Reads recent turns or literal matches from this chat’s memory; only the broker writes it.",
-      "needs": "Broker-owned JSONL storage and a chat namespace.",
-      "oci": "ghcr.io/dekopon-agents/provider-memory-chat",
-      "sources": {
-        "commit": "285521f953f3",
-        "command": "src/lib.rs:17; src/lib.rs:133; README.md:21",
-        "description": "Cargo.toml:9; README.md:3; README.md:9; README.md:21; README.md:27",
-        "needs": "README.md:11; README.md:33",
-        "oci": "README.md:37; ghcr.io/v2/dekopon-agents/provider-memory-chat/manifests/0.6.1 200"
+        "commit": "8b5c41661b3e",
+        "command": "src/lib.rs:83",
+        "description": "README.md:3-13",
+        "needs": "README.md:75-89",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-mediawiki/manifests/0.13.0"
       }
     },
     {
       "repo": "dekopon-provider-vm",
       "command": [
-        "ssh"
+        "ssh",
+        "scp"
       ],
-      "release": "v0.6.0",
-      "description": "Runs literal argv in a vm-runner Firecracker jail you operate; it isn’t SSH.",
-      "needs": "A vm-runner endpoint in provider settings and a bearer secret named by DRN.",
+      "release": "v0.16.0",
+      "description": "Runs commands in a VM and copies files between the VM and your chat or workspace. Neither command uses SSH.",
+      "needs": "A vm-runner endpoint and bearer token. Workspace copies need read-write access. Copies out also need permission to attach assets.",
       "oci": "ghcr.io/dekopon-agents/provider-vm",
       "sources": {
-        "commit": "165f7e5f28a3",
-        "command": "src/lib.rs:148; src/tests.rs:33; README.md:3",
-        "description": "Cargo.toml:9; README.md:3-4; README.md:13-15",
-        "needs": "README.md:26-31",
-        "oci": "README.md:98-99; ghcr.io/v2/dekopon-agents/provider-vm/manifests/0.6.0 200"
+        "commit": "0949d296696c",
+        "command": "src/lib.rs:85-92",
+        "description": "README.md:3-16,22-24",
+        "needs": "README.md:115-132,146-167",
+        "oci": "ghcr.io/v2/dekopon-agents/provider-vm/manifests/0.16.0"
       }
     }
   ]

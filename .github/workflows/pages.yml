@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   repin:
-    name: Pin the latest core release
+    name: Pin core and provider releases
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -50,7 +50,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Derive the pin from the release
+      - name: Refresh core and provider pins
         id: pin
         run: node scripts/repin.mjs ${PIN_TAG:+--tag "$PIN_TAG"}
 
@@ -79,7 +79,7 @@ jobs:
           if [ "$CHANGED" = true ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -qm "chore(release): pin core $TAG" -- src/_data/release.json src/_data/providerSdk.json
+            git commit -qm "chore(release): refresh core $TAG and provider pins" -- src/_data/release.json src/_data/providerSdk.json providers.json
             git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

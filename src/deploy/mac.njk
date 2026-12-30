@@ -141,7 +141,7 @@ ls -ld / /usr /usr/local /usr/local/etc /usr/local/etc/dekopon /usr/local/var /u
 <section id="provider">
 <h2>4. One attested GitHub provider component</h2>
 <p>Download and verify the provider; step 8 uses it:</p>
-<pre aria-label="provider" tabindex="0"><code>gh release download {{ ghProvider.release }} -R dekopon-agents/dekopon-provider-gh -p 'gh-provider.wasm*'
+<pre aria-label="provider" tabindex="0"><code>gh release download {{ ghProvider.guideRelease }} -R dekopon-agents/dekopon-provider-gh -p 'gh-provider.wasm*'
 shasum -a 256 -c gh-provider.wasm.sha256
 gh attestation verify --repo dekopon-agents/dekopon-provider-gh \
   --signer-repo dekopon-agents/provider-workflows gh-provider.wasm</code></pre>
@@ -162,7 +162,7 @@ gh attestation verify --repo dekopon-agents/dekopon-provider-gh \
 <h2>6. A GitHub token and a capped OpenRouter key</h2>
 <p>Create the token at <strong>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> or <strong>Tokens (classic) → Generate new token</strong>, set an expiration date, and copy it:</p>
 <ul>
-<li><strong>Best practice: fine-grained.</strong> Set the resource owner to your organization, select the repositories, and grant read-only <strong>Pull requests</strong> and <strong>Contents</strong> (<a href="https://github.com/dekopon-agents/dekopon-provider-gh/blob/{{ ghProvider.release }}/README.md#credentials-and-authentication-status">what step 8 needs ↗</a>); an organization owner approves it if required. It has no Checks permission, so <code>gh pr checks</code> fails; one token reaches one owner.</li>
+<li><strong>Best practice: fine-grained.</strong> Set the resource owner to your organization, select the repositories, and grant read-only <strong>Pull requests</strong> and <strong>Contents</strong> (<a href="https://github.com/dekopon-agents/dekopon-provider-gh/blob/{{ ghProvider.guideRelease }}/README.md#credentials-and-authentication-status">what step 8 needs ↗</a>); an organization owner approves it if required. It has no Checks permission, so <code>gh pr checks</code> fails; one token reaches one owner.</li>
 <li><strong>Pragmatist: classic.</strong> Scope <code>repo</code>; for SSO, choose <strong>Configure SSO → Authorize</strong>. Step 8's <a href="#config"><code>forbid</code></a> narrows what the broker sends, a worked example; <a href="{{ core }}authorization.md#each-outbound-request-is-checked-again">all the downscoping controls ↗</a> and <a href="{{ core }}authorization.md#example">an example policy ↗</a> are in core docs. <code>repo</code> reaches every repository you can; whoever steals the token can write.</li>
 </ul>
 <p>Create the key at <strong>OpenRouter → Keys → Create</strong>:</p>
