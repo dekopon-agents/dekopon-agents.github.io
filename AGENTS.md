@@ -61,9 +61,6 @@ On this site:
   release.
 - Links to core's `main` aren't checked. Look at them when core renames a heading.
 - Keep an old address or anchor working when you move a page.
-- **Word budget.** `check-voice.mjs` warns when the rendered technical pages exceed their shared
-  budget. It skips the landing page, `404`, the two games and the "Guide moved" stubs.
-  `check-site.mjs` warns separately for the provider and ship guides. Neither warning blocks publication.
 
 ## What pages may claim
 
@@ -92,7 +89,6 @@ tighter one wins. The landing page is the exception: it stays playful and witty,
 ## Check and publish
 
 `npm test` holds some sentences in place. When you mean to remove one, change the check in the same
-pull request. It warns when the technical pages exceed their word budget and lists history words for
-review.
+pull request. It lists history words for review.
 
 A merge to `main` publishes the site. Then look at the live page.
