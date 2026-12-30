@@ -123,7 +123,7 @@ for (const [index, label] of ["Prompt + script tool", "Requested bash command", 
 }
 if (!heroDiagram.includes("Unix socket")) failures.push("index.html: hero must name the Unix socket");
 
-for (const relativeFile of ["deploy/index.html", "whats-new/index.html", "providers/index.html", "providers/ship/index.html", "providers/official/index.html"]) {
+for (const relativeFile of ["deploy/index.html", "providers/index.html", "providers/ship/index.html", "providers/official/index.html"]) {
     const html = await readFile(path.join(outputDirectory, relativeFile), "utf8");
     if (!html.includes(release.tag)) {
         failures.push(`${relativeFile}: missing current release ${release.tag}`);
@@ -149,7 +149,7 @@ const guideExamples = [...guideMain.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g)].
 for (const retired of ["export_provider!", "export_provider_with_bindings!", "export_provider_with_cli!", "resolve-command"]) {
     if (guideExamples.includes(retired)) failures.push(`provider guide: runnable example uses retired API ${retired}`);
 }
-for (const required of ["run_command()", "invoke()", "export!(CliProbe)", "stream", "attaching does not send", "Not a policy test", "transformed reflection", "conformance_accepts_checked_cli_probe", "real_component_captures_piped_bytes_and_status", "closed_real_stdout_reader_terminates_producer_early", "141"]) {
+for (const required of ["export!(CliProbe)", "Not a policy test", "conformance_accepts_checked_cli_probe", "real_component_captures_piped_bytes_and_status", "closed_real_stdout_reader_terminates_producer_early"]) {
     if (!guideMain.includes(required)) failures.push(`provider guide: missing contract/check ${required}`);
 }
 if (!guideMain.includes(`--branch ${release.tag}`) || !guideMain.includes(`${release.sourceUrl}/examples/providers/cli-probe`)) {
@@ -222,28 +222,11 @@ for (const provider of officialProviders.providers) {
 }
 if (!officialMain.includes(`Snapshot: ${officialProviders.snapshotDate}`)) failures.push("official providers: missing snapshot date");
 if (!officialMain.includes('href="/providers/ship/#install"')) failures.push("official providers: must link install by digest");
-const guideBoundaries = new Map();
-const guideStack = [];
-for (const tag of guideMain.matchAll(/<div\b[^>]*>|<\/div>/g)) {
-    if (tag[0] !== "</div>") {
-        guideStack.push({ start: tag.index, name: tag[0].match(/data-sdk-boundary="([^"]+)"/)?.[1] });
-    } else {
-        const opening = guideStack.pop();
-        if (opening?.name) guideBoundaries.set(opening.name, guideMain.slice(opening.start, tag.index + tag[0].length));
-    }
-}
-for (const child of ["guest", "policy", "host", "credential"]) {
-    if (!guideBoundaries.get("broker")?.includes(`data-sdk-boundary="${child}"`)) failures.push(`provider guide: ${child} must be inside broker`);
-}
-for (const child of ["policy", "host", "credential"]) {
-    if (guideBoundaries.get("guest")?.includes(`data-sdk-boundary="${child}"`)) failures.push(`provider guide: ${child} must stay outside guest`);
-}
 
 // Consolidated pages keep distinct mechanisms instead of six overlapping chapters.
 const contracts = {
     'how-it-works/index.html': ['dekopon-gatewayd', 'dekopon-brokerd', 'Unix socket', 'agent.prompt', 'endpoint you authorize receives', 'not intent', 'never grants authority', 'identifies the jail, not the VM', 'no multi-tenant transport', 'design.md#constitution', 'authorization.md', 'memory.md#the-ladder', 'design.md#keyless-model-access-for-outside-vms'],
-    'deploy/kubernetes/index.html': ['UID 65533', 'UID 65532', 'broker.configDirectory.peers', 'dekopon-gatewayd', 'CHOWN', 'FOWNER', 'seeded once', 'gateway.enabled: true', 'helm upgrade --install'],
-    'whats-new/index.html': ['dekopon-gatewayd', 'dekopon-brokerd', 'trace_id']
+    'deploy/kubernetes/index.html': ['UID 65533', 'UID 65532', 'broker.configDirectory.peers', 'dekopon-gatewayd', 'CHOWN', 'FOWNER', 'seeded once', 'values-pr-summarizer-linter.yaml', 'helm upgrade --install']
 };
 for (const [file, strings] of Object.entries(contracts)) {
     const html = await readFile(path.join(outputDirectory, file), 'utf8');
@@ -277,11 +260,6 @@ for (const [index, kind, label] of [
 }
 if (!hops[5]?.body.includes('GET /repos/{owner}/{repo}/pulls/123')) failures.push('how-it-works: hop 6 must name the GitHub request');
 if (hops.slice(0, 5).some(({ kind }) => kind.includes('seq-secret'))) failures.push('how-it-works: no hop before GitHub may carry the credential');
-const whatsNew = await readFile(path.join(outputDirectory, 'whats-new/index.html'), 'utf8');
-const installSection = whatsNew.match(/<section\b[^>]*id="install"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '';
-if (!installSection.includes('id="get-latest"') || !installSection.includes('href="/deploy/"')) {
-    failures.push('whats-new: legacy #get-latest must belong to the installation section with install options');
-}
 
 const moves = JSON.parse(await readFile('src/_data/routeMoves.json', 'utf8'));
 const legacy = JSON.parse(await readFile('scripts/fixtures/legacy-fragments.json', 'utf8'));

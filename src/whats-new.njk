@@ -1,38 +1,17 @@
 ---
 layout: layouts/base.njk
-pageTitle: Both log files carry the trace ID — Dekopon
-pageDescription: In the current Dekopon release, gateway and broker log records carry trace and span IDs without a telemetry block, so one message can be followed across both logs.
+pageTitle: Release notes moved — Dekopon
+pageDescription: Dekopon's release notes are on GitHub.
 bodyClass: technical-page
-technicalPage: true
-ogType: article
+eleventyExcludeFromCollections: true
 ---
-{% set source = whatsNew.sourceUrl %}
-<article class="shell field-guide">
-<header class="guide-intro">
-<p class="guide-baseline"><a href="/how-it-works/">How it works</a> · <a href="{{ whatsNew.url }}">{{ whatsNew.tag }}</a> · pre-production</p>
-<h1>Both log files carry the trace ID</h1>
-<p>With {{ whatsNew.tag }}, console records from <code>dekopon-gatewayd</code> and <code>dekopon-brokerd</code> carry <code>trace_id</code> and <code>span_id</code>, with or without a <code>telemetry</code> block. Search both log files for one ID to follow a message from chat to capability decision.</p>
-</header>
-<p class="release-receipt"><strong>{{ whatsNew.tag }}</strong> · {{ whatsNew.date }} · <a href="{{ whatsNew.url }}">Release notes ↗</a> · <a href="{{ source }}">{{ whatsNew.shortRevision }}</a></p>
-
-<section id="changes"><span class="compat-anchor" id="release-summary-title" aria-hidden="true"></span><span class="compat-anchor" id="migration" aria-hidden="true"></span><span class="compat-anchor" id="release-details-title" aria-hidden="true"></span><span class="compat-anchor" id="release-path-title" aria-hidden="true"></span>
-<h2>Two changes, no new configuration</h2>
-<div class="guide-table" tabindex="0" role="region" aria-label="Changes in this release">
-<table><thead><tr><th scope="col">Change</th><th scope="col">What you get</th></tr></thead><tbody>
-<tr><th scope="row">Trace IDs without an exporter</th><td data-label="What you get">A Mac with no collector can still join a gateway record to the broker decision it caused. The log level stays where you set it.</td></tr>
-<tr><th scope="row">Non-DRN wake lines stop the gateway</th><td data-label="What you get">A wake store line whose subject isn't a DRN fails the gateway at start with its line number, as any corrupt line does.</td></tr>
-</tbody></table>
-</div>
-</section>
-
-<section id="limits"><span class="compat-anchor" id="release-scope-title" aria-hidden="true"></span>
-<h2>A rollback is a binary swap</h2>
-<p>No configuration or stored format changed, so swapping both daemons back is the whole rollback. Upgrade and roll back <code>dekopon-gatewayd</code> and <code>dekopon-brokerd</code> together.</p>
-</section>
-
-<section id="install"><span class="compat-anchor" id="get-latest" aria-hidden="true"></span><span class="compat-anchor" id="release-install-title" aria-hidden="true"></span>
-<h2>Chart {{ whatsNew.chart.publishedVersion }} deploys application {{ whatsNew.chart.publishedAppVersion }}</h2>
-<p>The release archives and the image carry both daemons and <code>dekopon-console</code>. Upgrade the two daemons together, from one release.</p>
-<p><a class="button button-primary" href="/deploy/">Install options →</a> <a href="{{ source }}/CHANGELOG.md">Full changelog ↗</a></p>
-</section>
+<article class="shell field-guide"><h1>The release notes are on GitHub.</h1>
+<p><a data-move-default href="{{ site.releases }}">Read the release notes ↗</a></p>
+<nav class="moved-links" aria-label="Moved sections">
+<a id="get-latest" data-move-fragment href="/deploy/">Install →</a>
+<a id="limits" data-move-fragment href="/how-it-works/#limits">Limits →</a>
+<a id="install" data-move-fragment href="/deploy/" hidden>Install</a>
+<a id="release-install-title" data-move-fragment href="/deploy/" hidden>Install</a>
+<a id="release-scope-title" data-move-fragment href="/how-it-works/#limits" hidden>Limits</a>
+</nav>
 </article>

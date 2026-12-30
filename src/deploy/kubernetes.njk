@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.njk
 pageTitle: Dekopon on Kubernetes — Dekopon
-pageDescription: Install the broker alone and probe it, then map the gateway's UID at the broker and enable chat.
+pageDescription: Install the broker alone and probe it, then turn it into a Slack agent that reads and comments on pull requests.
 bodyClass: technical-page
 technicalPage: true
 ogType: article
@@ -11,14 +11,14 @@ ogType: article
 <header class="guide-intro">
 <p class="guide-baseline"><a href="/deploy/">Install options</a> · <a href="{{ release.url }}">{{ release.tag }}</a> · pre-production</p>
 <h1>Dekopon on Kubernetes</h1>
-<p>One pod runs the broker as UID 65532 and the gateway as UID 65533, joined by one Unix socket. Peer authentication and descriptor passing need one kernel, so don't split the daemons across pods or scale them against one state claim.</p>
+<p>One pod runs the broker as UID 65532 and the gateway as UID 65533, joined by one Unix socket. The two need one kernel, so don't split them across pods, and don't scale the pod.</p>
 <p>Coming from OpenClaw or Hermes? <a href="/deploy/mac/">Run on a Mac</a>.</p>
 </header>
 <nav class="guide-jumps" aria-label="On this page"><a href="#install">Install and probe</a><a href="#gateway">Enable chat</a><a href="#providers">Add providers</a><a href="#upgrade">Upgrade</a>
 </nav>
 <section id="install"><span class="compat-anchor" id="status" aria-hidden="true"></span><span class="compat-anchor" id="startup" aria-hidden="true"></span>
 <h2>Chart {{ release.chart.publishedVersion }} · application {{ release.chart.publishedAppVersion }}</h2>
-<p>You need native sidecars, a ReadWriteOnce StorageClass and a namespace that admits a root init container with only <code>CHOWN</code> and <code>FOWNER</code>: Pod Security <code>baseline</code>, not <code>restricted</code>. That container copies the broker's files, which the broker refuses as Kubernetes mounts them. <a href="{{ deploy }}#kubernetes">What the values don't make obvious ↗</a></p>
+<p>You need native sidecars, a ReadWriteOnce StorageClass and a namespace that admits a root init container with only <code>CHOWN</code> and <code>FOWNER</code>: Pod Security <code>baseline</code>, not <code>restricted</code>.</p>
 <p>This installs the broker alone, with its read-only CLI probe and no credentials. Read <code>rendered.yaml</code> before you install.</p>
 <pre tabindex="0" aria-label="Install the default broker and check its socket"><code># Set these two values for your cluster.
 export KUBE_CONTEXT=your-context
@@ -42,33 +42,38 @@ kubectl --context="$KUBE_CONTEXT" -n dekopon exec deployment/dekopon \
 <p><strong>Expected:</strong> the probe exits 0 with no output. The default broker grants nothing, so it has nothing to run.</p>
 </section>
 <section id="gateway"><span class="compat-anchor" id="pod" aria-hidden="true"></span><span class="compat-anchor" id="security" aria-hidden="true"></span><span class="compat-anchor" id="one-pod" aria-hidden="true"></span><span class="compat-anchor" id="files" aria-hidden="true"></span>
-<h2>Chat starts when the broker maps UID 65533</h2>
-<p><a href="{{ site.repository }}/tree/main/examples/conditional-write">examples/conditional-write ↗</a> has a broker configuration, Cedar policy, gateway configuration and catalog for one Slack sender. Fence outbound requests with a <a href="{{ release.sourceUrl }}/docs/authorization.md#example"><code>forbid</code> on <code>context.request</code> ↗</a>. The example runs both daemons as one local user, so adapt it to the pod:</p>
-<ul>
-<li>In the broker configuration, set <code>socketPath: /run/dekopon/broker.sock</code> and point the provider at <code>/opt/dekopon/providers/http-probe-provider.wasm</code>, which the image bakes.</li>
-<li>Delete its <code>identities</code> entry: the chart's peers file maps the gateway. To keep that entry's narrow <code>namespaces</code>, set <code>broker.configDirectory.peers: false</code> and change its UID to 65533 instead.</li>
-<li>In the gateway configuration, set <code>broker.socketPath: /run/dekopon/broker.sock</code> and <code>broker.serverUid: 65532</code>. A wrong broker socket path shows up only as a failing startup probe.</li>
-</ul>
-<p>Then:</p>
+<h2>From the sample to a Slack agent</h2>
 <ol>
-<li><strong>Map the gateway at the broker.</strong> Put the broker's <code>*.yaml</code> and <code>*.cedar</code> files in a ConfigMap and name it in <code>broker.configDirectory.configMap</code>. With <code>broker.configDirectory.peers</code>, on by default, the chart maps UID 65533 to the principal <code>dekopon-gatewayd</code> with an attestor grant. Without that mapping the broker refuses the gateway.</li>
-<li><strong>Enable the gateway.</strong> Set <code>gateway.enabled: true</code> with <code>gateway.config</code> and <code>gateway.catalog</code>. The chart names any key you still owe.</li>
-<li><strong>Give each daemon only its own credentials.</strong> Chat and model tokens go in Secrets that <code>gateway.env</code> references; provider tokens go in Secrets mounted through <code>broker.secretSourceVolumes</code>, which the secret map in <code>broker.secretMap</code> names. A token typed into Helm values lands in the release, where <code>helm get values</code> prints it.</li>
-<li><strong>Prove a real turn.</strong> Send a chat message that invokes a harmless granted capability, then <a href="/how-it-works/#trace">find its decision and execution records</a>. A passing probe doesn't prove the model, chat service or provider credentials work.</li>
+<li>Copy the chart's <a href="{{ release.sourceUrl }}/charts/dekopon/values-pr-summarizer-linter.yaml">sample values ↗</a> to <code>my-values.yaml</code>: a Slack agent that reads and comments on pull requests in one GitHub organization.</li>
+<li><a href="{{ deploy }}#slack">Create the Slack app ↗</a>.</li>
+<li>Create what its comments ask for: the provider set, the secret map, and the Secrets its <code>env</code> entries name. Its <code>kubectl</code> commands leave out <code>--context="$KUBE_CONTEXT" -n dekopon</code>, so add that to each. The install above already made the state claim, <code>dekopon-state</code>. <a href="https://github.com/dekopon-agents/dekopon-provider-gh#give-it-a-login">The <code>gh</code> provider's README ↗</a> says what the GitHub token must allow. A token typed into the values themselves ends up in the release, where <code>helm get values</code> prints it.</li>
+<li>Replace <code>example-org</code>, the workspace and member IDs (lower case), the model and the telemetry endpoint with yours.</li>
+<li>Upgrade the release, with the variables you set above:
+<pre tabindex="0" aria-label="Install with your values"><code>helm upgrade --install dekopon \
+  oci://ghcr.io/dekopon-agents/charts/dekopon \
+  --version {{ release.chart.publishedVersion }} --kube-context "$KUBE_CONTEXT" \
+  --namespace dekopon --create-namespace -f my-values.yaml \
+  --set-string image.tag={{ release.tag }} --set-string image.digest={{ release.imageDigest }} --wait --timeout 10m</code></pre></li>
+<li>Send the bot a direct message about a real pull request. A passing probe doesn't prove that the model, Slack or GitHub credentials work.</li>
 </ol>
-<p>That attestor grant covers every subject namespace: compromise the gateway and it speaks for any sender, with that sender's grants. The chart installs no NetworkPolicy, so the pod reaches whatever your cluster allows.</p>
+<p><strong>Keep the sample's narrow <code>attestor</code>.</strong> With <code>broker.configDirectory</code>, turn off <code>broker.configDirectory.peers</code> and map UID 65533 to <code>dekopon-gatewayd</code> yourself. Otherwise the gateway can speak for every sender the broker maps.</p>
+<p><strong>The chart installs no NetworkPolicy.</strong> The pod reaches whatever your cluster allows.</p>
 <div id="credentials">
 <h3>The ChatGPT credential is seeded once</h3>
-<p>Log in on a workstation with <code>dekopon-gatewayd auth chatgpt login</code>, export the Secret and set <code>gateway.chatgpt</code>. After the first refresh that Secret is a retired token: never copy it back. <a href="{{ deploy }}#kubernetes">Export and re-seed steps ↗</a></p>
+<p>To use a ChatGPT subscription, log in on a workstation with <code>dekopon-gatewayd auth chatgpt login</code> and <a href="{{ deploy }}#kubernetes">send the login to the cluster ↗</a>. After the first refresh the copy you sent is a retired token: never put it back over the live one.</p>
 </div>
 </section>
 <section id="providers"><span class="compat-anchor" id="state" aria-hidden="true"></span>
-<h2>The image ships two probe providers</h2>
-<p>The image carries <code>cli-probe</code> and <code>http-probe</code>; review and install anything else yourself. A managed provider set syncs through a hook Job onto <code>state.existingClaim</code>; a failed sync leaves the old pod serving. <a href="{{ deploy }}#kubernetes">Hook ordering, including Argo CD ↗</a></p>
-<p>A digest proves byte identity, not who published the component.</p>
+<h2>More providers go in the provider set</h2>
+<p>Add each one's digest to the <code>providers.yaml</code> you created for the sample, and its grant to <code>my-values.yaml</code>. <a href="/providers/ship/#install">Find a digest</a> · <a href="/providers/ship/#trust">Decide how far to trust it</a></p>
+<p>The chart reads the copy in the cluster, so replace that first:</p>
+<pre tabindex="0" aria-label="Replace the provider set"><code>kubectl create configmap dekopon-providers --from-file=providers.yaml --dry-run=client -o yaml |
+  kubectl --context="$KUBE_CONTEXT" -n dekopon apply -f -</code></pre>
+<p>Run <code>helm upgrade</code> with your values again. If the fetch fails, the upgrade stops and the old pod keeps serving. After a successful upgrade, restart the pod.</p>
+<pre tabindex="0" aria-label="Restart the pod"><code>kubectl --context="$KUBE_CONTEXT" -n dekopon rollout restart deployment/dekopon</code></pre>
 </section>
 <section id="upgrade">
 <h2>Both daemons upgrade from one release</h2>
-<p><code>helm upgrade</code> replaces both in the one pod. Rolling back undoes no external effect. <a href="{{ deploy }}#upgrades">Upgrade and rollback steps ↗</a></p>
+<p><code>helm upgrade</code> replaces both in the one pod. <strong>Before you go back to an older release, copy the chat histories:</strong> an older gateway deletes those it can't read. <a href="{{ deploy }}#upgrades">Upgrade and rollback steps ↗</a></p>
 </section>
 </article>

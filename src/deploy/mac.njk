@@ -14,8 +14,7 @@ ogType: article
 <p class="guide-baseline"><a href="/deploy/">Install options</a> · <a href="{{ release.url }}">{{ release.tag }}</a> · Apple Silicon · pre-production</p>
 <h1>Run Dekopon on a Mac</h1>
 <p><a href="/deploy/kubernetes/">Kubernetes</a> is the preferred deployment; this path is for people moving from OpenClaw or Hermes.</p>
-<p>Twelve steps end with a Slack agent on an always-on Mac that reviews pull requests for you and a colleague.</p>
-<p>The <a href="{{ deploy }}#mac">core deploy notes ↗</a> give the reason behind each account, file mode and start order.</p>
+<p>Twelve steps end with a Slack agent on an always-on Mac that reviews pull requests for you and a colleague. The <a href="{{ deploy }}#mac">core deploy notes ↗</a> give the reasons behind them.</p>
 </header>
 <section id="shapes">
 <h2>Run both daemons as you, or as two hidden accounts</h2>
@@ -43,8 +42,8 @@ ogType: article
 </tbody>
 </table>
 </div>
-<p>With one account, the gateway and anything else running as you can read the GitHub token and rewrite the policy; Cedar and the broker still decide what the agent does with it.</p>
-<p>Neither shape opens an inbound port: Slack Socket Mode is an outbound WebSocket, model and GitHub calls are outbound HTTPS, and the daemons talk over a local Unix socket.</p>
+<p>With one account, the gateway and anything else running as you can read the GitHub token and rewrite the policy.</p>
+<p>Neither shape opens an inbound port.</p>
 </section>
 <nav aria-label="Steps">
 <ol>
@@ -163,7 +162,7 @@ gh attestation verify --repo dekopon-agents/dekopon-provider-gh \
 <p>Create the token at <strong>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> or <strong>Tokens (classic) → Generate new token</strong>, set an expiration date, and copy it:</p>
 <ul>
 <li><strong>Best practice: fine-grained.</strong> Set the resource owner to your organization, select the repositories, and grant read-only <strong>Pull requests</strong> and <strong>Contents</strong> (<a href="https://github.com/dekopon-agents/dekopon-provider-gh/blob/{{ ghProvider.guideRelease }}/README.md#credentials-and-authentication-status">what step 8 needs ↗</a>); an organization owner approves it if required. It has no Checks permission, so <code>gh pr checks</code> fails; one token reaches one owner.</li>
-<li><strong>Pragmatist: classic.</strong> Scope <code>repo</code>; for SSO, choose <strong>Configure SSO → Authorize</strong>. Step 8's <a href="#config"><code>forbid</code></a> narrows what the broker sends, a worked example; <a href="{{ core }}authorization.md#each-outbound-request-is-checked-again">all the downscoping controls ↗</a> and <a href="{{ core }}authorization.md#example">an example policy ↗</a> are in core docs. <code>repo</code> reaches every repository you can; whoever steals the token can write.</li>
+<li><strong>Pragmatist: classic.</strong> Scope <code>repo</code>; for SSO, choose <strong>Configure SSO → Authorize</strong>. Step 8's <a href="#config"><code>forbid</code></a> <a href="{{ core }}authorization.md#each-outbound-request-is-checked-again">narrows what the broker sends ↗</a>, but <code>repo</code> reaches every repository you can, and whoever steals the token can write.</li>
 </ul>
 <p>Create the key at <strong>OpenRouter → Keys → Create</strong>:</p>
 <ul>
@@ -327,7 +326,7 @@ unless { context.request.url.path like "/repos/replace-with-github-org/*"
       || (action == Dekopon::Action::"gh.pull-request.read"
           &amp;&amp; context.request.url.path like "/repositories/*/pulls/*/files") };
 EOF</code></pre>
-<p>The <a href="{{ core }}authorization.md#conversation-attributes"><code>context.conversation</code> lines ↗</a> pin the team and channel; the <a href="{{ core }}authorization.md#example"><code>forbid</code> ↗</a> refuses <code>/repos/</code> paths outside your organization, case-sensitively, but admits a pull request's later file pages under any repository ID.</p>
+<p>The <code>forbid</code> refuses <code>/repos/</code> paths outside your organization, case-sensitively, but admits a pull request's later file pages under any repository ID.</p>
 <h3>agents.yaml</h3>
 <pre aria-label="agents yaml" tabindex="0"><code>cat &gt; agents.yaml &lt;&lt;'EOF'
 apiVersion: dekopon.dev/v1alpha1
@@ -550,14 +549,14 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/dev.dekopon.gateway.plist
 <section id="operate">
 <h2>12. Day-to-day commands</h2>
 <ul>
-<li>The broker rereads an edited <code>secret-map.yaml</code> without a restart and reads <code>github-token</code> on each use, so step 7's <code>read</code> line rotates the token. Policy, principals, routes, models and <code>agents.yaml</code> also <a href="{{ deploy }}#mac">reload within seconds of a save ↗</a>; <code>credentials.env</code> and the rest wait for a restart.</li>
-<li>At the OpenRouter limit, the agent says it couldn't complete the request; raise the limit or wait.</li>
+<li>To rotate the GitHub token, run step 7's <code>read</code> line again; it needs no restart. A change to <code>credentials.env</code> does.</li>
+<li>If a daemon refuses a reload, it logs <code>broker.reload.refused</code> or <code>gateway.reload.refused</code> and <a href="{{ deploy }}#when-dekopon-refuses-its-settings">keeps running on the old settings ↗</a>.</li>
 <li>Protect the logs. They include <a href="{{ core }}design.md#trace-as-audit">prompts, replies and broker decisions ↗</a> at <code>info</code>. A full queue drops records.</li>
 <li><a href="{{ deploy }}#upgrades">Upgrade or roll back both daemons together ↗</a>.</li>
 </ul>
-<p>Find the <a href="{{ release.sourceUrl }}/crates/dekopon-gatewayd/src/collection.rs">received record ↗</a> by message text, then follow its <a href="{{ release.sourceUrl }}/crates/dekopon-telemetry/src/install.rs"><code>trace_id</code> ↗</a> across both logs. These commands skip rotated files.</p>
+<p>The last command for each shape finds a message by its text, then follows its <code>trace_id</code> across both logs. It skips rotated files.</p>
 <h3>One account</h3>
-<p>Edit in the folder, then run <code>./restart</code>; it stops nothing until both checks pass. Upgrade the same way:</p>
+<p>Edit in the folder, then run <code>./restart</code>. It stops nothing until both checks pass. To upgrade:</p>
 <pre aria-label="brew upgrade" tabindex="0"><code>brew unpin dekopon &amp;&amp; brew upgrade dekopon &amp;&amp; brew pin dekopon
 ./restart</code></pre>
 <p><code>brew upgrade</code> deletes the previous version; keep its release archive to roll back. The logs in <code>private/logs</code> need no <code>sudo</code>:</p>

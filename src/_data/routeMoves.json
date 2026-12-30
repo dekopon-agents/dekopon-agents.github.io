@@ -56,7 +56,7 @@
       "invariants": "/how-it-works/#shell",
       "ceilings": "/how-it-works/#shell",
       "one-kernel": "/deploy/kubernetes/#state",
-      "receipts": "/whats-new/#limits"
+      "receipts": "/how-it-works/#limits"
     }
   },
   "/almanac/run-lifecycle/": {
