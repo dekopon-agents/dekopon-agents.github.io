@@ -204,14 +204,17 @@ if (!shipMain.includes(`/manifests/${gh.guideRelease.slice(1)}"`) ||
 }
 // The official list renders one row per data entry, each linking its repository and release.
 const officialMain = (await readFile(path.join(outputDirectory, "providers/official/index.html"), "utf8")).match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
-const officialRows = [...officialMain.matchAll(/<tr data-provider="([^"]+)">([\s\S]*?)<\/tr>/g)];
+const officialRows = [...officialMain.matchAll(/<tr data-provider="[^"]+">([\s\S]*?)<\/tr>/g)].map((match) => match[1]);
 if (officialRows.length !== officialProviders.providers.length) {
     failures.push(`official providers: ${officialRows.length} rows for ${officialProviders.providers.length} data entries`);
 }
 for (const provider of officialProviders.providers) {
     const repoUrl = `https://github.com/dekopon-agents/${provider.repo}`;
-    const row = officialRows.find(([, name]) => `dekopon-provider-${name}` === provider.repo)?.[2] ?? "";
-    if (!row.includes(`href="${repoUrl}#readme"`)) failures.push(`official providers: ${provider.repo} needs a repository link`);
+    const row = officialRows.find((html) => html.includes(`href="${repoUrl}#readme"`));
+    if (!row) {
+        failures.push(`official providers: ${provider.repo} needs a repository link`);
+        continue;
+    }
     if (!row.includes(`href="${repoUrl}/releases/tag/${provider.release}"`)) failures.push(`official providers: ${provider.repo} needs its ${provider.release} release link`);
     for (const word of provider.command) {
         if (!row.includes(`<code>${word}</code>`)) failures.push(`official providers: ${provider.repo} row is missing command ${word}`);
