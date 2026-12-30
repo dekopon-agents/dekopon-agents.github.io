@@ -63,9 +63,9 @@ Everything else is the code, `check` and `--help`; link it.
 - **No run receipts.** No CI run links or IDs, OS or Homebrew patch versions, observed call counts
   or "we tested". `check-voice.mjs` fails on run links, any `x.y.z or later` and Homebrew version
   numbers.
-- **Word budget.** The rendered technical pages, every page but the landing page, `404`, the
-  two games and the "Guide moved" stubs, stay within the budget `check-voice.mjs` enforces. A change over budget
-  cuts as much as it adds, or cites the owner's raise.
+- **Word budget.** `check-voice.mjs` warns when the rendered technical pages exceed their shared
+  budget. It skips the landing page, `404`, the two games and the "Guide moved" stubs.
+  `check-site.mjs` warns separately for the provider and ship guides. Neither warning blocks publication.
 - **One fact, one owner.** Contracts live in the core docs; a page links the owning heading
   instead of restating it.
 - **Verified blocks.** Every `<pre>` command or config is checked against the pinned release; a
@@ -378,9 +378,10 @@ npm run check:release -- --remote
 
 `npm test` includes release-validator regression tests, an isolated watch/rebuild
 smoke test, HTML and local-link checks, and `scripts/check-voice.mjs`, which enforces voice rules
-1, 3, 5 and 7, the banned-construction list, the run-receipt rule and the word budget, and lists
-history words for review. It cannot see voice rules 2, 4, 6, 8 or 9, the four-ideas rule, or the
-derivation and novelty tests; those are on you. Remote checks also verify the tag’s commit, source and published
+1, 3, 5 and 7, the banned-construction list and the run-receipt rule. It warns when the technical
+pages exceed their word budget and lists history words for review. It cannot see voice rules
+2, 4, 6, 8 or 9, the four-ideas rule, or the derivation and novelty tests. Those are on you.
+Remote checks also verify the tag’s commit, source and published
 chart metadata, the Homebrew tap formula’s Apple Silicon archive URL, and the SDK
 toolchain/interface pins.
 
