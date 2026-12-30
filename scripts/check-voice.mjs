@@ -42,7 +42,7 @@ const BANNED = [
 ];
 
 // Docs describe the pinned release only and carry no run receipts (AGENTS.md,
-// "Documentation hard rules"). These shapes are unambiguous, so they fail.
+// "Documentation"). These shapes are unambiguous, so they fail.
 const RUN_EVIDENCE = [
     [/actions\/runs\/\d+/i, "CI run link"],
     [/\b\d+\.\d+\.\d+ or (later|newer)\b/i, "version minimum"],
