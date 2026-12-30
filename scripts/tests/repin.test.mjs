@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { derivePin } from "../repin.mjs";
+import { derivePin, refreshProviders } from "../repin.mjs";
 import { checkRemoteRelease } from "../release-checks.mjs";
 import { releaseSources } from "../release-sources.mjs";
 
@@ -43,6 +43,44 @@ const fixture = (changes = {}) => async (url) => {
     return new Response(typeof value === "string" ? value : JSON.stringify(value), { status: 200 });
 };
 const sources = (changes) => releaseSources({ request: fixture(changes), token: undefined });
+
+const gh = {
+    repo: "dekopon-provider-gh", release: "v1.2.2", guideRelease: "v1.0.0", manifestDigest: imageDigest,
+    command: ["gh"], sources: { commit: revision }
+};
+const ghLatest = "https://api.github.com/repos/dekopon-agents/dekopon-provider-gh/releases/latest";
+const today = new Date("2026-09-28T00:01:00Z");
+
+test("a new provider release updates only its tag and the snapshot, keeping the guides pinned", async () => {
+    const list = { snapshotDate: "1 September 2026", providers: [structuredClone(gh)] };
+    const replies = sources({ [ghLatest]: { tag_name: "v1.2.3" } });
+    assert.equal(await refreshProviders(list, replies, today), true);
+    assert.deepEqual(list, { snapshotDate: "28 September 2026", providers: [{ ...gh, release: "v1.2.3" }] });
+});
+test("an unchanged provider release leaves the snapshot and guide pin alone", async () => {
+    const list = { snapshotDate: "1 September 2026", providers: [structuredClone(gh)] };
+    assert.equal(await refreshProviders(list, sources({ [ghLatest]: { tag_name: gh.release } }), today), false);
+    assert.deepEqual(list, { snapshotDate: "1 September 2026", providers: [gh] });
+});
+test("an unreadable provider warns and keeps its row without blocking other releases", async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    const vm = { repo: "dekopon-provider-vm", release: "v2.0.0" };
+    const list = { snapshotDate: "1 September 2026", providers: structuredClone([gh, vm]) };
+    const replies = sources({
+        [ghLatest]: null,
+        "dekopon-provider-vm/releases/latest": { tag_name: "v2.0.1" }
+    });
+    assert.equal(await refreshProviders(list, replies, today), true);
+    assert.deepEqual(list.providers, [gh, { ...vm, release: "v2.0.1" }]);
+    assert.match(warn.mock.calls[0].arguments[0], /dekopon-provider-gh.*404.*Keeping v1\.2\.2/);
+});
+test("a missing release tag keeps the last snapshot and guide pin", async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    const list = { snapshotDate: "1 September 2026", providers: [structuredClone(gh)] };
+    assert.equal(await refreshProviders(list, sources({ [ghLatest]: {} }), today), false);
+    assert.deepEqual(list, { snapshotDate: "1 September 2026", providers: [gh] });
+    assert.match(warn.mock.calls[0].arguments[0], /dekopon-provider-gh.*invalid release tag.*Keeping v1\.2\.2/);
+});
 
 test("a pin derives every field from the release and its publications", async () => {
     const { release, sdk } = await derivePin("v1.2.3", current, sources());

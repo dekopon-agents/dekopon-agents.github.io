@@ -1,8 +1,29 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
-import { compareSemver, releaseSources, repository, witPackage, witPaths } from "./release-sources.mjs";
+import { compareSemver, releaseSources, repository, semver, witPackage, witPaths } from "./release-sources.mjs";
 
 const dataFile = (name) => new URL(`../src/_data/${name}.json`, import.meta.url);
+const providersFile = new URL("../providers.json", import.meta.url);
+const formatDate = (date, month = "long") =>
+    new Intl.DateTimeFormat("en-GB", { day: "numeric", month, year: "numeric", timeZone: "UTC" }).format(date);
+
+export async function refreshProviders(list, sources, now = new Date()) {
+    let changed = false;
+    for (const provider of list.providers) {
+        try {
+            const { tag_name: tag } = await sources.latestRelease(`dekopon-agents/${provider.repo}`);
+            if (typeof tag !== "string" || !tag.startsWith("v") || !semver.test(tag.slice(1))) throw new Error("invalid release tag");
+            if (tag === provider.release) continue;
+            console.log(`${provider.repo}: ${provider.release} -> ${tag}`);
+            provider.release = tag;
+            changed = true;
+        } catch (error) {
+            console.warn(`Could not read ${provider.repo}: ${error.message}. Keeping ${provider.release}.`);
+        }
+    }
+    if (changed) list.snapshotDate = formatDate(now);
+    return changed;
+}
 
 export async function derivePin(tag, current, sources) {
     const published = await sources.release(tag);
@@ -32,13 +53,12 @@ export async function derivePin(tag, current, sources) {
     })));
     const dateIso = published.published_at.slice(0, 10);
     const date = new Date(`${dateIso}T00:00:00Z`);
-    const format = (month) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month, year: "numeric", timeZone: "UTC" }).format(date);
     const imageReference = `ghcr.io/${repository}:${tag}`;
     const release = {
         version,
         tag,
-        date: format("long"),
-        dateShort: format("short").replace("Sept", "Sep"),
+        date: formatDate(date),
+        dateShort: formatDate(date, "short").replace("Sept", "Sep"),
         dateIso,
         revision,
         shortRevision: revision.slice(0, 7),
@@ -75,11 +95,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         sdk: JSON.parse(await readFile(dataFile("providerSdk"), "utf8"))
     };
     const next = await derivePin(tag, current, sources);
-    const changed = JSON.stringify(next) !== JSON.stringify(current);
-    if (changed) {
+    const coreChanged = JSON.stringify(next) !== JSON.stringify(current);
+    if (coreChanged) {
         await writeFile(dataFile("release"), `${JSON.stringify(next.release, null, 2)}\n`);
         await writeFile(dataFile("providerSdk"), `${JSON.stringify(next.sdk, null, 2)}\n`);
     }
-    console.log(changed ? `pinned ${current.release.tag} -> ${tag}` : `already pinned ${tag}`);
+    console.log(coreChanged ? `pinned ${current.release.tag} -> ${tag}` : `already pinned ${tag}`);
+    const list = JSON.parse(await readFile(providersFile, "utf8"));
+    const providersChanged = await refreshProviders(list, sources);
+    if (providersChanged) await writeFile(providersFile, `${JSON.stringify(list, null, 2)}\n`);
+    const changed = coreChanged || providersChanged;
     if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `changed=${changed}\ntag=${tag}\n`);
 }

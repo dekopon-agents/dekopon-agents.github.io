@@ -57,9 +57,10 @@ Everything else is the code, `check` and `--help`; link it.
   every core release and daily) and `providers.json` (providers); `check-site` fails on a version typed
   into a template.
 - **`providers.json` is the official provider list.** It sits at the repository root and feeds
-  `/providers/official/`, the ship guide and the Mac page. Keep it current: when a listed provider
-  releases, update its `release` (and `manifestDigest`, if present) and its row's facts in the same
-  change; add or retire a provider only there, with each fact taken from the provider's own source.
+  `/providers/official/`, the ship guide and the Mac page. `scripts/repin.mjs` refreshes each
+  `release` from GitHub and dates the snapshot when a release changes. Add or retire providers
+  only there and check each row's facts against the provider's own source. Update `guideRelease`
+  and `manifestDigest` together by hand when you recheck both guides' examples.
 - **No run receipts.** No CI run links or IDs, OS or Homebrew patch versions, observed call counts
   or "we tested". `check-voice.mjs` fails on run links, any `x.y.z or later` and Homebrew version
   numbers.

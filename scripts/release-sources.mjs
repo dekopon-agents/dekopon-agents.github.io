@@ -1,5 +1,5 @@
 export const repository = "dekopon-agents/dekopon";
-const github = `https://api.github.com/repos/${repository}`;
+const github = "https://api.github.com/repos";
 const source = `https://raw.githubusercontent.com/${repository}`;
 const chartRepository = "dekopon-agents/charts/dekopon";
 const tapFormula = "https://raw.githubusercontent.com/dekopon-agents/homebrew-tap/main/Formula/dekopon.rb";
@@ -42,7 +42,7 @@ export function releaseSources({ request = fetch, token = process.env.GITHUB_TOK
     };
     const get = async (url, headers = {}, kind = "json") => (await fetchOk(url, headers))[kind]();
     const apiHeaders = { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
-    const api = (path) => get(`${github}/${path}`, apiHeaders);
+    const api = (path, repo = repository) => get(`${github}/${repo}/${path}`, apiHeaders);
     const raw = (revision, path) => get(`${source}/${revision}/${path}`, {}, "text");
     const crateVersions = async (name) => {
         const index = await get(`https://index.crates.io/de/ko/${name}`, {}, "text");
@@ -61,7 +61,7 @@ export function releaseSources({ request = fetch, token = process.env.GITHUB_TOK
     };
 
     return {
-        latestRelease: () => api("releases/latest"),
+        latestRelease: (repo) => api("releases/latest", repo),
         release: (tag) => api(`releases/tags/${encodeURIComponent(tag)}`),
         async tagCommit(tag) {
             let { object } = await api(`git/ref/tags/${encodeURIComponent(tag)}`);
@@ -116,7 +116,7 @@ export function releaseSources({ request = fetch, token = process.env.GITHUB_TOK
         },
         wit: (revision, name) => raw(revision, witPaths[name]),
         async pathExists(revision, path) {
-            const response = await request(`${github}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${revision}`, {
+            const response = await request(`${github}/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${revision}`, {
                 headers: { "User-Agent": "dekopon-site-release-check", ...apiHeaders },
                 signal: AbortSignal.timeout(30_000)
             });

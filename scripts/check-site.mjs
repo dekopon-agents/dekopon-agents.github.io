@@ -189,8 +189,20 @@ for (const [relativeFile, current] of [
         if (state !== current[href]) failures.push(`${relativeFile}: tab ${href} has aria-current=${state ?? "none"}, expected ${current[href] ?? "none"}`);
     }
 }
-// The official list renders one row per data entry, each linking its repository and release.
+// The guides keep a checked example even when the official list advances.
 const officialProviders = JSON.parse(await readFile(path.resolve("providers.json"), "utf8"));
+const gh = officialProviders.providers.find((provider) => provider.repo === "dekopon-provider-gh");
+const mac = await readFile(path.join(outputDirectory, "deploy/mac/index.html"), "utf8");
+if (!mac.includes(`gh release download ${gh.guideRelease} -R dekopon-agents/${gh.repo}`) ||
+    !mac.includes(`${gh.repo}/blob/${gh.guideRelease}/README.md#credentials-and-authentication-status`)) {
+    failures.push("Mac guide: use the checked gh release for the download and credentials");
+}
+if (!shipMain.includes(`/manifests/${gh.guideRelease.slice(1)}"`) ||
+    !shipMain.includes(`${gh.oci}@${gh.manifestDigest}`) ||
+    !shipMain.includes(`${gh.repo}/releases/download/${gh.guideRelease}`)) {
+    failures.push("ship guide: use the checked gh release and its manifest digest");
+}
+// The official list renders one row per data entry, each linking its repository and release.
 const officialMain = (await readFile(path.join(outputDirectory, "providers/official/index.html"), "utf8")).match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
 const officialRows = [...officialMain.matchAll(/<tr data-provider="([^"]+)">([\s\S]*?)<\/tr>/g)];
 if (officialRows.length !== officialProviders.providers.length) {
