@@ -1,40 +1,34 @@
 <section class="home-transports" id="protocols" aria-labelledby="transports-heading">
 <div class="shell">
 <h2 id="transports-heading">Your agent, in your chat.</h2>
-<p>Slack's classic profile works on free workspaces; its Agent profile adds native status where enabled. Each service has its own progress controls.</p>
 <div class="guide-table" tabindex="0" role="region" aria-label="Chat service comparison">
 <table>
 <thead>
 <tr>
 <th scope="col">Chat service</th>
-<th scope="col">Conversation</th>
-<th scope="col">Progress</th>
+<th scope="col">Where it answers</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <th scope="row">Slack</th>
-<td data-label="Conversation">DMs, mentions and opted-in thread follow</td>
-<td data-label="Progress">Classic reactions or progress; Agent Working/Stop status</td>
+<td data-label="Where it answers">DMs, mentions and threads you opt into</td>
 </tr>
 <tr>
 <th scope="row">Discord</th>
-<td data-label="Conversation">DMs, server mentions and opted-in follow</td>
-<td data-label="Progress">Typing; optional streamed edits and Stop button</td>
+<td data-label="Where it answers">DMs, server mentions and conversations you opt into</td>
 </tr>
 <tr>
 <th scope="row">WhatsApp</th>
-<td data-label="Conversation">Individual chats</td>
-<td data-label="Progress">Typing; no streaming</td>
+<td data-label="Where it answers">One-to-one chats only</td>
 </tr>
 <tr>
 <th scope="row">Telegram</th>
-<td data-label="Conversation">DMs and addressed groups/topics</td>
-<td data-label="Progress">Typing; optional streamed edits and Stop button</td>
+<td data-label="Where it answers">DMs and addressed messages in groups and topics</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Configured journals retain conversation records and attachment references across restarts. Journal replay can use background summaries; platform recall reads available chat history instead. Image understanding needs a compatible model, and file replies need a provider plus a delivery grant. <a href="{{ site.repository }}/blob/main/docs/memory.md">Memory settings</a> · <a href="/deploy/mac/">Connect Slack on a Mac</a>.</p>
+<p>GitHub events can wake an agent too. Images need a compatible model. File replies need a provider and a delivery grant. Conversations survive a restart if you give the gateway somewhere to keep them. <a href="{{ site.repository }}/blob/main/docs/memory.md">What it remembers ↗</a> · <a href="/deploy/mac/">Connect Slack on a Mac</a>.</p>
 </div>
 </section>

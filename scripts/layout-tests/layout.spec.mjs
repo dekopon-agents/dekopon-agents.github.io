@@ -1,4 +1,19 @@
 import { expect, test } from "@playwright/test";
+import site from "../../src/_data/site.json" with { type: "json" };
+
+test("old release bookmarks reach releases, install options and limits", async ({ page }) => {
+    await page.route(site.releases, route => route.fulfill({ body: "Releases" }));
+    for (const [bookmark, target] of [
+        ["/whats-new/", site.releases],
+        ["/whats-new/#get-latest", "/deploy/"],
+        ["/whats-new/#install", "/deploy/"],
+        ["/whats-new/#limits", "/how-it-works/#limits"],
+        ["/almanac/assets/#receipts", "/how-it-works/#limits"],
+    ]) {
+        await page.goto(bookmark, { waitUntil: "commit" });
+        await expect(page).toHaveURL(target);
+    }
+});
 
 const onCanvas = async (locator, width) => {
     const rect = await locator.boundingBox();
@@ -41,7 +56,7 @@ for (const width of [320, 390, 499, 500, 501, 649, 650, 651, 899, 900, 901, 1440
 }
 
 test("mobile menu keyboard focus and short-viewport scrolling", async ({ page }, info) => {
-    await page.setViewportSize({ width: 320, height: 260 });
+    await page.setViewportSize({ width: 320, height: 200 });
     await page.goto("/");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();

@@ -17,7 +17,7 @@ const UNBUDGETED = new Set(["index.html", "404.html", "play/index.html", "play/z
 // make something sound thorough is the tic, a long list that IS the spec is
 // information. A regex can't tell those apart, so the cap only fails the build
 // on the persuasive surfaces. Reference pages get a count to review by hand.
-const PERSUASIVE = new Set(["index.html", "whats-new/index.html", "404.html"]);
+const PERSUASIVE = new Set(["index.html", "404.html"]);
 
 const BANNED = [
     "constitution",

@@ -25,7 +25,7 @@
     "kicker": "Open source · Self-hosted",
     "title": "Run it on your hardware.",
     "titleAccent": "",
-    "body": "Start with the broker probe, then connect a chat service and model. Dekopon is pre-production software.",
+    "body": "Try it in a pretend chat, then connect a real one. Dekopon is pre-production software.",
     "primaryCta": {
       "label": "Choose an install path",
       "href": "/deploy/"
