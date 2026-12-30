@@ -7,12 +7,17 @@ import { releaseSources } from "../release-sources.mjs";
 const revision = "a".repeat(40);
 const imageDigest = `sha256:${"e".repeat(64)}`;
 const chartDigest = `sha256:${"b".repeat(64)}`;
+const sdkIndex = "https://index.crates.io/de/ko/dekopon-provider-sdk";
+const testkitIndex = `${sdkIndex}-testkit`;
+const published = '{"vers":"1.2.3","yanked":false}\n';
 const current = {
     release: { version: "1.2.2", tag: "v1.2.2" },
-    sdk: { versions: { rust: "1.98.0", wasmTools: "1.259.0" }, interfaces: { provider: "dekopon:provider/provider-cli@0.3.0", stdio: "dekopon:stdio/streams@0.1.0", http: "dekopon:http/client@1.1.0" } }
+    sdk: { crate: "1.2.0", versions: { rust: "1.98.0", wasmTools: "1.259.0" }, interfaces: { provider: "dekopon:provider/provider-cli@0.3.0", stdio: "dekopon:stdio/streams@0.1.0", http: "dekopon:http/client@1.1.0" } }
 };
 const fixture = (changes = {}) => async (url) => {
     const responses = {
+        [testkitIndex]: published,
+        [sdkIndex]: published,
         "releases/tags/v1.2.3": { tag_name: "v1.2.3", published_at: "2026-09-28T23:30:00Z", draft: false, prerelease: false },
         "git/ref/tags/v1.2.3": { object: { type: "commit", sha: revision } },
         "charts/dekopon/Chart.yaml": 'version: 0.5.0\nappVersion: "1.2.3"\n',
@@ -30,7 +35,7 @@ const fixture = (changes = {}) => async (url) => {
         "contents/": {},
         ...changes
     };
-    const key = Object.keys(responses).find((path) => url.includes(path));
+    const key = Object.hasOwn(responses, url) ? url : Object.keys(responses).find((path) => url.includes(path));
     assert.ok(key, `unhandled fixture URL: ${url}`);
     const value = responses[key];
     if (value === null) return new Response("", { status: 404 });
@@ -51,7 +56,42 @@ test("a pin derives every field from the release and its publications", async ()
         chart: { publishedVersion: "0.4.0", publishedAppVersion: "1.2.2", sourceVersion: "0.5.0", sourceAppVersion: "1.2.3" },
         imageDigest
     });
-    assert.deepEqual(sdk, { versions: { rust: "1.98.1", wasmTools: "1.260.0" }, interfaces: { provider: "dekopon:provider/provider-cli@0.4.0", stdio: "dekopon:stdio/streams@0.1.0", http: "dekopon:http/client@1.1.0" } });
+    assert.deepEqual(sdk, { crate: "1.2.3", versions: { rust: "1.98.1", wasmTools: "1.260.0" }, interfaces: { provider: "dekopon:provider/provider-cli@0.4.0", stdio: "dekopon:stdio/streams@0.1.0", http: "dekopon:http/client@1.1.0" } });
+});
+test("a skipped release pins the preceding shared SDK until publication catches up", async () => {
+    const index = `{"vers":"1.2.2","yanked":false}
+{"vers":"1.2.1","yanked":false}
+{"vers":"1.2.4","yanked":false}
+`;
+    const pin = await derivePin("v1.2.3", current, sources({ [sdkIndex]: index, [testkitIndex]: index }));
+    assert.equal(pin.sdk.crate, "1.2.2");
+    const next = await derivePin("v1.2.3", pin, sources());
+    assert.equal(next.sdk.crate, "1.2.3");
+});
+test("both crates must publish the version and neither may yank it", async () => {
+    const shared = `{"vers":"1.1.9","yanked":false}
+{"vers":"1.1.10","yanked":false}`;
+    const partial = `${shared}\n{"vers":"1.2.2","yanked":true}`;
+    const full = `${shared}\n{"vers":"1.2.2","yanked":false}\n${published}`;
+    for (const [sdk, testkit] of [[partial, full], [full, partial]]) {
+        const pin = await derivePin("v1.2.3", current, sources({ [sdkIndex]: sdk, [testkitIndex]: testkit }));
+        assert.equal(pin.sdk.crate, "1.1.10");
+    }
+});
+test("an unreadable index warns and keeps the SDK pin while core advances", async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    for (const response of [{ [testkitIndex]: null }, { [sdkIndex]: '{"vers":"1.2.3"}' }]) {
+        const pin = await derivePin("v1.2.3", current, sources(response));
+        assert.equal(pin.release.version, "1.2.3");
+        assert.equal(pin.sdk.crate, current.sdk.crate);
+    }
+    assert.equal(warn.mock.callCount(), 2);
+    assert.match(warn.mock.calls[0].arguments[0], /testkit.*404.*Keeping.*1\.2\.0/);
+    assert.match(warn.mock.calls[1].arguments[0], /invalid index entry.*Keeping.*1\.2\.0/);
+});
+test("a pin stops if neither crate shares an unyanked version with the other", async () => {
+    const indexes = sources({ [testkitIndex]: '{"vers":"1.2.3","yanked":true}' });
+    await assert.rejects(derivePin("v1.2.3", current, indexes), /no shared, unyanked.*1\.2\.3/);
 });
 test("an unchanged chart keeps the chart published before the release, never a later one", async () => {
     const { release } = await derivePin("v1.2.3", current, sources());

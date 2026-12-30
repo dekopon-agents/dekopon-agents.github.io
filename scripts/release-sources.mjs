@@ -44,6 +44,16 @@ export function releaseSources({ request = fetch, token = process.env.GITHUB_TOK
     const apiHeaders = { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
     const api = (path) => get(`${github}/${path}`, apiHeaders);
     const raw = (revision, path) => get(`${source}/${revision}/${path}`, {}, "text");
+    const crateVersions = async (name) => {
+        const index = await get(`https://index.crates.io/de/ko/${name}`, {}, "text");
+        const versions = new Set();
+        for (const line of index.trim().split("\n")) {
+            const { vers, yanked } = JSON.parse(line);
+            if (typeof vers !== "string" || typeof yanked !== "boolean") throw new Error(`invalid index entry for ${name}`);
+            if (!yanked && semver.test(vers)) versions.add(vers);
+        }
+        return versions;
+    };
     const registryToken = async (name) => {
         const auth = await get(`https://ghcr.io/token?service=ghcr.io&scope=repository:${name}:pull`);
         if (!auth.token) throw new Error("registry did not return an anonymous pull token");
@@ -88,6 +98,15 @@ export function releaseSources({ request = fetch, token = process.env.GITHUB_TOK
             return digest;
         },
         tapFormula: () => get(tapFormula, {}, "text"),
+        async latestPublishedSdkVersion(atMost) {
+            const [sdk, testkit] = await Promise.all([
+                crateVersions("dekopon-provider-sdk"),
+                crateVersions("dekopon-provider-sdk-testkit")
+            ]);
+            return [...sdk.intersection(testkit)]
+                .filter((version) => compareSemver(version, atMost) <= 0)
+                .sort(compareSemver).at(-1);
+        },
         async toolchain(revision) {
             const [rust, tools] = await Promise.all([raw(revision, "rust-toolchain.toml"), raw(revision, "ci/toolchain.env")]);
             return {
