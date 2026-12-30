@@ -152,7 +152,8 @@ for (const retired of ["export_provider!", "export_provider_with_bindings!", "ex
 for (const required of ["export!(CliProbe)", "Not a policy test", "conformance_accepts_checked_cli_probe", "real_component_captures_piped_bytes_and_status", "closed_real_stdout_reader_terminates_producer_early"]) {
     if (!guideMain.includes(required)) failures.push(`provider guide: missing contract/check ${required}`);
 }
-if (!guideMain.includes(`--branch ${release.tag}`) || !guideMain.includes(`${release.sourceUrl}/examples/providers/cli-probe`)) {
+if (!guideMain.includes(`--branch ${release.tag}`) || !["src/lib.rs", "Cargo.toml"].every(file =>
+    guideMain.includes(`href="${release.sourceUrl}/examples/providers/cli-probe/${file}"`))) {
     failures.push("provider guide: example must use the current release and pinned source");
 }
 if ([...guideMain.matchAll(/<pre\b/g)].length !== 2) failures.push("provider guide: keep two command panels, not full source listings");
@@ -226,7 +227,7 @@ if (!officialMain.includes('href="/providers/ship/#install"')) failures.push("of
 // Consolidated pages keep distinct mechanisms instead of six overlapping chapters.
 const contracts = {
     'how-it-works/index.html': ['dekopon-gatewayd', 'dekopon-brokerd', 'Unix socket', 'agent.prompt', 'endpoint you authorize receives', 'not intent', 'never grants authority', 'identifies the jail, not the VM', 'no multi-tenant transport', 'design.md#constitution', 'authorization.md', 'memory.md#the-ladder', 'design.md#keyless-model-access-for-outside-vms'],
-    'deploy/kubernetes/index.html': ['UID 65533', 'UID 65532', 'broker.configDirectory.peers', 'dekopon-gatewayd', 'CHOWN', 'FOWNER', 'seeded once', 'values-pr-summarizer-linter.yaml', 'helm upgrade --install']
+    'deploy/kubernetes/index.html': ['UID 65533', 'UID 65532', 'broker.configDirectory.peers', 'dekopon-gatewayd', 'CHOWN', 'FOWNER', 'seeded once', 'values-pr-summarizer-linter.yaml', 'href="/deploy/kubernetes/secret-map.yaml"', 'secretBootstrapFiles', 'helm upgrade --install']
 };
 for (const [file, strings] of Object.entries(contracts)) {
     const html = await readFile(path.join(outputDirectory, file), 'utf8');

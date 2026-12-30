@@ -30,7 +30,7 @@ ogType: article
 
   <section id="start" aria-labelledby="start-heading">
     <h2 id="start-heading">The CLI probe is a complete typed provider.</h2>
-    <p>Copy the <a href="{{ example }}/src/lib.rs"><strong>CLI probe ↗</strong></a>, a single file that exports the provider with <code>dekopon_provider_sdk::export!(CliProbe)</code>.</p>
+    <p>The <a href="{{ example }}/src/lib.rs"><strong>CLI probe ↗</strong></a> exports the provider with <code>dekopon_provider_sdk::export!(CliProbe)</code>.</p>
     <div class="sdk-start-grid">
       <div>
         <h3>Build the pinned example</h3>
@@ -63,7 +63,7 @@ cargo test --locked -p dekopon-provider-sdk-testkit \
         <p class="sdk-limit"><strong>Not a policy test.</strong> The tests run your component on the real broker host, but never ask Cedar, and use the limits the test sets. They don’t prove your production grants.</p>
       </div>
     </div>
-    <p><strong>In your own repository,</strong> depend on <code>dekopon-provider-sdk = "={{ providerSdk.crate }}"</code>, with <code>dekopon-provider-sdk-testkit</code> at exactly the same version. The <a href="https://crates.io/crates/dekopon-provider-sdk/{{ providerSdk.crate }}">SDK’s README ↗</a> covers the rest.</p>
+    <p><strong>In your own crate,</strong> copy the probe’s <code>src/lib.rs</code> and the <code>[lib]</code> and <code>[dependencies]</code> sections of its <a href="{{ example }}/Cargo.toml">Cargo.toml ↗</a>. Replace the local SDK path dependency with <code>dekopon-provider-sdk = "={{ providerSdk.crate }}"</code>. For <a href="https://crates.io/crates/dekopon-provider-sdk/{{ providerSdk.crate }}">tests ↗</a>, add <code>dekopon-provider-sdk-testkit</code> at the same exact version under <code>[dev-dependencies]</code>.</p>
   </section>
 
   <section id="install" class="sdk-next" aria-labelledby="install-heading">

@@ -1,4 +1,19 @@
 import { expect, test } from "@playwright/test";
+import site from "../../src/_data/site.json" with { type: "json" };
+
+test("old release bookmarks reach releases, install options and limits", async ({ page }) => {
+    await page.route(site.releases, route => route.fulfill({ body: "Releases" }));
+    for (const [bookmark, target] of [
+        ["/whats-new/", site.releases],
+        ["/whats-new/#get-latest", "/deploy/"],
+        ["/whats-new/#install", "/deploy/"],
+        ["/whats-new/#limits", "/how-it-works/#limits"],
+        ["/almanac/assets/#receipts", "/how-it-works/#limits"],
+    ]) {
+        await page.goto(bookmark, { waitUntil: "commit" });
+        await expect(page).toHaveURL(target);
+    }
+});
 
 const onCanvas = async (locator, width) => {
     const rect = await locator.boundingBox();

@@ -55,9 +55,8 @@ ogType: article
 <p><a href="{{ core }}authorization.md">Authorization ↗</a></p>
 </div>
 <div class="idea" id="memory">
-<h3>Older turns replay as summaries without breaking the prompt cache.</h3>
-<p>Each summary is written ahead of time and keeps its place until the history outgrows its budget, so most prompts start with the same bytes as the last. A history trimmed from the front would make every request a full-price cache miss. The model can read back any original still kept.</p>
-<p><strong>Memory is prompt text and never grants authority.</strong> It also outlives your edits: tighten an agent’s limits, and it still knows what it read under the looser ones.</p>
+<h3>The model can read the original behind a summary while you keep it.</h3>
+<p><strong>Memory is prompt text and never grants authority.</strong> Tightening an agent’s limits doesn’t erase what it read under the looser ones.</p>
 <p><a href="{{ core }}memory.md#the-ladder">The memory ladder ↗</a></p>
 </div>
 <div class="idea" id="keyless">

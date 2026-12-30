@@ -43,7 +43,7 @@ ogType: article
 <ol>
 <li><strong>Let the release create the package.</strong> If the package already exists, open it and add this repository under <em>Package settings → Manage Actions access</em> with the <em>Write</em> role.</li>
 <li><strong>Check that the package page names your repository.</strong> If it doesn’t, click <em>Connect repository</em> on the package page.</li>
-<li><strong>Make it public.</strong> New packages start private. The broker pulls anonymously. Change it under <em>Package settings → Danger Zone → Change visibility</em>. You can’t make it private again. If <em>Public</em> isn’t offered, an organization owner allows public packages under the organization’s <em>Settings → Packages</em>.</li>
+<li><strong>Check that it’s public.</strong> The broker pulls anonymously. You can’t make a public package private again. To make it public, use <em>Package settings → Danger Zone → Change visibility</em>. If <em>Public</em> isn’t offered, an organization owner allows public packages under the organization’s <em>Settings → Packages</em>.</li>
 </ol>
 </section>
 
@@ -66,7 +66,7 @@ curl -fsSI -H "Authorization: Bearer $token" \
 <pre aria-label="Provider set pinned by digest" tabindex="0"><code>apiVersion: dekopon.dev/provider-set/v1alpha1
 providers:
   - source: ghcr.io/{{ image }}@{{ ship.manifestDigest }}</code></pre>
-<p>On Kubernetes this goes in the <a href="/deploy/kubernetes/#providers">provider set the chart fetches</a>. Elsewhere, work as the broker’s user in a private directory. Save the set as <code>providers.yaml</code> and fetch it. In <code>broker.yaml</code>, point <code>providerSet.lockPath</code> at the lock and <code>providerSet.storePath</code> at the store.</p>
+<p>On Kubernetes this goes in the <a href="/deploy/kubernetes/#providers">provider set the chart fetches</a>. Elsewhere, work as the broker’s user in a private directory. Save the set as <code>providers.yaml</code> and fetch it. In <code>broker.yaml</code>, remove any <code>providers</code> list and point <code>providerSet.lockPath</code> at the lock and <code>providerSet.storePath</code> at the store.</p>
 <pre aria-label="Fetch the provider set" tabindex="0"><code>dekopon-brokerd provider sync --provider-set providers.yaml \
   --lock-file providers.lock.yaml --store store</code></pre>
 <p>A digest proves which bytes you get, not who published them.</p>
@@ -99,7 +99,7 @@ git clone --depth 1 {{ workflows }}.git
 cd dekopon-provider-{{ ship.name }}
 ../provider-workflows/build.sh
 cat {{ ship.name }}-provider.wasm.sha256</code></pre>
-<p>A hash equal to the release’s means the published component is this source: install its digest. Otherwise install your own build, by its path under <code>providers:</code> in the broker’s configuration.</p>
+<p>If the hashes match, install by digest. Otherwise, replace <code>providerSet</code> in <code>broker.yaml</code> with a <code>providers</code> list of local paths including your own build.</p>
 
 <p><strong>Never restore a provider store from a machine you don’t control.</strong> The broker runs the compiled code in the store’s <code>cwasm</code> directory as it finds it. Its hash check catches a corrupt file, not a planted one. To rebuild it, delete <code>cwasm</code> and run <code>dekopon-brokerd provider precompile</code> with the same <code>--lock-file</code> and <code>--store</code>.</p>
 </section>
