@@ -341,7 +341,7 @@ spec:
     inference. Report failed, incomplete, or truncated reads. Draft review text in Slack;
     do not claim to have posted to GitHub. Ask for the repository and PR number if missing.
 EOF</code></pre>
-<h3>gateway.yaml</h3>
+<h3 id="gateway-yaml">gateway.yaml</h3>
 <pre aria-label="gateway yaml" tabindex="0"><code>cat &gt; gateway.yaml &lt;&lt;'EOF'
 apiVersion: dekopon.dev/gatewayd/v1alpha1
 catalogPath: agents.yaml
@@ -351,12 +351,10 @@ broker:
 transports:
   - name: review-slack
     kind: slackSocketMode
-    indicators:
-      reaction: {working: auto}
     appTokenEnv: DEKOPON_GATEWAYD_SLACK_APP_TOKEN
     botTokenEnv: DEKOPON_GATEWAYD_SLACK_BOT_TOKEN
 models:
-  - name: router
+  router:
     kind: openrouter
     model: replace-with-exact-openrouter-model-id
     apiKeyEnv: OPENROUTER_API_KEY
@@ -364,10 +362,12 @@ models:
     generation: {maxOutputTokens: 2048}
     routing: {allowFallbacks: false, requireParameters: true}
 routes:
-  - transport: review-slack
-    conversation: {kind: [channel], container: t0123abc, ids: [c0123abc]}
+  /slack/review-slack/channel/reviews:
+    id: c0123abc
     agent: pr-reviewer
     model: router
+    indicators:
+      reaction: {working: auto}
     limits:
       maxSteps: 8
       maxCapabilityCalls: 12
@@ -552,7 +552,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/dev.dekopon.gateway.plist
 <li>To rotate the GitHub token, run step 7's <code>read</code> line again; it needs no restart. A change to <code>credentials.env</code> does.</li>
 <li>If a daemon refuses a reload, it logs <code>broker.reload.refused</code> or <code>gateway.reload.refused</code> and <a href="{{ deploy }}#when-dekopon-refuses-its-settings">keeps running on the old settings ↗</a>.</li>
 <li>Protect the logs. They include <a href="{{ core }}design.md#trace-as-audit">prompts, replies and broker decisions ↗</a> at <code>info</code>. A full queue drops records.</li>
-<li><a href="{{ deploy }}#upgrades">Upgrade or roll back both daemons together ↗</a>.</li>
+<li><a href="{{ deploy }}#upgrades">Upgrade or roll back both daemons together ↗</a>. If <code>routes</code> is a list, save <code>gateway.yaml</code> for rollback and update it from <a href="#gateway-yaml">step 8</a> before upgrading.</li>
 </ul>
 <p>The last command for each shape finds a message by its text, then follows its <code>trace_id</code> across both logs. It skips rotated files.</p>
 <h3>One account</h3>
