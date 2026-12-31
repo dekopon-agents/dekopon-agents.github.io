@@ -33,7 +33,7 @@ helm upgrade --install dekopon \
   --version {{ release.chart.publishedVersion }} --kube-context "$KUBE_CONTEXT" \
   --namespace dekopon --create-namespace \
   --set-string state.storageClassName="$STORAGE_CLASS" \
-  --set-string image.tag={{ release.tag }} --set-string image.digest={{ release.imageDigest }} --wait --timeout 10m
+  --set-string image.tag={{ release.tag }} --set-string image.digest={{ release.imageDigest }} --wait --timeout 25m
 kubectl --context="$KUBE_CONTEXT" -n dekopon \
   rollout status deployment/dekopon --timeout=5m
 kubectl --context="$KUBE_CONTEXT" -n dekopon exec deployment/dekopon \
@@ -55,7 +55,7 @@ kubectl --context="$KUBE_CONTEXT" -n dekopon exec deployment/dekopon \
   oci://ghcr.io/dekopon-agents/charts/dekopon \
   --version {{ release.chart.publishedVersion }} --kube-context "$KUBE_CONTEXT" \
   --namespace dekopon --create-namespace -f my-values.yaml \
-  --set-string image.tag={{ release.tag }} --set-string image.digest={{ release.imageDigest }} --wait --timeout 10m</code></pre></li>
+  --set-string image.tag={{ release.tag }} --set-string image.digest={{ release.imageDigest }} --wait --timeout 25m</code></pre></li>
 <li>Send the bot a direct message about a real pull request. A passing probe doesn't prove that the model, Slack or GitHub credentials work.</li>
 </ol>
 <p><strong>Keep the sample's narrow <code>attestor</code>.</strong> With <code>broker.configDirectory</code>, turn off <code>broker.configDirectory.peers</code> and map UID 65533 to <code>dekopon-gatewayd</code> yourself. Otherwise the gateway can speak for every sender the broker maps.</p>
