@@ -1,5 +1,5 @@
 {
-  "snapshotDate": "30 December 2026",
+  "snapshotDate": "31 December 2026",
   "sourcesNote": "scripts/repin.mjs writes each release from GitHub and dates the snapshot when any release changes. Each row cites files and lines at the tagged commit reviewed by hand. The OCI source names the registry manifest checked for that review.",
   "providers": [
     {
@@ -211,7 +211,7 @@
       "command": [
         "gh"
       ],
-      "release": "v0.48.0",
+      "release": "v0.55.0",
       "description": "Reads and updates GitHub pull requests, issues and Actions runs. The optional GraphQL grant lets the agent use the token’s full GraphQL permissions.",
       "needs": "A personal access token or GitHub App installation token that the broker binds to the GitHub API.",
       "oci": "ghcr.io/dekopon-agents/provider-gh",
@@ -349,7 +349,7 @@
       "command": [
         "openobserve"
       ],
-      "release": "v0.16.0",
+      "release": "v0.17.0",
       "description": "Searches traces and logs. SQL searches can reach every stream the login can read in the organization.",
       "needs": "An OpenObserve endpoint, organization and stream, plus a search credential bound to that endpoint.",
       "oci": "ghcr.io/dekopon-agents/provider-openobserve",
@@ -400,7 +400,7 @@
       "command": [
         "raster"
       ],
-      "release": "v0.8.0",
+      "release": "v0.9.0",
       "description": "Resizes and crops chat images, renders SVGs as PNGs and makes GIFs.",
       "needs": "A chat image. Conversions and GIFs need permission to attach assets. Large images can exceed broker limits.",
       "oci": "ghcr.io/dekopon-agents/provider-raster",
