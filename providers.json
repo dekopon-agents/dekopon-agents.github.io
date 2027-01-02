@@ -1,5 +1,5 @@
 {
-  "snapshotDate": "1 January 2027",
+  "snapshotDate": "2 January 2027",
   "sourcesNote": "scripts/repin.mjs writes each release from GitHub and dates the snapshot when any release changes. Each row cites files and lines at the tagged commit reviewed by hand. The OCI source names the registry manifest checked for that review.",
   "providers": [
     {
@@ -75,7 +75,7 @@
       "command": [
         "chat"
       ],
-      "release": "v0.16.0",
+      "release": "v0.17.0",
       "description": "Reads Slack or Discord history. Posts in the current conversation on either platform or on WhatsApp.",
       "needs": "A bot token with history access for reads. Posting needs a separate grant and uses the gateway.",
       "oci": "ghcr.io/dekopon-agents/provider-chat",
@@ -211,7 +211,7 @@
       "command": [
         "gh"
       ],
-      "release": "v0.59.0",
+      "release": "v0.62.0",
       "description": "Reads and updates GitHub pull requests, issues and Actions runs. The optional GraphQL grant lets the agent use the token’s full GraphQL permissions.",
       "needs": "A personal access token or GitHub App installation token that the broker binds to the GitHub API.",
       "oci": "ghcr.io/dekopon-agents/provider-gh",
@@ -230,7 +230,7 @@
       "command": [
         "git"
       ],
-      "release": "v0.20.0",
+      "release": "v0.21.0",
       "description": "Clones repositories, checks out revisions and compares changes in the workspace.",
       "needs": "Read-only workspace access to inspect a repo. Cloning needs write access and a broker login for one HTTP origin.",
       "oci": "ghcr.io/dekopon-agents/provider-git",

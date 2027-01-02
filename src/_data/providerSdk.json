@@ -1,5 +1,5 @@
 {
-  "crate": "0.292.0",
+  "crate": "0.308.0",
   "versions": {
     "rust": "1.100.1",
     "wasmTools": "1.262.0"
